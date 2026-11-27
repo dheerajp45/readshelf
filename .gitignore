@@ -1,0 +1,33 @@
+# Dependencies / build
+node_modules/
+.next/
+out/
+dist/
+build/
+coverage/
+*.tsbuildinfo
+
+# Generated code (recreated by `npm install` → `prisma generate`)
+apps/api/src/generated/
+
+# Playwright
+test-results/
+playwright-report/
+
+# Env and secrets — never commit
+.env
+.env.*
+!.env.example
+
+# Local agent/editor settings
+.claude/settings.local.json
+
+# OS / editor
+.DS_Store
+Thumbs.db
+*.log
+.vscode/
+.idea/
+
+# Note: docs/ is committed on purpose (agent + human handoff)
+.neon

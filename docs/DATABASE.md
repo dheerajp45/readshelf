@@ -1,0 +1,146 @@
+# Database
+
+Conceptual schema for V1. The real models live in `apps/api/prisma/schema.prisma`; each milestone adds its tables in its own migration — do not invent columns that contradict DECISIONS.
+
+All public ids: **UUID**. Soft deletes where sync needs tombstones.
+
+**Built so far (milestone 1, migration `20261125000000_init`, applied to Neon):** User, Session, Account, Verification, Book, PendingUpload, PendingObjectDelete, ModerationAction. Everything else below arrives with its milestone.
+
+## Core entities
+
+### User
+- From Better Auth tables (+ our profile fields if needed)
+- `email`, `emailVerified`, sessions; the **password hash lives in Better Auth's `Account` row** (provider `credential`), not on User
+- Better Auth also owns `Session` (one row per signed-in browser/device, unique `token`, `expiresAt`) and `Verification` (one-time email-confirm / password-reset tokens). Session and Account cascade on user delete
+- Soft verify gate: upload requires `emailVerified`
+- `tosAcceptedAt` (+ ToS version) — ToS acceptance (D011, D068)
+- `disabledAt` (+ reason) — repeat-infringer account disable (D068); set only by an owner script (D097); login refused while set
+- `showcaseEnabled` — default **false** (D095)
+- Account deletion (D094): deleting the User row must cascade to every user-owned table (storage objects are deleted first by the server)
+
+### Device
+- `id`, `userId`, `label`, `lastSeenAt`, `createdAt`
+- List/revoke (D048)
+
+### Book
+- `id`, `userId` — **required in milestone 1** (owner's personal upload, cascade on user delete); how catalog books are owned is decided in milestone 6
+- `format` (`pdf` | `epub`)
+- `storageKey` (unique; where the file sits in the bucket — never sent to the browser), `byteSize`, `mimeType`
+- `title`, `author` (editable; extracted when possible)
+- PDF: `totalPages` (**extracted only**, D034)
+- EPUB: `spineCharCounts` (integer array, one per spine item in reading order) + `totalChars` (**extracted only**, D034 / D084)
+- `coverStorageKey` optional
+- `rightsAcknowledgedAt` — user confirmed they may store this file (upload acknowledgement, D068; exact shape at implement)
+- `showcaseVisible` — default **false**; book appears on the public showcase only when true (D095)
+- `createdAt`, `updatedAt`
+
+### PendingUpload (D088)
+- `id`, `userId`, `storageKey` (unique), `format`, `declaredSize`, `fileName` (title fallback when the file has no metadata), `rightsAcknowledgedAt` (copied to the Book), `expiresAt` (≈ 15 min), `createdAt`
+- Counts toward the user's quota until finalized or expired
+- Finalize turns it into a Book (same transaction); cleanup job deletes expired rows + their objects
+
+### PendingObjectDelete (D088, D094)
+- `id`, `storageKey` (unique), `attempts`, `lastError`, `nextAttemptAt`, `createdAt`
+- A storage delete that failed (book delete, account delete, abandoned upload) — the cleanup job retries with backoff
+- **No link to User on purpose**, so the retry survives account deletion
+
+### ReadingProgress
+- `userId` + `bookId` unique
+- `currentPosition` (JSON — PDF: `{ page }`; EPUB: `{ spineIndex, charOffset, cfi }` per D084)
+- `furthestPosition` (same shape; compared by page for PDF, by `spineIndex + charOffset` for EPUB)
+- `percentComplete` derived or stored from furthest
+- `lastDeviceId` optional — device that last set `currentPosition` (names the device in the D092 banner); `lastApiKeyId` optional when a script set it instead (D098)
+- `updatedAt` (server; LWW for current)
+
+### Highlight
+- `id`, `userId`, `bookId`
+- position payload (PDF page+rects / EPUB CFI)
+- `textSnapshot`, `color` (one of ~4 presets)
+- `createdAt`, `updatedAt`, `deletedAt` optional
+
+### Bookmark
+- `id`, `userId`, `bookId`, position, `label` optional — editable (D093; max length at implement); position not editable
+- timestamps + `deletedAt`
+
+### Note
+- `id`, `userId`, `bookId`
+- `body`, optional `highlightId`, optional free-standing position
+- timestamps + `deletedAt`
+
+### ReadingSession
+- `id`, `userId`, `bookId`, `deviceId` optional
+- `startedAt`, `endedAt`, `durationSeconds`
+
+### ActivityEvent
+- `id` (UUID), `userId`, `bookId` nullable
+- `type` (EVENTS.md), `payload` JSON
+- `idempotencyKey` optional — reference only; dedupe lives in IdempotencyRecord (D087)
+- `createdAt` server time
+- `deviceId` optional; `apiKeyId` optional when the write came through an API key (D098)
+
+### IdempotencyRecord (required, D087)
+- `userId`, `key`, `requestFingerprint` (method + path + body hash), `responseStatus`, `responseBody`, `createdAt`
+- Unique `(userId, key)`; rows deleted after a few days (TTL at implement)
+- Same key + different fingerprint → error (`IDEMPOTENCY_KEY_REUSED`)
+
+### Sync columns (D082)
+- One change counter per user (column on a user-level row or a small `UserSyncCounter` table)
+- `syncVersion` on every synced table: ReadingProgress, Highlight, Bookmark, Note, ReadingSettings
+- Each synced write increments the counter in the same transaction and stamps `syncVersion`; tombstones (`deletedAt`) get a new number too
+
+### WebhookEndpoint
+- `id`, `userId`, `url`, `secretEncrypted`, `secondarySecretEncrypted` optional (rotation) — AES-256-GCM, key from env (D081)
+- `subscribedTypes`[], `enabled`, `createdAt`
+
+### ApiKey (D098)
+- `id`, `userId`, `name`
+- `keyHash` — SHA-256 of the full key, **unique** (lookup on every request); the key itself is never stored
+- `lastFour` (+ prefix) for display
+- `scope` (`read` | `read_write`)
+- `expiresAt` nullable (null = never), `lastUsedAt` (written at most ~hourly), `revokedAt` nullable, `createdAt`
+- Cascades from User (D094)
+
+### WebhookDelivery / Outbox
+- Outbox: `id`, `eventId`, `endpointId`, `status` (pending|delivered|failed), `attempts`, `nextAttemptAt`
+- DeliveryLog: attempt rows with statusCode, error, `createdAt`
+
+### ReadingSettings
+- User global defaults + optional per-book overrides (D026)
+- EPUB theme/font/margins; PDF zoom/fit prefs
+
+### OfflineLog (or only as ActivityEvent)
+- May be represented solely as `offline_log.created` + progress update; optional dedicated table for query UX
+- A log behind `currentPosition` moves current back only when the user ticked "move back" (D091)
+
+### ModerationAction (D097)
+- `id`, `action` (e.g. `book_removed`, `user_disabled`), `targetUserId`, `targetBookId` optional, `reason`, complaint reference optional, `performedBy`, `createdAt`
+- Written only by owner scripts; used to count repeat valid complaints
+- **Open (P007):** whether these rows are kept after the user deletes their account (no cascade) — legal question
+
+## Relationships (summary)
+
+```
+User 1──* Book
+User 1──* PendingUpload
+User 1──* Device
+Book 1──1 ReadingProgress (per user)
+Book 1──* Highlight | Bookmark | Note | ReadingSession
+User 1──* WebhookEndpoint
+User 1──* ApiKey
+User 1──* ModerationAction (as target)
+ActivityEvent → fan-out Outbox → WebhookEndpoint
+```
+
+## Indexes (minimum intent)
+
+- `Book(userId)`
+- `ReadingProgress(userId, bookId)` unique
+- `Highlight(bookId)`, `Highlight(userId)`
+- `ActivityEvent(userId, createdAt)`
+- `Outbox(status, nextAttemptAt)`
+- Idempotency unique `(userId, key)`
+- `(userId, syncVersion)` on each synced table (D082)
+- `PendingUpload(userId)`, `PendingUpload(expiresAt)`
+- `PendingObjectDelete(nextAttemptAt)`; `Session(userId)`, `Account(userId)`, `Verification(identifier)`
+- `ModerationAction(targetUserId)` — count valid complaints per user (D097)
+- `ApiKey(keyHash)` unique, `ApiKey(userId)` (D098)

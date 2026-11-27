@@ -1,0 +1,82 @@
+# Credits
+
+This project is built on open-source work. Thank you to everyone below.
+**Rule for contributors and agents:** when you add a library, component, font, icon set, or design resource, add a row here (name, link, license, where it's used).
+
+_Last updated: 2026-11-27 (M2 readers: PDF.js + epub.js)_
+
+## UI components and design
+
+| What | Link | License | Used for |
+|---|---|---|---|
+| shadcn/ui (components copied into `apps/web/src/components/ui`: button, input, label, card, dialog, alert-dialog, dropdown-menu, progress, sonner, checkbox, separator, badge, skeleton, tooltip, sheet) | https://ui.shadcn.com | MIT | All app UI building blocks |
+| shadcn `cn` | https://github.com/shadcn-ui/cn | MIT | Merging Tailwind class names |
+| Radix UI Primitives | https://radix-ui.com/primitives | MIT | Accessible dialogs, menus, checkbox, etc. (under shadcn) |
+| Lucide icons (`lucide-react`) | https://lucide.dev | ISC | All icons |
+| Sonner | https://sonner.emilkowal.ski | MIT | Toast notifications |
+| next-themes | https://github.com/pacocoursey/next-themes | MIT | Light / dark / system theme |
+| tw-animate-css | https://github.com/Wombosvideo/tw-animate-css | MIT | Dialog/menu enter-exit animations |
+| class-variance-authority | https://github.com/joe-bell/cva | Apache-2.0 | Component variants |
+| Tailwind CSS | https://tailwindcss.com | MIT | Styling |
+| unslop (design rules, by Damir Sokolovsky / @heydamir) | https://github.com/heydamir/unslop | CC BY 4.0 | Ideas adapted into our own anti-"AI slop" checklist in `.claude/skills/ui-design/SKILL.md` (the skill itself is not installed) |
+
+## Fonts
+
+| Font | Link | License | Used for |
+|---|---|---|---|
+| Literata (TypeTogether for Google) | https://fonts.google.com/specimen/Literata | SIL Open Font License 1.1 | Headings and book titles |
+| Source Sans 3 (Adobe) | https://fonts.google.com/specimen/Source+Sans+3 | SIL Open Font License 1.1 | Interface text |
+
+## Web app (`apps/web`)
+
+| Library | Link | License | Used for |
+|---|---|---|---|
+| Next.js | https://nextjs.org | MIT | Web framework, `/api` rewrite proxy |
+| React / React DOM | https://react.dev | MIT | UI |
+| TanStack Query | https://tanstack.com/query | MIT | Data fetching, loading/error states |
+| Better Auth (client) | https://better-auth.com | MIT | Sign up / sign in / password reset in the browser |
+| PDF.js (`pdfjs-dist`) | https://mozilla.github.io/pdf.js | Apache-2.0 | In-browser PDF reader (`/read/[id]`) |
+| epub.js | https://github.com/futurepress/epub.js | BSD-2-Clause | In-browser EPUB reader (`/read/[id]`) |
+
+## API (`apps/api`)
+
+| Library | Link | License | Used for |
+|---|---|---|---|
+| Express | https://expressjs.com | MIT | HTTP server |
+| Better Auth | https://better-auth.com | MIT | Accounts, sessions, email verification, account deletion |
+| Prisma ORM + `@prisma/adapter-pg` | https://www.prisma.io | Apache-2.0 | Database schema, migrations, queries |
+| node-postgres (`pg`) | https://github.com/brianc/node-postgres | MIT | Postgres driver (Neon) |
+| AWS SDK for JavaScript v3 (S3 client + presigner) | https://github.com/aws/aws-sdk-js-v3 | Apache-2.0 | S3-compatible storage, signed upload/download URLs |
+| PDF.js (`pdfjs-dist`) | https://mozilla.github.io/pdf.js | Apache-2.0 | Counting PDF pages, detecting password-protected PDFs |
+| fflate | https://github.com/101arrowz/fflate | MIT | Unzipping EPUB files |
+| fast-xml-parser | https://github.com/NaturalIntelligence/fast-xml-parser | MIT | Reading EPUB package files |
+| Zod | https://zod.dev | MIT | Input validation |
+| express-rate-limit | https://github.com/express-rate-limit/express-rate-limit | MIT | Rate limits |
+| Helmet | https://helmet.js.org | MIT | Security headers |
+| Nodemailer | https://nodemailer.com | MIT-0 | Sending verify/reset emails over SMTP |
+| dotenv | https://github.com/motdotla/dotenv | BSD-2-Clause | Loading `.env` |
+
+## Infrastructure
+
+| What | Link | License | Used for |
+|---|---|---|---|
+| Neon (Lakebase Postgres + Object Storage) | https://neon.com | Hosted service (free plan) | Development database and book-file bucket (D099, D100) |
+| Neon CLI (`neon`, global) | https://github.com/neondatabase/neon-pkgs | Apache-2.0 | `neon init` / `neon deploy`, env pull |
+| `@neon/config`, `@neon/env` | https://github.com/neondatabase/neon-pkgs | Apache-2.0 | `neon.ts` infrastructure-as-code file |
+
+## Development tools
+
+| Tool | Link | License |
+|---|---|---|
+| TypeScript | https://www.typescriptlang.org | Apache-2.0 |
+| ESLint, typescript-eslint, eslint-config-next | https://eslint.org | MIT |
+| Prettier (+ prettier-plugin-tailwindcss) | https://prettier.io | MIT |
+| Vitest | https://vitest.dev | MIT |
+| Playwright | https://playwright.dev | Apache-2.0 |
+| tsx | https://tsx.hirok.io | MIT |
+| pdf-lib (test fixtures only) | https://pdf-lib.js.org | MIT |
+| concurrently | https://github.com/open-cli-tools/concurrently | MIT |
+
+## Content
+
+The landing page shows example titles of public-domain books (Emma, Dracula, Walden, The Time Machine, Little Women) as typographic placeholders — no cover art or text from those books is included.

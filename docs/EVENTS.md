@@ -1,0 +1,52 @@
+# Events
+
+Reading activity event types for V1. Payloads are sketched; exact JSON fields freeze when we implement APIs.
+
+**Rules (D043–D046):**
+- Current **state** tables remain source of “now”
+- Important actions also append an **activity event**
+- Mutating APIs require **idempotency keys**
+- Event `id` = UUID; `createdAt` = **server** time
+
+## Event types (V1)
+
+| Event type | When |
+|---|---|
+| `progress.updated` | Meaningful progress save (Save / flush / offline log), not every page tick |
+| `highlight.created` | New highlight |
+| `highlight.updated` | Highlight color changed (D027). Text snapshot is fixed at creation (D018); a note linked to a highlight is a separate Note (D038) and emits `note.*` events |
+| `highlight.deleted` | Highlight removed |
+| `bookmark.created` | Bookmark added |
+| `bookmark.updated` | Bookmark label changed (D093) |
+| `bookmark.deleted` | Bookmark removed |
+| `note.created` | Free-standing or linked note created |
+| `note.updated` | Note text changed |
+| `note.deleted` | Note removed |
+| `offline_log.created` | Manual offline reading log saved (always — even when the log did not move `currentPosition`, D091) |
+| `session.started` | Reader opened / session begins |
+| `session.ended` | Reader left or idle timeout |
+
+## Common envelope (sketch)
+
+```json
+{
+  "id": "uuid",
+  "type": "highlight.created",
+  "userId": "uuid",
+  "bookId": "uuid",
+  "createdAt": "2026-11-25T04:10:00.000Z",
+  "idempotencyKey": "client-key",
+  "payload": {}
+}
+```
+
+Writes made through a personal API key emit exactly the same events as the web app; the event records the key (`apiKeyId`) where a device would be recorded (D098).
+
+## Not in V1 event product
+
+- Per-page-tick progress events
+- Full analytics events (WPM, heatmap cells, leaderboard) — wishlist after simple sessions work
+
+## Webhooks
+
+Phase 8 will deliver a subset of these types to subscribed endpoints (outbox). Persistence of activity succeeds even if delivery is queued separately.

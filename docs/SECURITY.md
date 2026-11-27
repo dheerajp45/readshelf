@@ -1,0 +1,111 @@
+# Security
+
+Phase 9 overview. Decisions D063–D068 plus earlier file/auth/webhook rules; Phase 12 refinements D080–D098.
+
+## Goals
+
+1. Users only access their own data (isolation / anti-IDOR)
+2. Book files stay private (signed URLs, no public share)
+3. Auth and uploads resist basic abuse (rate limits, soft verify)
+4. Webhooks can’t be used to attack internal networks (SSRF guards)
+5. Secrets never in git
+6. Operable copyright/abuse response path
+
+## Already decided elsewhere (keep)
+
+| Area | Where |
+|---|---|
+| Private storage, no file share/dedupe/discovery | D011, Phase 3 |
+| Soft email verify before upload | D041 |
+| Better Auth + HTTP-only cookies | D039, D042 |
+| UUID ids | D037 |
+| Idempotency on mutating APIs | D045 |
+| Webhook HTTPS + HMAC + bearer + timestamp + outbox | D057–D062 |
+| Quotas | D031 |
+| Encrypted PDF/EPUB blocked | D035 |
+
+## Rate limiting (D064)
+
+Limit sensitive routes: login, upload/presign, mutations, webhook tests, public API. Numbers = P018.
+
+- Each limit ships **with the milestone that creates the risk**, not in a final pass (D090)
+- Express sits behind the Next.js `/api` proxy, so it must trust the proxy and read the client IP from `X-Forwarded-For` (D080)
+- **Client IP must not be spoofable** (found 2026-11-25): Next.js rewrites pass a client's own `X-Forwarded-For` through and don't add one. So `apps/web/src/proxy.ts` strips it on `/api` (kept on Vercel, whose edge sets it), Express resolves one IP via `TRUST_PROXY` and hands it to Better Auth as `x-client-ip` (overwriting any client value). Both rate limiters key on that same IP
+- **Before deploy:** set `TRUST_PROXY` to the real proxy hop count, and stop callers from reaching Express directly with a fake header (shared secret header from Next → Express, or private networking)
+
+## Double-submit (D065)
+
+| Layer | Behaviour |
+|---|---|
+| **UI** | Disable button / loading state after one click until request completes |
+| **Backend** | Idempotency keys + rate limits; never trust UI-only |
+
+## Webhook hardenings (D066)
+
+- HTTPS only  
+- Block private/localhost targets (SSRF) — check the resolved IP at **send time**, not only when saved; **don’t follow redirects** (D090)  
+- Per-attempt timeout  
+- Max endpoints per user  
+- Send test event in UI  
+
+## Public API auth (D067 → D098)
+
+Personal API keys for the user's own scripts — not session cookies, not OAuth apps (D098).
+
+- **Format:** product prefix + 32 random bytes; shown once; stored as a SHA-256 hash (fast hash is fine for random keys; bcrypt is for human passwords)
+- **Levels:** Read-only or Read & write. No key can manage API keys, delete the account, change password/email, manage sessions/devices, or touch webhooks (session only)
+- **Transport:** `Authorization: Bearer` header only — never in the URL; key present → cookie ignored; CORS closed
+- **Lifecycle:** expiry 30/90/365 days/never (default 90); instant revoke; disabled account → keys refused; account deletion → keys deleted
+- **Rotation:** create new key → swap → revoke old (several keys may exist at once)
+- **Limits:** rate limits per key + per user; max keys per user (P018)
+- **Logs:** key id only, never the key
+
+## Copyright / abuse process (D068) — outline
+
+Exact legal wording = P007. Required operable steps:
+
+1. **Upload acknowledgement** — user confirms they have rights to store the file  
+2. **Report contact** — public email/form for complaints  
+3. **Takedown** — verify complaint → remove content promptly → notify user when appropriate  
+4. **Repeat infringer** — disable accounts after repeated valid complaints  
+5. **No redistribution features** — keep product as private library, not a file host for sharing  
+
+**How it's operated (D097):** owner-only scripts (`admin:remove-book`, `admin:disable-user`); each writes a `ModerationAction` record; disable = `disabledAt` set + all sessions deleted + login refused. Only the human runs these against production — never agents. Admin pages later only if volume grows.
+
+## Account deletion (D094)
+
+- Self-serve in Settings; requires re-entering the password (rate limited like login)
+- Deletes storage objects first, then the User row (cascade), then all sessions
+- Every new user-owned table must cascade from User — check this when adding tables
+- Showcase is off by default and books are opt-in one by one (D095), so nothing becomes public without a choice  
+
+## Secrets
+
+- `.env` gitignored  
+- No secrets in `docs/` or client bundles  
+- Webhook secrets stored **encrypted** (AES-256-GCM, key in env) — we need the original to sign (D081)  
+- Credentials we only verify (public API keys, D098) stored **hashed**; full key shown once, never logged  
+- Gmail SMTP app password lives in env only; agents never handle it (D086)  
+
+## Email verification / reset (D086)
+
+- Local dev: links printed to the server console  
+- Production: real emails via a dedicated project Gmail (SMTP) until a domain exists  
+- Verify/reset links are **never shown in the production UI** — otherwise anyone could verify any email or reset someone else’s password  
+
+## Checklist for implementers
+
+- [ ] Every book/annotation query scoped by `userId`  
+- [ ] Presigned URLs short-lived; ownership checked before issue  
+- [ ] Rate limits on auth + upload + webhook test  
+- [ ] Buttons disable in-flight; idempotency on mutates  
+- [ ] Webhook URL validation (https, no private IPs — checked at send time, no redirects)  
+- [ ] Webhook secrets encrypted at rest, encryption key only in env  
+- [ ] No verify/reset links in the production UI  
+- [ ] Abandoned uploads cleaned up; oversized objects deleted at finalize (D088)  
+- [ ] Delivery timeouts  
+- [ ] Report/takedown path documented in README or legal pages before public launch  
+- [ ] Disabled accounts can't sign in; disabling deletes all sessions (D097)  
+- [ ] Account deletion needs password re-entry and removes storage objects + all user rows (D094)  
+- [ ] Moderation scripts write a `ModerationAction` record and are never run by agents against production (D097)  
+- [ ] API keys: hashed, header-only, read-only keys can't write, session-only routes refuse keys, revoked/expired keys refused, key never logged (D098)  

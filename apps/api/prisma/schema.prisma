@@ -1,0 +1,335 @@
+// Prisma schema — M1 library + M2 ReadingProgress + M3 annotations/sessions/events/idempotency.
+// Later milestones add their tables in their own migrations (docs/DATABASE.md).
+
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ---------- Better Auth tables (D039) + our user fields ----------
+
+model User {
+  id            String   @id @default(uuid()) @db.Uuid
+  name          String
+  email         String   @unique
+  emailVerified Boolean  @default(false)
+  image         String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  /// ToS acceptance (D011, D068) — set when the account is created (signup form requires the checkbox)
+  tosAcceptedAt  DateTime?
+  tosVersion     String?
+  /// Repeat-infringer disable (D068, D097) — set only by owner scripts; login refused while set
+  disabledAt     DateTime?
+  disabledReason String?
+  /// Public showcase profile — off by default (D095)
+  showcaseEnabled Boolean @default(false)
+
+  sessions            Session[]
+  accounts            Account[]
+  books               Book[]
+  pendingUploads      PendingUpload[]
+  readingProgress     ReadingProgress[]
+  highlights          Highlight[]
+  bookmarks           Bookmark[]
+  notes               Note[]
+  readingSessions     ReadingSession[]
+  activityEvents      ActivityEvent[]
+  idempotencyRecords  IdempotencyRecord[]
+  offlineLogs         OfflineLog[]
+}
+
+model Session {
+  id        String   @id @default(uuid()) @db.Uuid
+  expiresAt DateTime
+  token     String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  ipAddress String?
+  userAgent String?
+  userId    String   @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Account {
+  id                    String    @id @default(uuid()) @db.Uuid
+  accountId             String
+  providerId            String
+  userId                String    @db.Uuid
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@index([userId])
+}
+
+model Verification {
+  id         String   @id @default(uuid()) @db.Uuid
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
+}
+
+// ---------- Library (D029–D035, D084, D088) ----------
+
+enum BookFormat {
+  pdf
+  epub
+}
+
+model Book {
+  id        String     @id @default(uuid()) @db.Uuid
+  userId    String     @db.Uuid
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  format    BookFormat
+  storageKey String    @unique
+  byteSize  Int
+  mimeType  String
+  title     String
+  author    String?
+
+  /// PDF only — extracted, never user-entered (D034)
+  totalPages      Int?
+  /// EPUB only — text characters per spine item in spine order + total (D084)
+  spineCharCounts Int[]
+  totalChars      Int?
+
+  coverStorageKey      String?
+  /// User confirmed they may store this file (D068)
+  rightsAcknowledgedAt DateTime
+  /// Shown on the public showcase only when true (D095)
+  showcaseVisible      Boolean  @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  progress        ReadingProgress?
+  highlights      Highlight[]
+  bookmarks       Bookmark[]
+  notes           Note[]
+  readingSessions ReadingSession[]
+  offlineLogs     OfflineLog[]
+
+  @@index([userId])
+}
+
+/// Where the reader opens next + furthest ever reached (D017, D050). One row per user+book.
+model ReadingProgress {
+  id               String   @id @default(uuid()) @db.Uuid
+  userId           String   @db.Uuid
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Unique: each book belongs to one user, so one progress row per book (also @@unique with userId).
+  bookId           String   @unique @db.Uuid
+  book             Book     @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  /// PDF: `{ "page": number }` · EPUB: `{ "spineIndex": number, "charOffset": number, "cfi"?: string }`
+  currentPosition  Json
+  furthestPosition Json
+  /// 0–100 from furthest (library list); recomputed on every write
+  percentComplete  Float    @default(0)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@unique([userId, bookId])
+  @@index([userId])
+  @@index([bookId])
+}
+
+/// Upload that was started but not finalized yet (D088). Counts toward quota until finalized or expired.
+model PendingUpload {
+  id                   String     @id @default(uuid()) @db.Uuid
+  userId               String     @db.Uuid
+  user                 User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  storageKey           String     @unique
+  format               BookFormat
+  declaredSize         Int
+  fileName             String
+  rightsAcknowledgedAt DateTime
+  expiresAt            DateTime
+  createdAt            DateTime   @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+/// Storage objects whose delete failed — retried by the cleanup job (D088, D094).
+/// No user relation on purpose: rows must survive account deletion.
+model PendingObjectDelete {
+  id            String   @id @default(uuid()) @db.Uuid
+  storageKey    String   @unique
+  attempts      Int      @default(0)
+  lastError     String?
+  nextAttemptAt DateTime @default(now())
+  createdAt     DateTime @default(now())
+
+  @@index([nextAttemptAt])
+}
+
+// ---------- Moderation (D068, D097) ----------
+
+enum ModerationActionType {
+  book_removed
+  user_disabled
+  user_enabled
+}
+
+/// Written only by owner scripts. No foreign key to User on purpose: whether these rows are kept
+/// after account deletion is still open (P007), so we keep them until that is decided.
+model ModerationAction {
+  id           String               @id @default(uuid()) @db.Uuid
+  action       ModerationActionType
+  targetUserId String               @db.Uuid
+  targetBookId String?              @db.Uuid
+  bookTitle    String?
+  reason       String
+  complaintRef String?
+  performedBy  String
+  createdAt    DateTime             @default(now())
+
+  @@index([targetUserId])
+}
+
+// ---------- Milestone 3: annotations, sessions, paper log, events, idempotency ----------
+
+enum HighlightColor {
+  yellow
+  green
+  blue
+  pink
+}
+
+/// PDF: `{ page, rects? }` · EPUB: `{ cfi, spineIndex? }`
+model Highlight {
+  id           String         @id @default(uuid()) @db.Uuid
+  userId       String         @db.Uuid
+  user         User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bookId       String         @db.Uuid
+  book         Book           @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  position     Json
+  textSnapshot String
+  color        HighlightColor @default(yellow)
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+  deletedAt    DateTime?
+
+  notes Note[]
+
+  @@index([userId])
+  @@index([bookId])
+}
+
+model Bookmark {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bookId    String    @db.Uuid
+  book      Book      @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  position  Json
+  label     String?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  @@index([userId])
+  @@index([bookId])
+}
+
+model Note {
+  id          String    @id @default(uuid()) @db.Uuid
+  userId      String    @db.Uuid
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bookId      String    @db.Uuid
+  book        Book      @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  body        String
+  highlightId String?   @db.Uuid
+  highlight   Highlight? @relation(fields: [highlightId], references: [id], onDelete: SetNull)
+  /// Free-standing notes carry a position; notes on a highlight may omit it
+  position    Json?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  deletedAt   DateTime?
+
+  @@index([userId])
+  @@index([bookId])
+  @@index([highlightId])
+}
+
+model ReadingSession {
+  id              String    @id @default(uuid()) @db.Uuid
+  userId          String    @db.Uuid
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bookId          String    @db.Uuid
+  book            Book      @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  startedAt       DateTime  @default(now())
+  endedAt         DateTime?
+  durationSeconds Int?
+
+  @@index([userId])
+  @@index([bookId])
+}
+
+model OfflineLog {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bookId    String   @db.Uuid
+  book      Book     @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  position  Json
+  /// When the reading happened (defaults to now on create)
+  loggedAt  DateTime
+  minutes   Int?
+  note      String?
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([bookId])
+}
+
+model ActivityEvent {
+  id             String   @id @default(uuid()) @db.Uuid
+  userId         String   @db.Uuid
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bookId         String?  @db.Uuid
+  type           String
+  payload        Json
+  idempotencyKey String?
+  createdAt      DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@index([bookId])
+  @@index([type])
+}
+
+/// D087 — dedupe for mutating client APIs. TTL cleaned by the background job (~7 days).
+model IdempotencyRecord {
+  id                 String   @id @default(uuid()) @db.Uuid
+  userId             String   @db.Uuid
+  user               User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  key                String
+  requestFingerprint String
+  responseStatus     Int
+  responseBody       Json
+  createdAt          DateTime @default(now())
+
+  @@unique([userId, key])
+  @@index([createdAt])
+}

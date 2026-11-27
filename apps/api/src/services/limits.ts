@@ -1,0 +1,39 @@
+/** Upload limits (D031). Kept in one place so UI messages and checks agree. */
+export const MAX_FILE_BYTES = 50 * 1024 * 1024; // 50 MB per file
+export const USER_QUOTA_BYTES = 250 * 1024 * 1024; // 250 MB per user
+export const PENDING_UPLOAD_TTL_MS = 15 * 60 * 1000; // pending upload expires after ~15 min (D088)
+export const UPLOAD_URL_TTL_SECONDS = 10 * 60; // presigned PUT lives 10 min
+export const DOWNLOAD_URL_TTL_SECONDS = 10 * 60; // presigned GET lives 10 min (D085)
+
+export type BookFormat = "pdf" | "epub";
+
+export const FORMAT_MIME: Record<BookFormat, string> = {
+  pdf: "application/pdf",
+  epub: "application/epub+zip",
+};
+
+/** Format from the file name. The real check happens at finalize with magic bytes (D032). */
+export function formatFromFileName(fileName: string): BookFormat | null {
+  const lower = fileName.toLowerCase();
+  if (lower.endsWith(".pdf")) return "pdf";
+  if (lower.endsWith(".epub")) return "epub";
+  return null;
+}
+
+/** "My Book (2nd ed).pdf" → "My Book (2nd ed)" — used when the file has no title metadata. */
+export function titleFromFileName(fileName: string): string {
+  const base = fileName.replace(/\.[^.]+$/, "").replace(/[_]+/g, " ").trim();
+  return base.length > 0 ? base.slice(0, 300) : "Untitled";
+}
+
+type SizedBook = { byteSize: number };
+type SizedPending = { declaredSize: number; expiresAt: Date };
+
+/** Quota usage = finalized books + unexpired pending uploads (D088). */
+export function computeUsedBytes(books: SizedBook[], pending: SizedPending[], now: Date): number {
+  const booksBytes = books.reduce((sum, b) => sum + b.byteSize, 0);
+  const pendingBytes = pending
+    .filter((p) => p.expiresAt.getTime() > now.getTime())
+    .reduce((sum, p) => sum + p.declaredSize, 0);
+  return booksBytes + pendingBytes;
+}

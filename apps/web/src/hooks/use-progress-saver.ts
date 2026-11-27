@@ -1,0 +1,188 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { api } from "@/lib/api";
+import {
+  PROGRESS_DEBOUNCE_MS,
+  type ProgressPayload,
+  type ProgressPosition,
+  type SaveStatus,
+} from "@/lib/progress";
+
+export type ReadingIntent = "read" | "skim";
+
+type WriteOpts = {
+  position: ProgressPosition;
+  intentional: boolean;
+  raiseFurthest: boolean;
+};
+
+/**
+ * Debounced progress writes (D022, D050, P008 = 3s, D102 skim).
+ * Writes are serialized so a late auto-save cannot overwrite an intentional
+ * go-back Save (D050).
+ */
+export function useProgressSaver(bookId: string) {
+  const [status, setStatus] = useState<SaveStatus>("idle");
+  const [error, setError] = useState<string | null>(null);
+  const [lastSaved, setLastSaved] = useState<ProgressPayload | null>(null);
+  const [intent, setIntent] = useState<ReadingIntent>("read");
+
+  const latestRef = useRef<ProgressPosition | null>(null);
+  const dirtyRef = useRef(false);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const bookIdRef = useRef(bookId);
+  const intentRef = useRef<ReadingIntent>(intent);
+  /** Serializes PUTs so intentional Save always runs after any in-flight auto-save. */
+  const chainRef = useRef<Promise<unknown>>(Promise.resolve());
+  /** Bumped to drop stale auto-saves that were queued before an intentional Save. */
+  const epochRef = useRef(0);
+
+  useEffect(() => {
+    bookIdRef.current = bookId;
+  }, [bookId]);
+
+  useEffect(() => {
+    intentRef.current = intent;
+  }, [intent]);
+
+  const clearTimer = () => {
+    if (timerRef.current) {
+      clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+  };
+
+  const enqueueWrite = useCallback((opts: WriteOpts) => {
+    const epochAtSchedule = epochRef.current;
+    const run = async (): Promise<ProgressPayload | null> => {
+      // Drop auto-saves scheduled before an intentional Save invalidated them
+      if (!opts.intentional && epochAtSchedule !== epochRef.current) {
+        return null;
+      }
+
+      setStatus("saving");
+      setError(null);
+      try {
+        const { progress } = await api<{ progress: ProgressPayload }>(
+          `/books/${bookIdRef.current}/progress`,
+          {
+            method: "PUT",
+            body: {
+              position: opts.position,
+              intentional: opts.intentional,
+              raiseFurthest: opts.intentional ? true : opts.raiseFurthest,
+            },
+          },
+        );
+        // Another intentional Save may have started while we were in flight
+        if (!opts.intentional && epochAtSchedule !== epochRef.current) {
+          return null;
+        }
+        setLastSaved(progress);
+        dirtyRef.current = false;
+        setStatus("saved");
+        return progress;
+      } catch (err) {
+        if (!opts.intentional && epochAtSchedule !== epochRef.current) {
+          return null;
+        }
+        const message = err instanceof Error ? err.message : "Couldn't save progress.";
+        setError(message);
+        setStatus("error");
+        throw err;
+      }
+    };
+
+    const next = chainRef.current.then(run, run);
+    chainRef.current = next.then(
+      () => undefined,
+      () => undefined,
+    );
+    return next;
+  }, []);
+
+  const scheduleAutoSave = useCallback(
+    (position: ProgressPosition) => {
+      latestRef.current = position;
+      dirtyRef.current = true;
+      setStatus((s) => (s === "saving" ? s : "pending"));
+      clearTimer();
+      timerRef.current = setTimeout(() => {
+        const pos = latestRef.current;
+        if (pos) {
+          void enqueueWrite({
+            position: pos,
+            intentional: false,
+            raiseFurthest: intentRef.current === "read",
+          });
+        }
+      }, PROGRESS_DEBOUNCE_MS);
+    },
+    [enqueueWrite],
+  );
+
+  const saveNow = useCallback(
+    async (position?: ProgressPosition) => {
+      clearTimer();
+      const pos = position ?? latestRef.current;
+      if (!pos) return null;
+      latestRef.current = pos;
+      // Invalidate any auto-save already in the chain or about to land
+      epochRef.current += 1;
+      return enqueueWrite({
+        position: pos,
+        intentional: true,
+        raiseFurthest: true,
+      });
+    },
+    [enqueueWrite],
+  );
+
+  const flushAuto = useCallback(() => {
+    clearTimer();
+    if (!dirtyRef.current || !latestRef.current) return;
+    void enqueueWrite({
+      position: latestRef.current,
+      intentional: false,
+      raiseFurthest: intentRef.current === "read",
+    });
+  }, [enqueueWrite]);
+
+  useEffect(() => {
+    const onHide = () => {
+      if (document.visibilityState === "hidden") flushAuto();
+    };
+    const onPageHide = () => flushAuto();
+    document.addEventListener("visibilitychange", onHide);
+    window.addEventListener("pagehide", onPageHide);
+    return () => {
+      document.removeEventListener("visibilitychange", onHide);
+      window.removeEventListener("pagehide", onPageHide);
+      clearTimer();
+    };
+  }, [flushAuto]);
+
+  const retry = useCallback(() => {
+    if (latestRef.current) {
+      void enqueueWrite({
+        position: latestRef.current,
+        intentional: false,
+        raiseFurthest: intentRef.current === "read",
+      });
+    }
+  }, [enqueueWrite]);
+
+  return {
+    status,
+    error,
+    lastSaved,
+    setLastSaved,
+    scheduleAutoSave,
+    saveNow,
+    retry,
+    flushAuto,
+    intent,
+    setIntent,
+  };
+}

@@ -1,0 +1,157 @@
+# Project status — what's built, what's left, what's installed
+
+**Purpose:** one place where any human or AI agent can see the real state of the project.
+**Rule for agents:** update this file whenever you build, verify, install, or set up something. Never write secret
+values here (passwords, keys, connection strings) — names and locations only.
+**Related:** `PROGRESS.md` = the exact next step · `DECISIONS.md` = why things are the way they are · `CREDITS.md` = open-source we use.
+
+_Last updated: 2026-11-27 (Read vs Skim intent — D102)_
+
+---
+
+## 1. Snapshot
+
+| Item | State |
+|---|---|
+| Design (12 phases) | Done — decisions D001–D101 |
+| Product name | **Readshelf** (D101); repo/Neon project id may stay `book-reading` |
+| Current milestone | **Milestone 3** — annotations + sessions + paper log + idempotency |
+| Milestone 1 code | ✅ approved |
+| Milestone 2 code | ✅ accepted (human said next) |
+| Milestone 3 code | 🟡 written — awaiting human review |
+| Next milestone | Milestone 4 (devices + sync) after M3 OK |
+
+---
+
+## 2. Build status by milestone
+
+Status keys: ✅ done · 🟡 written, awaiting human review · ⬜ not started
+
+### Milestone 1 — auth + library + upload/delete
+
+| # | Module | What it covers | Status |
+|---|---|---|---|
+| 1 | Project setup | npm workspaces, Node 24 pin, Prettier/ESLint, agent guide, UI skill, credits, env examples, `/api` rewrite, route guard | ✅ approved 2026-11-25 |
+| 2 | Database schema | Better Auth tables, Book, PendingUpload, PendingObjectDelete, ModerationAction; first migration | ✅ approved 2026-11-25 (migration applied to Neon) |
+| 3 | API core + auth | env loading (incl. Neon names), Prisma client, error shape, email (console/Gmail), Better Auth, session + verified-email guards, rate limits (client-IP fix) | ✅ approved 2026-11-25 |
+| 4 | API library + uploads | presigned upload → finalize with real PDF page count / EPUB char counts, DRM + fake-file rejection, quotas, download links, rename, delete, account deletion, cleanup job, moderation scripts | ✅ approved 2026-11-25 |
+| 5 | Web foundation + auth pages | paper/ink theme, fonts, landing, sign-in, sign-up (ToS), forgot/reset password, terms draft, 404 | ✅ approved 2026-11-27 |
+| 6 | Web library + settings | app shell, typographic covers, upload dialog with progress, edit/delete dialogs, usage meter, verify-email notice, settings (change password, delete account) | ✅ approved 2026-11-27 |
+| — | M1 wrap | CI workflow (`.github/workflows/ci.yml`); Playwright smoke (`apps/web/e2e/`); library `instant = false` | ✅ 2026-11-27 |
+
+### Later milestones (D013)
+
+| Milestone | What | Status |
+|---|---|---|
+| 2 | Full PDF + EPUB readers (`/read/[id]`, FAB, restore progress; Pages ↔ Scroll; Read ↔ Skim) | ✅ 2026-11-27 |
+| 3 | Annotations, progress/sessions, paper log, IdempotencyRecord | 🟡 written 2026-11-27 |
+| 4 | Devices + multi-device sync (change-counter cursor, other-device banner) | ⬜ |
+| 5 | Webhooks + public API keys | ⬜ |
+| 6 | Catalog + showcase | ⬜ |
+| 7 | PWA install shell | ⬜ |
+| Final | Legal pages + security review | ⬜ |
+
+---
+
+## 3. Verification log
+
+| Date | Check | Result |
+|---|---|---|
+| 2026-11-25 | `npm run typecheck` (api + web) | ✅ clean |
+| 2026-11-25 | `npm run lint` (api + web) | ✅ clean |
+| 2026-11-25 | `npm test` — API unit tests (char-count rule, EPUB parse/DRM, PDF page count, limits) | ✅ 18/18 |
+| 2026-11-25 | `npm run build` (api `tsc` + `next build`) | ✅ |
+| 2026-11-25 | `prisma migrate deploy` → Neon `production` branch | ✅ `20261125000000_init` applied |
+| 2026-11-25 | Bucket CORS set (`npm run storage:cors -w api`) | ✅ PUT/GET/HEAD from `http://localhost:3000` |
+| 2026-11-25 | End-to-end test vs real Neon, through the web proxy (sign-up → email gate → verify → PDF + EPUB upload → CORS preflight → fake file rejected → download matches → rename → 404 on other id → delete book → wrong-password refused → delete account → files gone → signed out) | ✅ 29/29 checks; DB left empty afterwards |
+
+| 2026-11-25 | After the client-IP fix: E2E again + login rate-limit test (6 sign-ins, each with a different fake `X-Forwarded-For`) | ✅ 29/29; fake IPs got 429 (no fresh attempts); no IP or SSL warnings in the API log |
+
+| 2026-11-25 | Module 4 extras vs Neon: `admin:remove-book` (row + file deleted, record saved), `admin:disable-user` (sessions gone, sign-in → `ACCOUNT_DISABLED`), `admin:enable-user`, cleanup job (expired upload removed, failed delete retried) | ✅ 14/14; test account + its records removed |
+| 2026-11-25 | Human: `npm run dev`, signed up and confirmed email in the browser | ✅ (after the `tsx watch` fix) |
+| 2026-11-25 | Module 5 visual check in the built-in browser: landing, sign-up, sign-in, reset (no token), terms, 404 — light + dark, 1280px + 375px | ✅ after 2 fixes: sign-up terms sentence split by shadcn `Label` flex (now `block`); cover titles chopped mid-word (now sized to fit the longest word; landing samples use short-word titles) |
+| 2026-11-27 | Modules 5–6 human-approved; Playwright public smoke (`npm run test:e2e -w web`) | ✅ 5/5 |
+| 2026-11-27 | CI workflow stub added (`.github/workflows/ci.yml`) | ✅ written (runs on GitHub when repo is connected) |
+| 2026-11-27 | M2: `ReadingProgress` migrations applied on Neon; progress unit tests; `typecheck`/`lint` after reader fixes | ✅ migrations + 26 API tests; web typecheck/lint re-run after fixes |
+| 2026-11-27 | M3: annotations migration applied; IdempotencyRecord + CRUD + sessions + offline-log + reader UI | 🟡 written (verify in browser) |
+
+Not verified yet: Gmail SMTP; full browser click-through of upload → open reader → save/restore; cleanup job on its 5-minute timer.
+
+---
+
+## 4. Infrastructure and accounts (set up)
+
+| What | Details |
+|---|---|
+| Neon project | `book-reading`, region **aws-ap-southeast-1 (Singapore)**. Org/project IDs live in the gitignored `.neon` file |
+| Neon branch in use | `production` (used for development for now — D100; D099 planned separate `dev`/`test` branches) |
+| Postgres | database `neondb`; app uses the **pooled** URL, migrations use the direct URL |
+| Object storage | bucket **`books`**, **private**, declared in `neon.ts`; CORS allows `http://localhost:3000` |
+| `neon.ts` | declares Postgres + bucket `books`; Neon Auth **off** (we use Better Auth, D039); new non-default branches get a 7-day TTL |
+| Email | Dev: links printed in the API console. Production Gmail SMTP not set up yet (D086) |
+| Hosting | Not deployed yet (D076, P001) |
+
+### Env files (names only — all gitignored)
+
+| File | Written by | Variables |
+|---|---|---|
+| `.env.local` (repo root) | `neon deploy` / `neon env pull` | `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `NEON_BRANCH`, `NEON_BRANCH_ID`, `NEON_FUNCTION_HOST_SUFFIX`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_ENDPOINT_URL_S3`, `AWS_REGION` |
+| `apps/api/.env` | agent (2026-11-25), secret generated locally | `NODE_ENV`, `PORT`, `WEB_ORIGIN`, `TRUST_PROXY`, `BETTER_AUTH_SECRET`, `S3_BUCKET`, `S3_FORCE_PATH_STYLE`, `JOBS_ENABLED` |
+| `apps/web/.env.local` | copied from `.env.example` | `API_URL`, `NEXT_PUBLIC_APP_URL` |
+
+The API maps Neon's names onto its own (`apps/api/src/load-env.ts`): `DATABASE_URL_UNPOOLED→DIRECT_URL`, `AWS_*→S3_*`.
+
+---
+
+## 5. Installed tooling
+
+### On this PC
+
+| Tool | Version / scope | Notes |
+|---|---|---|
+| Node.js / npm | 24.18.0 / 11.16.0 | `.nvmrc` pins 24 |
+| Neon CLI (`neon`) | 9.9.9, global npm | Signed in (profile `DEFAULT`) on 2026-11-25 |
+| Neon plugin (skills + MCP) | user level — Claude Code, Claude Desktop, Codex, Cursor, Grok Build, VS Code | Installed by `neon init -y` |
+| Neon agent skills | user level: `neon`, `neon-postgres`, `neon-object-storage`, `neon-auth`, `neon-functions`, `neon-ai-gateway`, `neon-realtime` | `neon skills status --global` → all up to date (2026-11-25) |
+| Neon MCP server | Claude Code via plugin (`plugin:neon:neon`, **needs OAuth sign-in via `/mcp`** to use); also written into Zed, opencode, Gemini CLI, Antigravity, Pi configs by `neon init` | Optional — the signed-in CLI covers what we need |
+| Playwright browsers | Install with `npx playwright install chromium` from `apps/web` | Used by `npm run test:e2e` |
+
+### In this repo
+
+| What | Where |
+|---|---|
+| Workspaces | root `package.json` (`apps/api`, `apps/web`); root deps `@neon/config`, `@neon/env` added by `neon init` |
+| Key versions | Next 16.4.6, React 19.3, Express 5.3, Better Auth 1.7.28, Prisma 7.10.1, TypeScript 6.0.3, Tailwind 4.3, Vitest 5.1, pdfjs-dist 6.5, epubjs 0.3 — full list in `CREDITS.md` |
+| shadcn/ui components | `apps/web/src/components/ui/` (radix-nova style) |
+| Project agent skill | `.claude/skills/ui-design/SKILL.md` (our anti-"AI slop" UI rules) |
+| Agent guide | `AGENTS.md` (+ `CLAUDE.md` → `@AGENTS.md`, `apps/web/AGENTS.md` from Next.js) |
+| Not installed (waiting for OK) | `heydamir/unslop` skill (contains runnable scripts) |
+
+---
+
+## 6. Known issues and warnings
+
+| Issue | Impact | Plan |
+|---|---|---|
+| ~~Better Auth couldn't determine the client IP behind the Next.js proxy; clients could fake `X-Forwarded-For`~~ | **Fixed 2026-11-25 (module 3):** `proxy.ts` strips client `X-Forwarded-For` on `/api` (kept on Vercel); Express resolves one IP and passes it as `x-client-ip` to Better Auth | Verified: faked IPs share the real client's 5/min login limit (429 + retry-after) |
+| ~~`pg` SSL-mode notice for `sslmode=require`~~ | **Fixed 2026-11-25:** `db.ts` asks for `verify-full` explicitly (same secure behaviour) | — |
+| ~~`npm run dev`: API never started (`tsx watch` hung silently on this PC; web showed `ECONNREFUSED :4000`)~~ | **Fixed 2026-11-25:** API `dev` script is now `node --watch --import tsx src/index.ts` (Node's own watcher + tsx loader) | Verified: starts in ~2 s, restarts on file change. One-shot `tsx scripts/…` commands still work |
+| ~~Dev console: Next.js 16 instant-nav warning for `/library`~~ | **Fixed 2026-11-27:** `export const instant = false` on library page | — |
+| **Production:** Express will be reachable directly on its own host, where a caller can send a fake `X-Forwarded-For`; and the Next rewrite target is fixed at **build time** | Rate limits could be dodged by calling Express directly; wrong `API_URL` at build breaks `/api` | At deploy (P001): set `API_URL` at build, set `TRUST_PROXY` to the real hop count, and add a shared secret header from Next → Express (or block direct access) |
+| npm 11 held back install scripts for `prisma`, `@prisma/engines`, `esbuild` | None so far | If Prisma complains: `npm approve-scripts prisma @prisma/engines` |
+| Project lives in OneDrive | npm installs can hit EPERM/ENOTEMPTY while OneDrive syncs | Pause OneDrive sync and retry; never run two installs at once |
+| Neon free plan: 5 GB object storage, 5 GB/month egress, 1 GB Postgres | Fine for development; egress is tight for a public launch | Choose production storage at deploy (P001) |
+| Development uses Neon's `production` branch | Dev data mixes with future prod data | Create a `dev` branch before deploying (`neon checkout dev --create`) |
+
+---
+
+## 7. How to run
+
+```bash
+npm install                    # repo root
+npm run db:deploy -w api       # apply migrations to the linked Neon branch
+npm run dev                    # api :4000 + web :3000
+npm run typecheck && npm run lint && npm test
+neon deploy                    # re-apply neon.ts and re-pull Neon env into .env.local
+npm run storage:cors -w api    # (re)apply bucket CORS
+```

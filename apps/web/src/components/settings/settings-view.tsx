@@ -1,0 +1,147 @@
+"use client";
+
+import { useState } from "react";
+import { BadgeCheck, Loader2 } from "lucide-react";
+import { toast } from "sonner";
+import { Field, FormError } from "@/components/form";
+import { DeleteAccountDialog } from "@/components/settings/delete-account-dialog";
+import { VerifyEmailNotice } from "@/components/library/verify-email-notice";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { authClient, authErrorMessage } from "@/lib/auth-client";
+import { formatBytes, formatDate } from "@/lib/format";
+import { useMe } from "@/lib/queries";
+
+export function SettingsView() {
+  const me = useMe();
+
+  return (
+    <div className="max-w-2xl">
+      <h1 className="font-serif text-[28px] leading-tight font-medium">Settings</h1>
+
+      <Section title="Account" description="The email you sign in with.">
+        {me.data ? (
+          <dl className="grid gap-4 text-sm sm:grid-cols-[140px_1fr]">
+            <dt className="text-muted-foreground">Name</dt>
+            <dd>{me.data.user.name}</dd>
+            <dt className="text-muted-foreground">Email</dt>
+            <dd className="flex items-center gap-1.5">
+              {me.data.user.email}
+              {me.data.user.emailVerified ? (
+                <span className="inline-flex items-center gap-1 text-[13px] text-primary">
+                  <BadgeCheck className="size-4" /> Confirmed
+                </span>
+              ) : null}
+            </dd>
+            <dt className="text-muted-foreground">Member since</dt>
+            <dd>{formatDate(me.data.user.createdAt)}</dd>
+            <dt className="text-muted-foreground">Storage</dt>
+            <dd>
+              {formatBytes(me.data.library.usedBytes)} of {formatBytes(me.data.library.quotaBytes)} used
+            </dd>
+          </dl>
+        ) : (
+          <Skeleton className="h-28 w-full" />
+        )}
+        {me.data && !me.data.user.emailVerified ? (
+          <VerifyEmailNotice email={me.data.user.email} className="mt-6" />
+        ) : null}
+      </Section>
+
+      <Section title="Password" description="Changing it signs you out on your other devices.">
+        <ChangePasswordForm />
+      </Section>
+
+      <Section
+        title="Delete account"
+        description="Removes your books, their files, and everything you've saved. This can't be undone."
+        danger
+      >
+        <DeleteAccountDialog />
+      </Section>
+    </div>
+  );
+}
+
+function Section({
+  title,
+  description,
+  danger,
+  children,
+}: {
+  title: string;
+  description: string;
+  danger?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className="mt-10 border-t pt-8">
+      <h2 className={danger ? "font-medium text-destructive" : "font-medium"}>{title}</h2>
+      <p className="mt-1 mb-6 text-sm text-muted-foreground">{description}</p>
+      {children}
+    </section>
+  );
+}
+
+function ChangePasswordForm() {
+  const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+
+  async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (pending) return;
+    const formEl = event.currentTarget;
+    const form = new FormData(formEl);
+    const newPassword = String(form.get("newPassword"));
+    if (newPassword !== String(form.get("confirm"))) {
+      setError("The new passwords don't match.");
+      return;
+    }
+    setPending(true);
+    setError(null);
+    const { error } = await authClient.changePassword({
+      currentPassword: String(form.get("currentPassword")),
+      newPassword,
+      revokeOtherSessions: true,
+    });
+    setPending(false);
+    if (error) {
+      setError(authErrorMessage(error));
+      return;
+    }
+    formEl.reset();
+    toast.success("Password changed. Other devices were signed out.");
+  }
+
+  return (
+    <form onSubmit={onSubmit} className="grid max-w-sm gap-5">
+      <Field
+        id="currentPassword"
+        name="currentPassword"
+        type="password"
+        label="Current password"
+        autoComplete="current-password"
+        required
+      />
+      <Field
+        id="newPassword"
+        name="newPassword"
+        type="password"
+        label="New password"
+        autoComplete="new-password"
+        minLength={8}
+        maxLength={128}
+        required
+        hint="At least 8 characters."
+      />
+      <Field id="confirm" name="confirm" type="password" label="Repeat new password" autoComplete="new-password" required />
+      <FormError message={error} />
+      <div>
+        <Button type="submit" disabled={pending}>
+          {pending ? <Loader2 className="animate-spin" /> : null}
+          Change password
+        </Button>
+      </div>
+    </form>
+  );
+}

@@ -1,0 +1,82 @@
+/* Minimal PDF.js text-layer styles so selection works over the canvas (D025). */
+.pdf-page {
+  --total-scale-factor: 1;
+  --scale-round-x: 1px;
+  --scale-round-y: 1px;
+  position: relative;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.06);
+}
+
+.pdf-page canvas {
+  display: block;
+  max-width: none;
+}
+
+.pdf-highlight-layer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.pdf-highlight-rect {
+  position: absolute;
+  border-radius: 1px;
+  /* No multiply — keeps ink dark and readable */
+}
+
+.pdf-page .textLayer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  overflow: clip;
+  line-height: 1;
+  opacity: 1;
+  transform-origin: 0 0;
+  z-index: 1;
+  caret-color: CanvasText;
+}
+
+.pdf-page .textLayer :is(span, br) {
+  color: transparent;
+  position: absolute;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0% 0%;
+  user-select: text;
+}
+
+.pdf-page .textLayer {
+  --min-font-size: 1;
+  --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+  --min-font-size-inv: calc(1 / var(--min-font-size));
+}
+
+.pdf-page .textLayer > :not(.markedContent),
+.pdf-page .textLayer .markedContent span:not(.markedContent) {
+  z-index: 1;
+  --font-height: 0;
+  font-size: calc(var(--text-scale-factor) * var(--font-height));
+  --scale-x: 1;
+  --rotate: 0deg;
+  transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));
+}
+
+.pdf-page .textLayer .markedContent {
+  display: contents;
+}
+
+/* Transparent ink still needs a strong selection paint or it looks like nothing selected */
+.pdf-page .textLayer ::selection,
+.pdf-page .textLayer span::selection {
+  background: rgb(59 130 246 / 0.45);
+  color: transparent;
+}
+
+.pdf-page .textLayer ::-moz-selection,
+.pdf-page .textLayer span::-moz-selection {
+  background: rgb(59 130 246 / 0.45);
+  color: transparent;
+}
