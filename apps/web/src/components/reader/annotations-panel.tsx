@@ -1,6 +1,5 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bookmark as BookmarkIcon, Highlighter, StickyNote, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -31,7 +30,9 @@ type Props = {
   bookId: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  initialTab?: AnnotationsTab;
+  /** Controlled tab — parent sets this when opening a specific section. */
+  tab: AnnotationsTab;
+  onTabChange: (tab: AnnotationsTab) => void;
   onChanged?: () => void;
   /** Jump the reader to this bookmark/note place and close the sheet. */
   onJump?: (position: ProgressPosition) => void;
@@ -41,16 +42,12 @@ export function AnnotationsPanel({
   bookId,
   open,
   onOpenChange,
-  initialTab = "highlights",
+  tab,
+  onTabChange,
   onChanged,
   onJump,
 }: Props) {
   const queryClient = useQueryClient();
-  const [tab, setTab] = useState<AnnotationsTab>(initialTab);
-
-  useEffect(() => {
-    if (open) setTab(initialTab);
-  }, [open, initialTab]);
 
   const query = useQuery({
     queryKey: ["annotations", bookId],
@@ -159,7 +156,7 @@ export function AnnotationsPanel({
               key={id}
               size="sm"
               variant={tab === id ? "secondary" : "ghost"}
-              onClick={() => setTab(id)}
+              onClick={() => onTabChange(id)}
             >
               <Icon /> {label}
               {id === "bookmarks" && bookmarks.length > 0 ? (

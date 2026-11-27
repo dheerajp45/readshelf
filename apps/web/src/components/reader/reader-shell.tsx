@@ -489,7 +489,8 @@ export function ReaderShell({ bookId }: { bookId: string }) {
         bookId={bookId}
         open={annotationsOpen}
         onOpenChange={setAnnotationsOpen}
-        initialTab={annotationsTab}
+        tab={annotationsTab}
+        onTabChange={setAnnotationsTab}
         onChanged={() => void refreshAnnotations()}
         onJump={jumpToPosition}
       />

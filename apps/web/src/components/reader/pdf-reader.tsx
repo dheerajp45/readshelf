@@ -69,7 +69,16 @@ export function PdfReader({
   const [error, setError] = useState<string | null>(null);
   /** Approximate CSS height per page for scroll placeholders (updated after first render). */
   const [pageHeight, setPageHeight] = useState(900);
-  const [pageDraft, setPageDraft] = useState(String(Math.max(1, initialPage)));
+  /** null = show live page; string = user is editing the jump field */
+  const [pageDraft, setPageDraft] = useState<string | null>(null);
+  const [appliedJumpToken, setAppliedJumpToken] = useState<number | null>(null);
+
+  // Apply external jumps during render (React-recommended; avoids set-state-in-effect)
+  if (jumpTo && jumpTo.token !== appliedJumpToken) {
+    setAppliedJumpToken(jumpTo.token);
+    setPage(Math.max(1, jumpTo.page));
+    setPageDraft(null);
+  }
 
   useEffect(() => {
     onPositionRef.current = onPosition;
@@ -103,19 +112,18 @@ export function PdfReader({
 
   useEffect(() => {
     onPositionRef.current({ page });
-    setPageDraft(String(page));
   }, [page]);
 
   const goToPage = useCallback(
     (raw: number | string) => {
       const n = typeof raw === "number" ? raw : Number.parseInt(String(raw).trim(), 10);
       if (!Number.isFinite(n) || !pageCount) {
-        setPageDraft(String(page));
+        setPageDraft(null);
         return;
       }
       const next = Math.min(Math.max(1, Math.trunc(n)), pageCount);
       setPage(next);
-      setPageDraft(String(next));
+      setPageDraft(null);
       if (mode === "scroll") {
         requestAnimationFrame(() => {
           const root = scrollRef.current;
@@ -124,11 +132,11 @@ export function PdfReader({
         });
       }
     },
-    [mode, page, pageCount],
+    [mode, pageCount],
   );
 
   function commitPageDraft() {
-    goToPage(pageDraft);
+    goToPage(pageDraft ?? String(page));
   }
 
   function onPageKeyDown(e: ReactKeyboardEvent<HTMLInputElement>) {
@@ -137,7 +145,7 @@ export function PdfReader({
       commitPageDraft();
       (e.target as HTMLInputElement).blur();
     } else if (e.key === "Escape") {
-      setPageDraft(String(page));
+      setPageDraft(null);
       (e.target as HTMLInputElement).blur();
     }
   }
@@ -171,19 +179,16 @@ export function PdfReader({
     target?.scrollIntoView({ block: "start" });
   }, [mode]); // eslint-disable-line react-hooks/exhaustive-deps -- only on mode change
 
-  // Restore after Skim → Read (D102)
+  // Scroll DOM only after an external jump (page already updated during render)
   useEffect(() => {
-    if (!jumpTo) return;
+    if (!jumpTo || mode !== "scroll") return;
     const next = Math.max(1, jumpTo.page);
-    setPage(next);
-    if (mode === "scroll") {
-      requestAnimationFrame(() => {
-        const root = scrollRef.current;
-        const target = root?.querySelector(`[data-page-slot="${next}"]`);
-        target?.scrollIntoView({ block: "start" });
-      });
-    }
-  }, [jumpTo?.token]); // eslint-disable-line react-hooks/exhaustive-deps -- token is the jump signal
+    requestAnimationFrame(() => {
+      const root = scrollRef.current;
+      const target = root?.querySelector(`[data-page-slot="${next}"]`);
+      target?.scrollIntoView({ block: "start" });
+    });
+  }, [jumpTo?.token, mode]); // eslint-disable-line react-hooks/exhaustive-deps -- token is the jump signal
 
   const onPageVisible = useCallback((pageNumber: number) => {
     setPage(pageNumber);
@@ -277,8 +282,9 @@ export function PdfReader({
               type="text"
               inputMode="numeric"
               pattern="[0-9]*"
-              value={pageDraft}
+              value={pageDraft ?? String(page)}
               disabled={!pageCount}
+              onFocus={() => setPageDraft(String(page))}
               onChange={(e) => setPageDraft(e.target.value.replace(/\D/g, ""))}
               onBlur={commitPageDraft}
               onKeyDown={onPageKeyDown}
