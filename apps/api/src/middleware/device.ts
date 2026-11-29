@@ -2,6 +2,7 @@ import type { RequestHandler } from "express";
 import { z } from "zod";
 
 declare global {
+  // eslint-disable-next-line @typescript-eslint/no-namespace -- Express Request augmentation
   namespace Express {
     interface Request {
       deviceId?: string | null;
