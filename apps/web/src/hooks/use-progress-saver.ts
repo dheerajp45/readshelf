@@ -64,24 +64,25 @@ export function useProgressSaver(bookId: string) {
       setStatus("saving");
       setError(null);
       try {
-        const { progress } = await api<{ progress: ProgressPayload }>(
-          `/books/${bookIdRef.current}/progress`,
-          {
-            method: "PUT",
-            body: {
-              position: opts.position,
-              intentional: opts.intentional,
-              raiseFurthest: opts.intentional ? true : opts.raiseFurthest,
-            },
+        const { progress, skippedCurrent } = await api<{
+          progress: ProgressPayload;
+          skippedCurrent?: boolean;
+        }>(`/books/${bookIdRef.current}/progress`, {
+          method: "PUT",
+          body: {
+            position: opts.position,
+            intentional: opts.intentional,
+            raiseFurthest: opts.intentional ? true : opts.raiseFurthest,
           },
-        );
+        });
         // Another intentional Save may have started while we were in flight
         if (!opts.intentional && epochAtSchedule !== epochRef.current) {
           return null;
         }
         setLastSaved(progress);
         dirtyRef.current = false;
-        setStatus("saved");
+        // Don't claim "Saved" when the server kept the old continue-here (D050)
+        setStatus(skippedCurrent && !opts.intentional ? "idle" : "saved");
         return progress;
       } catch (err) {
         if (!opts.intentional && epochAtSchedule !== epochRef.current) {

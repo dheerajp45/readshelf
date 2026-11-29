@@ -5,7 +5,7 @@
 values here (passwords, keys, connection strings) — names and locations only.
 **Related:** `PROGRESS.md` = the exact next step · `DECISIONS.md` = why things are the way they are · `CREDITS.md` = open-source we use.
 
-_Last updated: 2026-11-27 (Read vs Skim intent — D102)_
+_Last updated: 2026-11-28 (M4 devices + sync poll written)_
 
 ---
 
@@ -15,11 +15,12 @@ _Last updated: 2026-11-27 (Read vs Skim intent — D102)_
 |---|---|
 | Design (12 phases) | Done — decisions D001–D101 |
 | Product name | **Readshelf** (D101); repo/Neon project id may stay `book-reading` |
-| Current milestone | **Milestone 3** — annotations + sessions + paper log + idempotency |
+| Current milestone | **Milestone 4** — devices + sync poll |
 | Milestone 1 code | ✅ approved |
-| Milestone 2 code | ✅ accepted (human said next) |
-| Milestone 3 code | 🟡 written — awaiting human review |
-| Next milestone | Milestone 4 (devices + sync) after M3 OK |
+| Milestone 2 code | ✅ accepted |
+| Milestone 3 code | ✅ approved 2026-11-28 |
+| Milestone 4 code | 🟡 written — awaiting human review |
+| Next milestone | Milestone 5 (webhooks + API keys) after M4 OK |
 
 ---
 
@@ -44,8 +45,8 @@ Status keys: ✅ done · 🟡 written, awaiting human review · ⬜ not started
 | Milestone | What | Status |
 |---|---|---|
 | 2 | Full PDF + EPUB readers (`/read/[id]`, FAB, restore progress; Pages ↔ Scroll; Read ↔ Skim) | ✅ 2026-11-27 |
-| 3 | Annotations, progress/sessions, paper log, IdempotencyRecord | 🟡 written 2026-11-27 |
-| 4 | Devices + multi-device sync (change-counter cursor, other-device banner) | ⬜ |
+| 3 | Annotations, progress/sessions, paper log, IdempotencyRecord | ✅ approved 2026-11-28 |
+| 4 | Devices + multi-device sync (change-counter cursor, other-device banner) | 🟡 written 2026-11-28 |
 | 5 | Webhooks + public API keys | ⬜ |
 | 6 | Catalog + showcase | ⬜ |
 | 7 | PWA install shell | ⬜ |
@@ -74,6 +75,8 @@ Status keys: ✅ done · 🟡 written, awaiting human review · ⬜ not started
 | 2026-11-27 | CI workflow stub added (`.github/workflows/ci.yml`) | ✅ written (runs on GitHub when repo is connected) |
 | 2026-11-27 | M2: `ReadingProgress` migrations applied on Neon; progress unit tests; `typecheck`/`lint` after reader fixes | ✅ migrations + 26 API tests; web typecheck/lint re-run after fixes |
 | 2026-11-27 | M3: annotations migration applied; IdempotencyRecord + CRUD + sessions + offline-log + reader UI | 🟡 written (verify in browser) |
+| 2026-11-28 | Web unit tests (`npm run test -w web`) — EPUB theme/retint/replaceCss guard, progress helpers, PDF scroll window | ✅ 18/18 |
+| 2026-11-28 | M4 migration `20261128000000_m4_devices_sync` applied; typecheck api+web; api+web unit tests | ✅ migrate + typecheck; tests green |
 
 Not verified yet: Gmail SMTP; full browser click-through of upload → open reader → save/restore; cleanup job on its 5-minute timer.
 
@@ -133,6 +136,11 @@ The API maps Neon's names onto its own (`apps/api/src/load-env.ts`): `DATABASE_U
 
 | Issue | Impact | Plan |
 |---|---|---|
+| ~~EPUB light theme wiped publisher backgrounds; PDF scroll showed empty dashed shells~~ | **Fixed 2026-11-28:** light = original; dark/sepia flip paper + neutral ink only (accent colors kept); PDF scroll ±5 + paper placeholders | Covered by `apps/web/tests/epub-theme.test.ts` + `pdf-scroll.test.ts` |
+| ~~PDF scroll: chrome at mid-book but only empty “Page 1/2/3” shells~~ | **Fixed 2026-11-28:** scroll-to-saved-page on PDF ready + mount pages near viewport (not only around `page` state) | Reopen a PDF mid-book in Scroll mode |
+| ~~EPUB intermittent blank beige host~~ | **Fixed 2026-11-28 (again):** skip resize during open (epub.js #1384); usable min host size; `scrolled-doc` instead of flaky continuous; rediscover if `.epub-container` empty | Hard-refresh EPUB; unload Permissions-Policy noise is harmless |
+| ~~EPUB same-chapter scroll never saved / reload snaps back~~ | **Fixed 2026-11-28:** bind publisher inner overflow scroller (not only stage); gate autosave during open so top-of-chapter relocated can't clobber CFI; restore = re-display CFI + scroll by charOffset after layout | Hard-refresh → scroll mid-chapter → wait for Saved → reload must land later |
+| ~~epubjs `replaceCss` TypeError / `META-INF/container.xml` 404 on remount~~ | **Fixed 2026-11-28:** `safeDestroyEpubBook` stubs `load`/`request`/`replaceCss` before destroy; open with `openAs: "binary"` | Covered by `safeDestroyEpubBook` unit tests; unload Permissions-Policy noise from epubjs is harmless |
 | ~~Better Auth couldn't determine the client IP behind the Next.js proxy; clients could fake `X-Forwarded-For`~~ | **Fixed 2026-11-25 (module 3):** `proxy.ts` strips client `X-Forwarded-For` on `/api` (kept on Vercel); Express resolves one IP and passes it as `x-client-ip` to Better Auth | Verified: faked IPs share the real client's 5/min login limit (429 + retry-after) |
 | ~~`pg` SSL-mode notice for `sslmode=require`~~ | **Fixed 2026-11-25:** `db.ts` asks for `verify-full` explicitly (same secure behaviour) | — |
 | ~~`npm run dev`: API never started (`tsx watch` hung silently on this PC; web showed `ECONNREFUSED :4000`)~~ | **Fixed 2026-11-25:** API `dev` script is now `node --watch --import tsx src/index.ts` (Node's own watcher + tsx loader) | Verified: starts in ~2 s, restarts on file change. One-shot `tsx scripts/…` commands still work |

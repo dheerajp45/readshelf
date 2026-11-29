@@ -1337,7 +1337,7 @@ Format:
 | P009 | EPUB highlight pointer format details (CFI vs offsets) + shared character-count rule for D084 | Implement |
 | P013 | Exact transactional email vendor (after domain available; until then D086 Gmail SMTP) | Deploy / when domain purchased |
 | P014 | ~~Exact idle timeout~~ → **30 minutes** without visibility ends the reading session | Decided at implement (2026-11-27) |
-| P015 | Sync poll interval (e.g. 10–30s) | Implement |
+| P015 | ~~Sync poll interval~~ → **15s** while app/reader open | Decided at implement (2026-11-28) |
 | P016 | Exact webhook worker / queue vendor (V1 build: worker inside Express, D089) | Deploy |
 | P017 | HMAC header names + timestamp skew window (e.g. 5 min) | Implement |
 | P018 | Exact rate limit numbers (incl. per API key) + max webhooks per user + max API keys per user + delivery timeout seconds | Implement |

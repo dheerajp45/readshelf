@@ -2,14 +2,44 @@
 
 import { useEffect, useRef, useState } from "react";
 import ePub, { type Book, type NavItem, type Rendition } from "epubjs";
-import { BookOpen, ChevronLeft, ChevronRight, GalleryVertical } from "lucide-react";
+import { ALargeSmall, ChevronLeft, ChevronRight } from "lucide-react";
+import { EpubDisplayOptions } from "@/components/reader/epub-display-options";
+import type {
+  EpubAlign,
+  EpubBookTheme,
+  EpubDisplaySettings,
+  EpubFontFace,
+  EpubReadMode,
+} from "@/components/reader/epub-types";
+import {
+  charOffsetFromContents,
+  charOffsetWithinChapter,
+  findScrollableElement,
+  readEpubScrollMetrics,
+} from "@/components/reader/epub-char-offset";
+import {
+  applyEpubCharOffsetScroll,
+  displayEpubWithFallback,
+  hostHasEpubContent,
+  waitForElementSize,
+  waitForEpubLayout,
+} from "@/components/reader/epub-open";
+import {
+  FONT_STACKS,
+  THEME_STYLES,
+  paintThemeIntoContents,
+  safeDestroyEpubBook,
+  themeCss,
+  type EpubContentsLike,
+} from "@/components/reader/epub-theme";
 import { Button } from "@/components/ui/button";
 import type { Highlight, HighlightColor } from "@/lib/api";
 import { HIGHLIGHT_FILL } from "@/lib/highlight-colors";
 import type { EpubPosition } from "@/lib/progress";
 import { cn } from "@/lib/utils";
+import "./epub-host.css";
 
-export type EpubReadMode = "pages" | "scroll";
+export type { EpubAlign, EpubBookTheme, EpubFontFace, EpubReadMode } from "@/components/reader/epub-types";
 
 type EpubHighlight = Pick<Highlight, "id" | "color"> & {
   position: { cfi: string; spineIndex?: number };
@@ -18,18 +48,65 @@ type EpubHighlight = Pick<Highlight, "id" | "color"> & {
 type Props = {
   data: ArrayBuffer;
   initial: EpubPosition | null;
+  /** Server spine character counts (D084) — needed for in-chapter save/compare. */
+  spineCharCounts?: number[];
   highlights: EpubHighlight[];
   onPosition: (position: EpubPosition) => void;
   tocOpen: boolean;
   onTocOpenChange: (open: boolean) => void;
-  /** External jump (e.g. leave Skim → restore Read point). Token must change each jump. */
   jumpTo?: { position: EpubPosition; token: number } | null;
   onTextSelected?: (selection: { text: string; cfiRange: string; spineIndex: number }) => void;
 };
 
+const FONT_MIN = 80;
+const FONT_MAX = 160;
+const FONT_STEP = 10;
+const LINE_MIN = 80;
+const LINE_MAX = 160;
+const LINE_STEP = 10;
+const SPACING_MIN = 0;
+const SPACING_MAX = 4;
+const SPACING_STEP = 0.5;
+
+function applyReaderChrome(rendition: Rendition, settings: EpubDisplaySettings) {
+  const { theme, fontFace, fontPct } = settings;
+  const { bg, fg } = THEME_STYLES[theme];
+  for (const name of ["light", "dark", "sepia"] as const) {
+    rendition.themes.registerCss(name, themeCss({ ...settings, theme: name }));
+  }
+  rendition.themes.select(theme);
+  // Only force body ink/paper in dark/sepia — light keeps publisher art
+  const themesApi = rendition.themes as Rendition["themes"] & {
+    removeOverride?: (name: string) => void;
+  };
+  if (theme !== "light") {
+    themesApi.override("color", fg, true);
+    themesApi.override("background", bg, true);
+    themesApi.override("background-color", bg, true);
+  } else {
+    themesApi.removeOverride?.("color");
+    themesApi.removeOverride?.("background");
+    themesApi.removeOverride?.("background-color");
+  }
+  const stack = FONT_STACKS[fontFace];
+  if (stack) {
+    rendition.themes.override("font-family", stack, true);
+    rendition.themes.font(stack);
+  }
+  rendition.themes.fontSize(`${fontPct}%`);
+
+  const contentsList = (
+    rendition as Rendition & { getContents?: () => EpubContentsLike[] }
+  ).getContents?.();
+  if (Array.isArray(contentsList)) {
+    for (const c of contentsList) paintThemeIntoContents(c, settings);
+  }
+}
+
 export function EpubReader({
   data,
   initial,
+  spineCharCounts = [],
   highlights,
   onPosition,
   tocOpen,
@@ -40,14 +117,31 @@ export function EpubReader({
   const hostRef = useRef<HTMLDivElement>(null);
   const bookRef = useRef<Book | null>(null);
   const renditionRef = useRef<Rendition | null>(null);
-  const paintedRef = useRef<Map<string, string>>(new Map()); // id → cfi
+  const paintedRef = useRef<Map<string, string>>(new Map());
   const lastCfiRef = useRef<string | null>(initial?.cfi ?? null);
+  const spineCountsRef = useRef(spineCharCounts);
   const [toc, setToc] = useState<NavItem[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
-  const [mode, setMode] = useState<EpubReadMode>("pages");
+  const [displayOpen, setDisplayOpen] = useState(false);
+  const [mode, setMode] = useState<EpubReadMode>("scroll");
+  const [fontPct, setFontPct] = useState(100);
+  const [fontFace, setFontFace] = useState<EpubFontFace>("serif");
+  const [bookTheme, setBookTheme] = useState<EpubBookTheme>("light");
+  const [lineHeightPct, setLineHeightPct] = useState(100);
+  const [letterSpacing, setLetterSpacing] = useState(0);
+  const [align, setAlign] = useState<EpubAlign>("left");
+
   const onPositionRef = useRef(onPosition);
   const onTextSelectedRef = useRef(onTextSelected);
+  const displayRef = useRef<EpubDisplaySettings>({
+    theme: "light",
+    fontFace: "serif",
+    fontPct: 100,
+    lineHeightPct: 100,
+    letterSpacing: 0,
+    align: "left",
+  });
 
   useEffect(() => {
     onPositionRef.current = onPosition;
@@ -58,82 +152,340 @@ export function EpubReader({
   }, [onTextSelected]);
 
   useEffect(() => {
+    spineCountsRef.current = spineCharCounts;
+  }, [spineCharCounts]);
+
+  useEffect(() => {
+    displayRef.current = {
+      theme: bookTheme,
+      fontFace,
+      fontPct,
+      lineHeightPct,
+      letterSpacing,
+      align,
+    };
+  }, [bookTheme, fontFace, fontPct, lineHeightPct, letterSpacing, align]);
+
+  // Blocks resize while the first display is in flight (epub.js #1384 → blank host)
+  const openingRef = useRef(false);
+
+  useEffect(() => {
     const host = hostRef.current;
     if (!host) return;
     let cancelled = false;
+    openingRef.current = true;
     setReady(false);
+    setError(null);
     paintedRef.current = new Map();
+    host.replaceChildren();
 
-    const book = ePub(data.slice(0));
+    // openAs binary: ArrayBuffer must stay in-archive (never HTTP for container.xml)
+    const book = ePub(data.slice(0), { openAs: "binary" });
     bookRef.current = book;
-    const rendition = book.renderTo(host, {
-      width: "100%",
-      height: "100%",
-      flow: mode === "scroll" ? "scrolled-doc" : "paginated",
-      allowScriptedContent: false,
-    });
-    renditionRef.current = rendition;
-
-    rendition.themes.default({
-      body: {
-        "font-family": "Literata, Georgia, serif",
-        "line-height": "1.65",
-        padding: "0 4% !important",
-      },
-      a: { color: "inherit" },
-    });
-
-    rendition.on("relocated", (location: { start: { index: number; cfi: string } }) => {
-      lastCfiRef.current = location.start.cfi;
-      onPositionRef.current({
-        spineIndex: location.start.index,
-        charOffset: 0,
-        cfi: location.start.cfi,
-      });
-    });
-
-    rendition.on("selected", (cfiRange: string, contents: { window?: Window }) => {
-      const text = contents.window?.getSelection()?.toString().trim() ?? "";
-      if (!text) return;
-      const loc = rendition.currentLocation() as { start?: { index?: number } } | null;
-      const spineIndex = loc?.start?.index ?? 0;
-      // Leave the selection painted so the reader can see it before tapping Highlight
-      onTextSelectedRef.current?.({ text, cfiRange, spineIndex });
-    });
 
     void (async () => {
       try {
         await book.ready;
         if (cancelled) return;
+
+        const size = await waitForElementSize(host, { cancelled: () => cancelled });
+        if (cancelled) return;
+
+        const rendition = book.renderTo(host, {
+          width: size.width,
+          height: size.height,
+          // scrolled-doc is far more reliable than continuous (avoids empty container races)
+          manager: "default",
+          flow: mode === "scroll" ? "scrolled-doc" : "paginated",
+          allowScriptedContent: false,
+        });
+        if (cancelled) {
+          try {
+            rendition.destroy();
+          } catch {
+            // ignore
+          }
+          return;
+        }
+        renditionRef.current = rendition;
+
+        type EpubManager = {
+          container?: HTMLElement;
+          scrollTop?: number;
+        };
+        type EpubContentsPos = {
+          window?: Window;
+          document?: Document;
+          content?: Element;
+          range?: (cfi: string) => Range;
+        };
+
+        const getManager = () =>
+          (rendition as Rendition & { manager?: EpubManager }).manager ?? null;
+
+        const managerContainer = () => getManager()?.container ?? null;
+
+        const reportPosition = (location: {
+          start: {
+            index: number;
+            cfi: string;
+            displayed?: { page: number; total: number };
+          };
+          atEnd?: boolean;
+        }) => {
+          lastCfiRef.current = location.start.cfi;
+          // Opening/restore relocated events must not auto-save — they often fire at
+          // chapter top and would clobber a mid-chapter continue-here (D050).
+          if (openingRef.current) return;
+
+          const spineIndex = location.start.index;
+          const counted = spineCountsRef.current[spineIndex];
+          const chapterLen = typeof counted === "number" && counted > 0 ? counted : 10_000;
+          const contentsList = (
+            rendition as Rendition & {
+              getContents?: () => EpubContentsPos[] | EpubContentsPos;
+            }
+          ).getContents?.();
+          const first = Array.isArray(contentsList) ? contentsList[0] : contentsList;
+          const fromCfi = charOffsetFromContents({
+            contents: first,
+            cfi: location.start.cfi,
+            chapterLen,
+          });
+          const mgr = getManager();
+          // Pick the scroller with the largest range (stage OR publisher inner div)
+          const scroll = readEpubScrollMetrics(
+            host,
+            first?.window,
+            mgr?.container ?? null,
+          );
+          const charOffset = charOffsetWithinChapter({
+            chapterLen,
+            location: location.start,
+            scroll,
+            atEnd: location.atEnd,
+            fromCfi,
+          });
+          onPositionRef.current({
+            spineIndex,
+            charOffset,
+            cfi: location.start.cfi,
+          });
+        };
+
+        const pushFromCurrentLocation = () => {
+          const loc = rendition.currentLocation() as
+            | {
+                start?: {
+                  index: number;
+                  cfi: string;
+                  displayed?: { page: number; total: number };
+                };
+                atEnd?: boolean;
+              }
+            | null;
+          if (loc?.start?.cfi) reportPosition(loc as never);
+        };
+
+        let scrollTick = false;
+        const onStageScroll = () => {
+          if (openingRef.current) return;
+          if (scrollTick) return;
+          scrollTick = true;
+          requestAnimationFrame(() => {
+            scrollTick = false;
+            pushFromCurrentLocation();
+          });
+        };
+
+        const bindStageScroll = () => {
+          const container = managerContainer() ?? host.querySelector(".epub-container");
+          if (!container || (container as HTMLElement).dataset.rsScrollBound === "1") return;
+          (container as HTMLElement).dataset.rsScrollBound = "1";
+          container.addEventListener("scroll", onStageScroll, { passive: true });
+        };
+
+        rendition.on("relocated", reportPosition);
+
+        rendition.hooks.content.register((contents: EpubContentsLike & { window?: Window; document?: Document }) => {
+          paintThemeIntoContents(contents, displayRef.current);
+          bindStageScroll();
+          const win = contents.window;
+          if (win) win.addEventListener("scroll", onStageScroll, { passive: true });
+          // McGraw-style chapters scroll an inner overflow:auto node, not the stage
+          const inner = findScrollableElement(contents.document ?? win?.document);
+          if (inner && inner.dataset.rsScrollBound !== "1") {
+            inner.dataset.rsScrollBound = "1";
+            inner.addEventListener("scroll", onStageScroll, { passive: true });
+          }
+        });
+
+        applyReaderChrome(rendition, displayRef.current);
+
+        rendition.on("selected", (cfiRange: string, contents: { window?: Window }) => {
+          const text = contents.window?.getSelection()?.toString().trim() ?? "";
+          if (!text) return;
+          const loc = rendition.currentLocation() as { start?: { index?: number } } | null;
+          const spineIndex = loc?.start?.index ?? 0;
+          onTextSelectedRef.current?.({ text, cfiRange, spineIndex });
+        });
+
         const nav = await book.loaded.navigation;
+        if (cancelled) return;
         setToc(nav.toc ?? []);
+
         const resume = lastCfiRef.current ?? initial?.cfi;
-        if (resume) {
-          await rendition.display(resume);
-        } else if (typeof initial?.spineIndex === "number") {
-          const item = book.spine.get(initial.spineIndex);
-          await rendition.display(item?.href ?? undefined);
-        } else {
+        await displayEpubWithFallback({
+          display: (target) => rendition.display(target),
+          hasContent: () => hostHasEpubContent(host),
+          resolveSpineHref: (spineIndex) => book.spine.get(spineIndex)?.href ?? undefined,
+          cfi: resume,
+          spineIndex: initial?.spineIndex,
+        });
+
+        if (cancelled) return;
+
+        // Do NOT resize here — that clears views before location sticks (epub.js #1384).
+        if (!hostHasEpubContent(host)) {
           await rendition.display();
         }
-        if (!cancelled) setReady(true);
+
+        // scrolled-doc often paints at chapter top even when display(cfi) "succeeded".
+        // Wait for iframe expand, re-apply CFI, then force scroll from charOffset.
+        await waitForEpubLayout({ cancelled: () => cancelled });
+        if (cancelled) return;
+
+        if (resume) {
+          try {
+            await rendition.display(resume);
+          } catch {
+            // keep whatever is on screen
+          }
+          await waitForEpubLayout({ cancelled: () => cancelled, attempts: 3 });
+        }
+
+        if (
+          !cancelled &&
+          initial &&
+          typeof initial.charOffset === "number" &&
+          initial.charOffset > 0
+        ) {
+          const chapterLen =
+            typeof spineCountsRef.current[initial.spineIndex] === "number" &&
+            spineCountsRef.current[initial.spineIndex]! > 0
+              ? spineCountsRef.current[initial.spineIndex]!
+              : 10_000;
+          for (let i = 0; i < 8 && !cancelled; i++) {
+            const contentsList = (
+              rendition as Rendition & {
+                getContents?: () => EpubContentsPos[] | EpubContentsPos;
+              }
+            ).getContents?.();
+            const first = Array.isArray(contentsList) ? contentsList[0] : contentsList;
+            const inner = findScrollableElement(first?.document ?? first?.window?.document);
+            const applied =
+              applyEpubCharOffsetScroll({
+                container: inner,
+                charOffset: initial.charOffset,
+                chapterLen,
+              }) ||
+              applyEpubCharOffsetScroll({
+                container: managerContainer(),
+                charOffset: initial.charOffset,
+                chapterLen,
+              });
+            if (applied) break;
+            await waitForEpubLayout({ cancelled: () => cancelled, attempts: 1 });
+          }
+        }
+
+        bindStageScroll();
+
+        if (!cancelled) {
+          openingRef.current = false;
+          setReady(true);
+          // First save-eligible report only after restore finished
+          pushFromCurrentLocation();
+        }
       } catch {
+        openingRef.current = false;
         if (!cancelled) setError("Couldn't open this EPUB.");
       }
     })();
 
     return () => {
       cancelled = true;
-      rendition.destroy();
-      void book.destroy();
+      openingRef.current = false;
+      const live = renditionRef.current;
+      if (live) {
+        try {
+          live.destroy();
+        } catch {
+          // ignore
+        }
+      }
+      safeDestroyEpubBook(book);
       bookRef.current = null;
       renditionRef.current = null;
       paintedRef.current = new Map();
+      host.replaceChildren();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, mode]);
 
-  // Restore after Skim → Read (D102)
+  useEffect(() => {
+    const rendition = renditionRef.current;
+    if (!ready || !rendition || openingRef.current) return;
+    applyReaderChrome(rendition, displayRef.current);
+  }, [bookTheme, fontPct, fontFace, lineHeightPct, letterSpacing, align, ready]);
+
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!ready || !host) return;
+
+    const recoverIfBlank = (rendition: Rendition) => {
+      if (hostHasEpubContent(host)) return;
+      const cfi = lastCfiRef.current;
+      void rendition.display(cfi || undefined).catch(() => {
+        void rendition.display();
+      });
+    };
+
+    const resize = () => {
+      if (openingRef.current) return;
+      const rendition = renditionRef.current;
+      if (!rendition || typeof rendition.resize !== "function") return;
+      const w = host.clientWidth;
+      const h = host.clientHeight;
+      if (w < 80 || h < 120) return;
+      try {
+        rendition.resize(w, h);
+        // #1384: resize can wipe views — put the chapter back if the container is empty
+        recoverIfBlank(rendition);
+      } catch {
+        // destroyed mid-resize
+      }
+    };
+
+    let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+    const scheduleResize = () => {
+      if (debounceTimer) clearTimeout(debounceTimer);
+      debounceTimer = setTimeout(resize, 80);
+    };
+
+    // Delay first resize until after the paint that set ready — never during open
+    const boot = setTimeout(resize, 100);
+    const ro = new ResizeObserver(scheduleResize);
+    ro.observe(host);
+    window.addEventListener("resize", scheduleResize);
+    return () => {
+      clearTimeout(boot);
+      if (debounceTimer) clearTimeout(debounceTimer);
+      ro.disconnect();
+      window.removeEventListener("resize", scheduleResize);
+    };
+  }, [ready, mode]);
+
   useEffect(() => {
     if (!jumpTo || !ready) return;
     const rendition = renditionRef.current;
@@ -148,12 +500,11 @@ export function EpubReader({
           await rendition.display(item?.href ?? undefined);
         }
       } catch {
-        // ignore bad resume target
+        // ignore
       }
     })();
-  }, [jumpTo?.token, ready]); // eslint-disable-line react-hooks/exhaustive-deps -- token is the jump signal
+  }, [jumpTo?.token, ready]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Paint / refresh in-book highlights whenever the list changes
   useEffect(() => {
     const rendition = renditionRef.current;
     if (!ready || !rendition) return;
@@ -195,7 +546,7 @@ export function EpubReader({
         );
         paintedRef.current.set(h.id, cfi);
       } catch {
-        // Bad/stale CFI — leave it in the list panel only
+        // Bad/stale CFI
       }
     }
   }, [highlights, ready]);
@@ -240,61 +591,74 @@ export function EpubReader({
       ) : null}
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <div ref={hostRef} className="min-h-0 flex-1 bg-card" />
+        <div
+          ref={hostRef}
+          className={cn("epub-host min-h-0 flex-1", THEME_STYLES[bookTheme].host)}
+        />
         <div className="flex flex-wrap items-center justify-between gap-2 border-t bg-background px-3 py-2">
           <div className="flex items-center gap-1">
-            {mode === "pages" ? (
-              <>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label="Previous"
-                  disabled={!ready}
-                  onClick={() => void renditionRef.current?.prev()}
-                >
-                  <ChevronLeft />
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label="Next"
-                  disabled={!ready}
-                  onClick={() => void renditionRef.current?.next()}
-                >
-                  <ChevronRight />
-                </Button>
-              </>
-            ) : (
-              <span className="px-1 text-sm text-muted-foreground">Scroll</span>
-            )}
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Previous chapter"
+              disabled={!ready}
+              onClick={() => void renditionRef.current?.prev()}
+            >
+              <ChevronLeft />
+            </Button>
+            <span className="px-1 text-sm text-muted-foreground">
+              {mode === "scroll" ? "Scroll" : "Pages"}
+            </span>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Next chapter"
+              disabled={!ready}
+              onClick={() => void renditionRef.current?.next()}
+            >
+              <ChevronRight />
+            </Button>
           </div>
 
-          <div className="flex items-center gap-1 rounded-md border p-0.5">
-            <Button
-              variant="ghost"
-              size="sm"
-              className={cn("h-7 px-2", mode === "pages" && "bg-secondary")}
-              aria-pressed={mode === "pages"}
-              onClick={() => setMode("pages")}
-              title="Paginated"
-            >
-              <BookOpen />
-              <span className="hidden sm:inline">Pages</span>
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              className={cn("h-7 px-2", mode === "scroll" && "bg-secondary")}
-              aria-pressed={mode === "scroll"}
-              onClick={() => setMode("scroll")}
-              title="Continuous scroll"
-            >
-              <GalleryVertical />
-              <span className="hidden sm:inline">Scroll</span>
-            </Button>
-          </div>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setDisplayOpen(true)}
+            title="Display options"
+          >
+            <ALargeSmall />
+            Display
+          </Button>
         </div>
       </div>
+
+      <EpubDisplayOptions
+        open={displayOpen}
+        onOpenChange={setDisplayOpen}
+        mode={mode}
+        onModeChange={setMode}
+        bookTheme={bookTheme}
+        onBookThemeChange={setBookTheme}
+        fontFace={fontFace}
+        onFontFaceChange={setFontFace}
+        fontPct={fontPct}
+        onFontPctChange={setFontPct}
+        lineHeightPct={lineHeightPct}
+        onLineHeightPctChange={setLineHeightPct}
+        letterSpacing={letterSpacing}
+        onLetterSpacingChange={setLetterSpacing}
+        align={align}
+        onAlignChange={setAlign}
+        fontMin={FONT_MIN}
+        fontMax={FONT_MAX}
+        fontStep={FONT_STEP}
+        lineMin={LINE_MIN}
+        lineMax={LINE_MAX}
+        lineStep={LINE_STEP}
+        spacingMin={SPACING_MIN}
+        spacingMax={SPACING_MAX}
+        spacingStep={SPACING_STEP}
+      />
     </div>
   );
 }

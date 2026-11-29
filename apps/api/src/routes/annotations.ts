@@ -6,6 +6,7 @@ import { idempotencyKeyOf, withIdempotency } from "../middleware/idempotency.js"
 import { mutationLimiter } from "../middleware/rate-limit.js";
 import { currentUser, requireSession } from "../middleware/session.js";
 import { recordEvent } from "../services/events.js";
+import { nextSyncVersion } from "../services/sync.js";
 
 export const annotationsRouter = Router();
 annotationsRouter.use(requireSession);
@@ -90,6 +91,7 @@ bookAnnotationsRouter.post("/highlights", mutationLimiter, withIdempotency, asyn
     .parse(req.body);
 
   const highlight = await prisma.$transaction(async (tx) => {
+    const syncVersion = await nextSyncVersion(tx, user.id);
     const row = await tx.highlight.create({
       data: {
         userId: user.id,
@@ -97,6 +99,7 @@ bookAnnotationsRouter.post("/highlights", mutationLimiter, withIdempotency, asyn
         position: body.position,
         textSnapshot: body.textSnapshot,
         color: body.color,
+        syncVersion,
       },
       select: highlightSelect,
     });
@@ -104,6 +107,7 @@ bookAnnotationsRouter.post("/highlights", mutationLimiter, withIdempotency, asyn
       {
         userId: user.id,
         bookId,
+        deviceId: req.deviceId,
         type: "highlight.created",
         payload: { highlightId: row.id, color: row.color },
         idempotencyKey: idempotencyKeyOf(req),
@@ -138,12 +142,14 @@ bookAnnotationsRouter.post("/bookmarks", mutationLimiter, withIdempotency, async
     .parse(req.body);
 
   const bookmark = await prisma.$transaction(async (tx) => {
+    const syncVersion = await nextSyncVersion(tx, user.id);
     const row = await tx.bookmark.create({
       data: {
         userId: user.id,
         bookId,
         position: body.position,
         label: body.label || null,
+        syncVersion,
       },
       select: bookmarkSelect,
     });
@@ -151,6 +157,7 @@ bookAnnotationsRouter.post("/bookmarks", mutationLimiter, withIdempotency, async
       {
         userId: user.id,
         bookId,
+        deviceId: req.deviceId,
         type: "bookmark.created",
         payload: { bookmarkId: row.id },
         idempotencyKey: idempotencyKeyOf(req),
@@ -197,12 +204,14 @@ bookAnnotationsRouter.post("/notes", mutationLimiter, withIdempotency, async (re
   }
 
   const note = await prisma.$transaction(async (tx) => {
+    const syncVersion = await nextSyncVersion(tx, user.id);
     const row = await tx.note.create({
       data: {
         userId: user.id,
         bookId,
         body: body.body,
         highlightId: body.highlightId ?? null,
+        syncVersion,
         ...(body.position ? { position: body.position } : {}),
       },
       select: noteSelect,
@@ -211,6 +220,7 @@ bookAnnotationsRouter.post("/notes", mutationLimiter, withIdempotency, async (re
       {
         userId: user.id,
         bookId,
+        deviceId: req.deviceId,
         type: "note.created",
         payload: { noteId: row.id, highlightId: row.highlightId },
         idempotencyKey: idempotencyKeyOf(req),
@@ -237,15 +247,17 @@ annotationsRouter.patch("/highlights/:id", mutationLimiter, withIdempotency, asy
   if (!existing) throw new AppError(404, "HIGHLIGHT_NOT_FOUND", "That highlight wasn't found.");
 
   const highlight = await prisma.$transaction(async (tx) => {
+    const syncVersion = await nextSyncVersion(tx, user.id);
     const row = await tx.highlight.update({
       where: { id },
-      data: { color: body.color },
+      data: { color: body.color, syncVersion },
       select: highlightSelect,
     });
     await recordEvent(
       {
         userId: user.id,
         bookId: existing.bookId,
+        deviceId: req.deviceId,
         type: "highlight.updated",
         payload: { highlightId: row.id, color: row.color },
         idempotencyKey: idempotencyKeyOf(req),
@@ -268,11 +280,16 @@ annotationsRouter.delete("/highlights/:id", mutationLimiter, withIdempotency, as
   if (!existing) throw new AppError(404, "HIGHLIGHT_NOT_FOUND", "That highlight wasn't found.");
 
   await prisma.$transaction(async (tx) => {
-    await tx.highlight.update({ where: { id }, data: { deletedAt: new Date() } });
+    const syncVersion = await nextSyncVersion(tx, user.id);
+    await tx.highlight.update({
+      where: { id },
+      data: { deletedAt: new Date(), syncVersion },
+    });
     await recordEvent(
       {
         userId: user.id,
         bookId: existing.bookId,
+        deviceId: req.deviceId,
         type: "highlight.deleted",
         payload: { highlightId: id },
         idempotencyKey: idempotencyKeyOf(req),
@@ -298,15 +315,17 @@ annotationsRouter.patch("/bookmarks/:id", mutationLimiter, withIdempotency, asyn
   if (!existing) throw new AppError(404, "BOOKMARK_NOT_FOUND", "That bookmark wasn't found.");
 
   const bookmark = await prisma.$transaction(async (tx) => {
+    const syncVersion = await nextSyncVersion(tx, user.id);
     const row = await tx.bookmark.update({
       where: { id },
-      data: { label: body.label },
+      data: { label: body.label, syncVersion },
       select: bookmarkSelect,
     });
     await recordEvent(
       {
         userId: user.id,
         bookId: existing.bookId,
+        deviceId: req.deviceId,
         type: "bookmark.updated",
         payload: { bookmarkId: row.id },
         idempotencyKey: idempotencyKeyOf(req),
@@ -329,11 +348,16 @@ annotationsRouter.delete("/bookmarks/:id", mutationLimiter, withIdempotency, asy
   if (!existing) throw new AppError(404, "BOOKMARK_NOT_FOUND", "That bookmark wasn't found.");
 
   await prisma.$transaction(async (tx) => {
-    await tx.bookmark.update({ where: { id }, data: { deletedAt: new Date() } });
+    const syncVersion = await nextSyncVersion(tx, user.id);
+    await tx.bookmark.update({
+      where: { id },
+      data: { deletedAt: new Date(), syncVersion },
+    });
     await recordEvent(
       {
         userId: user.id,
         bookId: existing.bookId,
+        deviceId: req.deviceId,
         type: "bookmark.deleted",
         payload: { bookmarkId: id },
         idempotencyKey: idempotencyKeyOf(req),
@@ -357,15 +381,17 @@ annotationsRouter.patch("/notes/:id", mutationLimiter, withIdempotency, async (r
   if (!existing) throw new AppError(404, "NOTE_NOT_FOUND", "That note wasn't found.");
 
   const note = await prisma.$transaction(async (tx) => {
+    const syncVersion = await nextSyncVersion(tx, user.id);
     const row = await tx.note.update({
       where: { id },
-      data: { body: body.body },
+      data: { body: body.body, syncVersion },
       select: noteSelect,
     });
     await recordEvent(
       {
         userId: user.id,
         bookId: existing.bookId,
+        deviceId: req.deviceId,
         type: "note.updated",
         payload: { noteId: row.id },
         idempotencyKey: idempotencyKeyOf(req),
@@ -388,11 +414,16 @@ annotationsRouter.delete("/notes/:id", mutationLimiter, withIdempotency, async (
   if (!existing) throw new AppError(404, "NOTE_NOT_FOUND", "That note wasn't found.");
 
   await prisma.$transaction(async (tx) => {
-    await tx.note.update({ where: { id }, data: { deletedAt: new Date() } });
+    const syncVersion = await nextSyncVersion(tx, user.id);
+    await tx.note.update({
+      where: { id },
+      data: { deletedAt: new Date(), syncVersion },
+    });
     await recordEvent(
       {
         userId: user.id,
         bookId: existing.bookId,
+        deviceId: req.deviceId,
         type: "note.deleted",
         payload: { noteId: id },
         idempotencyKey: idempotencyKeyOf(req),

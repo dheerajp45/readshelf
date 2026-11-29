@@ -24,6 +24,7 @@ import {
   formatFromFileName,
   titleFromFileName,
 } from "../services/limits.js";
+import { touchDevice } from "../services/devices.js";
 import {
   applyProgressWrite,
   isEpubPosition,
@@ -34,6 +35,7 @@ import {
   type PdfPosition,
   type ProgressPosition,
 } from "../services/progress.js";
+import { nextSyncVersion } from "../services/sync.js";
 import {
   getObjectBytes,
   headObjectSize,
@@ -312,6 +314,8 @@ booksRouter.get("/:id/progress", async (req, res) => {
       currentPosition: true,
       furthestPosition: true,
       percentComplete: true,
+      lastDeviceId: true,
+      syncVersion: true,
       updatedAt: true,
     },
   });
@@ -322,6 +326,8 @@ booksRouter.get("/:id/progress", async (req, res) => {
           currentPosition: row.currentPosition,
           furthestPosition: row.furthestPosition,
           percentComplete: row.percentComplete,
+          lastDeviceId: row.lastDeviceId,
+          syncVersion: row.syncVersion,
           updatedAt: row.updatedAt,
         }
       : null,
@@ -373,7 +379,7 @@ booksRouter.put("/:id/progress", mutationLimiter, async (req, res) => {
   const existingCurrent = existing ? asPosition(existing.currentPosition) : null;
   const existingFurthest = existing ? asPosition(existing.furthestPosition) : null;
 
-  const { current, furthest } = applyProgressWrite({
+  const { current, furthest, skippedCurrent } = applyProgressWrite({
     incoming,
     intentional: body.intentional,
     existingCurrent,
@@ -388,7 +394,10 @@ booksRouter.put("/:id/progress", mutationLimiter, async (req, res) => {
     totalChars: book.totalChars,
   });
 
+  const deviceId = await touchDevice(user.id, req.deviceId);
+
   const row = await prisma.$transaction(async (tx) => {
+    const syncVersion = await nextSyncVersion(tx, user.id);
     const saved = await tx.readingProgress.upsert({
       where: { userId_bookId: { userId: user.id, bookId } },
       create: {
@@ -397,16 +406,22 @@ booksRouter.put("/:id/progress", mutationLimiter, async (req, res) => {
         currentPosition: current,
         furthestPosition: furthest,
         percentComplete,
+        lastDeviceId: deviceId,
+        syncVersion,
       },
       update: {
         currentPosition: current,
         furthestPosition: furthest,
         percentComplete,
+        lastDeviceId: deviceId,
+        syncVersion,
       },
       select: {
         currentPosition: true,
         furthestPosition: true,
         percentComplete: true,
+        lastDeviceId: true,
+        syncVersion: true,
         updatedAt: true,
       },
     });
@@ -418,6 +433,7 @@ booksRouter.put("/:id/progress", mutationLimiter, async (req, res) => {
           bookId,
           type: "progress.updated",
           payload: { source: "intentional", percentComplete },
+          deviceId,
         },
         tx,
       );
@@ -430,8 +446,12 @@ booksRouter.put("/:id/progress", mutationLimiter, async (req, res) => {
       currentPosition: row.currentPosition,
       furthestPosition: row.furthestPosition,
       percentComplete: row.percentComplete,
+      lastDeviceId: row.lastDeviceId,
+      syncVersion: row.syncVersion,
       updatedAt: row.updatedAt,
     },
+    /** true = auto-save was behind/equal so continue-here did not move (D050) */
+    skippedCurrent,
   });
 });
 
@@ -521,6 +541,8 @@ booksRouter.post("/:id/offline-log", mutationLimiter, withIdempotency, async (re
       totalChars: book.totalChars,
     });
 
+    const syncVersion = await nextSyncVersion(tx, user.id);
+    const deviceId = await touchDevice(user.id, req.deviceId);
     const progress = await tx.readingProgress.upsert({
       where: { userId_bookId: { userId: user.id, bookId } },
       create: {
@@ -529,16 +551,22 @@ booksRouter.post("/:id/offline-log", mutationLimiter, withIdempotency, async (re
         currentPosition: current,
         furthestPosition: furthest,
         percentComplete,
+        lastDeviceId: moveCurrent ? deviceId : null,
+        syncVersion,
       },
       update: {
         currentPosition: current,
         furthestPosition: furthest,
         percentComplete,
+        ...(moveCurrent ? { lastDeviceId: deviceId } : {}),
+        syncVersion,
       },
       select: {
         currentPosition: true,
         furthestPosition: true,
         percentComplete: true,
+        lastDeviceId: true,
+        syncVersion: true,
         updatedAt: true,
       },
     });
@@ -547,6 +575,7 @@ booksRouter.post("/:id/offline-log", mutationLimiter, withIdempotency, async (re
       {
         userId: user.id,
         bookId,
+        deviceId,
         type: "offline_log.created",
         payload: {
           offlineLogId: log.id,
@@ -562,6 +591,7 @@ booksRouter.post("/:id/offline-log", mutationLimiter, withIdempotency, async (re
         {
           userId: user.id,
           bookId,
+          deviceId,
           type: "progress.updated",
           payload: { source: "offline_log", percentComplete },
           idempotencyKey: idempotencyKeyOf(req),

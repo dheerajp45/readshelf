@@ -45,6 +45,7 @@ import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useProgressSaver, type ReadingIntent } from "@/hooks/use-progress-saver";
 import { useReadingSession } from "@/hooks/use-reading-session";
+import { useSyncPoll } from "@/hooks/use-sync-poll";
 import { api, type Book, type Bookmark, type Highlight } from "@/lib/api";
 import { downloadBookFile } from "@/lib/download-book";
 import { newIdempotencyKey } from "@/lib/idempotency";
@@ -94,6 +95,44 @@ export function ReaderShell({ bookId }: { bookId: string }) {
   const { status, error, lastSaved, setLastSaved, scheduleAutoSave, saveNow, retry, intent, setIntent } =
     useProgressSaver(bookId);
   useReadingSession(bookId, Boolean(book && bytes));
+
+  const mergeAnnotations = useCallback(
+    (args: {
+      highlightsUpsert: Highlight[];
+      highlightDeletedIds: string[];
+      bookmarksUpsert: Bookmark[];
+      bookmarkDeletedIds: string[];
+      notesUpsert: unknown[];
+      noteDeletedIds: string[];
+    }) => {
+      if (args.highlightsUpsert.length || args.highlightDeletedIds.length) {
+        setHighlights((prev) => {
+          const map = new Map(prev.map((h) => [h.id, h]));
+          for (const id of args.highlightDeletedIds) map.delete(id);
+          for (const h of args.highlightsUpsert) map.set(h.id, h);
+          return [...map.values()];
+        });
+      }
+      if (args.bookmarksUpsert.length || args.bookmarkDeletedIds.length) {
+        setBookmarks((prev) => {
+          const map = new Map(prev.map((b) => [b.id, b]));
+          for (const id of args.bookmarkDeletedIds) map.delete(id);
+          for (const b of args.bookmarksUpsert) map.set(b.id, b);
+          return [...map.values()];
+        });
+      }
+      if (args.notesUpsert.length || args.noteDeletedIds.length) {
+        void queryClient.invalidateQueries({ queryKey: ["annotations", bookId] });
+      }
+    },
+    [bookId, queryClient],
+  );
+
+  const { banner, dismissBanner } = useSyncPoll({
+    bookId: book && bytes ? bookId : null,
+    livePosition,
+    onAnnotations: mergeAnnotations,
+  });
 
   const handleIntentChange = useCallback(
     (next: ReadingIntent) => {
@@ -352,6 +391,31 @@ export function ReaderShell({ bookId }: { bookId: string }) {
         onIntentChange={handleIntentChange}
       />
 
+      {banner && banner.bookId === bookId ? (
+        <div className="flex items-center justify-between gap-3 border-b bg-muted/60 px-3 py-2 text-sm">
+          <p className="min-w-0 truncate">
+            You reached {banner.label} on {banner.deviceLabel}
+          </p>
+          <div className="flex shrink-0 gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              onClick={() => {
+                setJumpTo({ position: banner.position, token: Date.now() });
+                setLivePosition(banner.position);
+                dismissBanner();
+              }}
+            >
+              Jump there
+            </Button>
+            <Button type="button" size="sm" variant="ghost" onClick={dismissBanner}>
+              Dismiss
+            </Button>
+          </div>
+        </div>
+      ) : null}
+
       <div className="relative min-h-0 flex-1">
         {book.format === "pdf" ? (
           <PdfReader
@@ -391,6 +455,7 @@ export function ReaderShell({ bookId }: { bookId: string }) {
           <EpubReader
             data={bytes}
             initial={initialEpub}
+            spineCharCounts={book.spineCharCounts}
             jumpTo={
               jumpTo && !isPdfPosition(jumpTo.position)
                 ? { position: jumpTo.position, token: jumpTo.token }

@@ -3,6 +3,8 @@
  * Next.js rewrites it to Express (D080), so the session cookie is first-party.
  */
 
+import { readStoredDeviceId } from "@/lib/device-id";
+
 export class ApiError extends Error {
   constructor(
     public readonly status: number,
@@ -21,6 +23,7 @@ type Options = Omit<RequestInit, "body"> & {
 };
 
 export async function api<T>(path: string, { body, headers, idempotencyKey, ...init }: Options = {}): Promise<T> {
+  const deviceId = readStoredDeviceId();
   let response: Response;
   try {
     response = await fetch(`/api/v1${path}`, {
@@ -30,6 +33,7 @@ export async function api<T>(path: string, { body, headers, idempotencyKey, ...i
         Accept: "application/json",
         ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
         ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}),
+        ...(deviceId ? { "X-Device-Id": deviceId } : {}),
         ...headers,
       },
       body: body !== undefined ? JSON.stringify(body) : undefined,

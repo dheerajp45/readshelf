@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { BadgeCheck, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Field, FormError } from "@/components/form";
@@ -8,7 +8,13 @@ import { DeleteAccountDialog } from "@/components/settings/delete-account-dialog
 import { VerifyEmailNotice } from "@/components/library/verify-email-notice";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { api } from "@/lib/api";
 import { authClient, authErrorMessage } from "@/lib/auth-client";
+import {
+  ensureDeviceRegistered,
+  readStoredDeviceId,
+  type Device,
+} from "@/lib/device";
 import { formatBytes, formatDate } from "@/lib/format";
 import { useMe } from "@/lib/queries";
 
@@ -53,6 +59,13 @@ export function SettingsView() {
       </Section>
 
       <Section
+        title="Devices"
+        description="Browsers signed in for sync. Revoke one you no longer use (D048)."
+      >
+        <DevicesList />
+      </Section>
+
+      <Section
         title="Delete account"
         description="Removes your books, their files, and everything you've saved. This can't be undone."
         danger
@@ -80,6 +93,74 @@ function Section({
       <p className="mt-1 mb-6 text-sm text-muted-foreground">{description}</p>
       {children}
     </section>
+  );
+}
+
+function DevicesList() {
+  const [devices, setDevices] = useState<Device[] | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const selfId = readStoredDeviceId();
+
+  const load = useCallback(async () => {
+    try {
+      await ensureDeviceRegistered();
+      const { devices: rows } = await api<{ devices: Device[] }>("/devices");
+      setDevices(rows);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Couldn't load devices.");
+      setDevices([]);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function revoke(id: string) {
+    if (busyId) return;
+    setBusyId(id);
+    try {
+      await api(`/devices/${id}`, { method: "DELETE" });
+      toast.success("Device revoked.");
+      await load();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Couldn't revoke that device.");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  if (!devices) return <Skeleton className="h-20 w-full" />;
+  if (devices.length === 0) {
+    return <p className="text-sm text-muted-foreground">No devices registered yet.</p>;
+  }
+
+  return (
+    <ul className="divide-y rounded-md border">
+      {devices.map((d) => (
+        <li key={d.id} className="flex items-center justify-between gap-3 px-3 py-3 text-sm">
+          <div className="min-w-0">
+            <p className="truncate font-medium">
+              {d.label}
+              {d.id === selfId ? (
+                <span className="ml-2 text-xs font-normal text-muted-foreground">This browser</span>
+              ) : null}
+            </p>
+            <p className="text-xs text-muted-foreground">Last seen {formatDate(d.lastSeenAt)}</p>
+          </div>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={busyId === d.id || d.id === selfId}
+            onClick={() => void revoke(d.id)}
+          >
+            {busyId === d.id ? <Loader2 className="animate-spin" /> : null}
+            Revoke
+          </Button>
+        </li>
+      ))}
+    </ul>
   );
 }
 

@@ -99,6 +99,8 @@ export function applyProgressWrite(args: {
     return { current: incoming, furthest, skippedCurrent: false };
   }
 
-  // Auto-save behind or at current: keep current; furthest only if raiseFurthest
+  // Auto-save behind or at current: keep current; furthest only if raiseFurthest.
+  // Do NOT refresh CFI on equal spine+offset — open-time relocated at chapter top
+  // would clobber a mid-chapter CFI and make reload snap backward.
   return { current: existingCurrent, furthest, skippedCurrent: true };
 }

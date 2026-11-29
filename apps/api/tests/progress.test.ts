@@ -106,4 +106,19 @@ describe("applyProgressWrite (D050)", () => {
     expect(result.current).toEqual({ page: 80 });
     expect(result.furthest).toEqual({ page: 80 });
   });
+
+  it("auto-save at same spine+offset does not clobber a better CFI", () => {
+    const result = applyProgressWrite({
+      incoming: { spineIndex: 2, charOffset: 0, cfi: "epubcfi(/6/6!/4/2)" },
+      intentional: false,
+      existingCurrent: { spineIndex: 2, charOffset: 0, cfi: "epubcfi(/6/6!/4/42)" },
+      existingFurthest: { spineIndex: 2, charOffset: 0, cfi: "epubcfi(/6/6!/4/42)" },
+    });
+    expect(result.skippedCurrent).toBe(true);
+    expect(result.current).toEqual({
+      spineIndex: 2,
+      charOffset: 0,
+      cfi: "epubcfi(/6/6!/4/42)",
+    });
+  });
 });

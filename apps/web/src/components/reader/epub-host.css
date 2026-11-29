@@ -1,0 +1,41 @@
+/* Single scroll owner = epub.js stage. No nested page-sheet scrollbars. */
+.epub-host {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 240px; /* avoid first-frame 0-height blank paint */
+  overflow: hidden;
+}
+
+.epub-host .epub-container,
+.epub-host .epub-view,
+.epub-host iframe {
+  max-width: 100% !important;
+}
+
+.epub-host .epub-container {
+  overflow-x: hidden !important;
+}
+
+/* Thin, quiet scrollbar (Windows thick bar felt “side weird”) */
+.epub-host .epub-container,
+.epub-host .epub-view {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in oklab, var(--foreground) 25%, transparent) transparent;
+}
+
+.epub-host .epub-container::-webkit-scrollbar,
+.epub-host .epub-view::-webkit-scrollbar {
+  width: 8px;
+}
+
+.epub-host .epub-container::-webkit-scrollbar-track,
+.epub-host .epub-view::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.epub-host .epub-container::-webkit-scrollbar-thumb,
+.epub-host .epub-view::-webkit-scrollbar-thumb {
+  background: color-mix(in oklab, var(--foreground) 22%, transparent);
+  border-radius: 999px;
+}

@@ -72,6 +72,7 @@ _Last updated: 2026-11-27 (M2 readers: PDF.js + epub.js)_
 | ESLint, typescript-eslint, eslint-config-next | https://eslint.org | MIT |
 | Prettier (+ prettier-plugin-tailwindcss) | https://prettier.io | MIT |
 | Vitest | https://vitest.dev | MIT |
+| happy-dom | https://github.com/capricorn86/happy-dom | MIT | DOM for web unit tests |
 | Playwright | https://playwright.dev | Apache-2.0 |
 | tsx | https://tsx.hirok.io | MIT |
 | pdf-lib (test fixtures only) | https://pdf-lib.js.org | MIT |

@@ -4,10 +4,10 @@ Where we are and the exact next step. **Detailed tracker: [STATUS.md](STATUS.md)
 
 ## Current
 
-- **Phase:** Design done. **Milestone 3 written** — awaiting human review
-- **Status:** M2 accepted via “next”; annotations + sessions + paper log + idempotency coded
+- **Phase:** Coding. **Milestone 4 in progress** — devices + sync poll
+- **Status:** Milestone 3 human-approved 2026-11-28
 - **Blocked:** Nothing
-- **Last updated:** 2026-11-27
+- **Last updated:** 2026-11-28
 
 ## Completed
 
@@ -15,26 +15,25 @@ Where we are and the exact next step. **Detailed tracker: [STATUS.md](STATUS.md)
 - [x] Milestone 1 (+ CI/smoke)
 - [x] Product name → Readshelf (D101)
 - [x] Milestone 2 readers + progress
-- [x] Milestone 3 code written
+- [x] Milestone 3 annotations + sessions + paper log + idempotency (approved)
 
-## Milestone 3 — modules
+## Milestone 4 — modules
 
 | # | Module | Status |
 |---|---|---|
-| 1 | Schema: Highlight, Bookmark, Note, ReadingSession, OfflineLog, ActivityEvent, IdempotencyRecord | 🟡 written |
-| 2 | Idempotency-Key middleware (D087) + 7-day TTL cleanup | 🟡 written |
-| 3 | Annotation CRUD APIs + soft soft-delete | 🟡 written |
-| 4 | Sessions start/end + paper log (D091 move-back) | 🟡 written |
-| 5 | Reader UI: annotations panel, highlight/bookmark/note, log reading, sessions | 🟡 written |
+| 1 | Schema: Device, syncVersion + counter, lastDeviceId, ReadingSettings | 🟡 written |
+| 2 | Bump syncVersion on synced writes; GET `/sync?since=N` | 🟡 written |
+| 3 | Device register/list/rename/revoke APIs + client device id | 🟡 written |
+| 4 | Reader poll + D092 other-device banner; settings devices list | 🟡 written |
 
 ## Next exact step
 
-1. Human reviews Milestone 3 (highlight EPUB text, bookmark, note, log reading with move-back, reopen annotations)
-2. After OK: **Milestone 4** (devices + sync poll) — or ask for fixes first
+1. Human reviews Milestone 4 (two browsers / devices: progress banner, annotations appear, Settings → Devices)
+2. After OK → Milestone 5 (webhooks + API keys) or ask for fixes first
 
 ## Do not do yet
 
-- Milestone 4+ unless asked
+- Milestone 5+ unless asked
 - Commit unless asked
 
 ## Agent handoff checklist

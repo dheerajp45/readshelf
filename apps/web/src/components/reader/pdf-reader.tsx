@@ -11,6 +11,7 @@ import {
 import { BookOpen, ChevronLeft, ChevronRight, GalleryVertical, Minus, Plus } from "lucide-react";
 import { getDocument, GlobalWorkerOptions, type PDFDocumentProxy } from "pdfjs-dist";
 import { PdfPageView } from "@/components/reader/pdf-page-view";
+import { PDF_SCROLL_WINDOW } from "@/components/reader/pdf-scroll";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { Highlight } from "@/lib/api";
@@ -46,8 +47,7 @@ type Props = {
   }) => void;
 };
 
-/** How many pages around the current one to keep mounted in scroll mode. */
-const SCROLL_WINDOW = 2;
+const SCROLL_WINDOW = PDF_SCROLL_WINDOW;
 
 export function PdfReader({
   data,
@@ -65,7 +65,7 @@ export function PdfReader({
   const [page, setPage] = useState(Math.max(1, initialPage));
   const [pageCount, setPageCount] = useState(0);
   const [scale, setScale] = useState(1.15);
-  const [mode, setMode] = useState<PdfReadMode>("pages");
+  const [mode, setMode] = useState<PdfReadMode>("scroll");
   const [error, setError] = useState<string | null>(null);
   /** Approximate CSS height per page for scroll placeholders (updated after first render). */
   const [pageHeight, setPageHeight] = useState(900);
@@ -114,6 +114,16 @@ export function PdfReader({
     onPositionRef.current({ page });
   }, [page]);
 
+  const scrollToPageSlot = useCallback((pageNumber: number) => {
+    const run = () => {
+      const root = scrollRef.current;
+      const target = root?.querySelector(`[data-page-slot="${pageNumber}"]`);
+      target?.scrollIntoView({ block: "start" });
+    };
+    // Double rAF: wait until page slots from this paint are in the DOM
+    requestAnimationFrame(() => requestAnimationFrame(run));
+  }, []);
+
   const goToPage = useCallback(
     (raw: number | string) => {
       const n = typeof raw === "number" ? raw : Number.parseInt(String(raw).trim(), 10);
@@ -124,15 +134,9 @@ export function PdfReader({
       const next = Math.min(Math.max(1, Math.trunc(n)), pageCount);
       setPage(next);
       setPageDraft(null);
-      if (mode === "scroll") {
-        requestAnimationFrame(() => {
-          const root = scrollRef.current;
-          const target = root?.querySelector(`[data-page-slot="${next}"]`);
-          target?.scrollIntoView({ block: "start" });
-        });
-      }
+      if (mode === "scroll") scrollToPageSlot(next);
     },
-    [mode, pageCount],
+    [mode, pageCount, scrollToPageSlot],
   );
 
   function commitPageDraft() {
@@ -173,26 +177,60 @@ export function PdfReader({
   // When switching to scroll, jump to the current page slot
   useEffect(() => {
     if (mode !== "scroll") return;
-    const root = scrollRef.current;
-    if (!root) return;
-    const target = root.querySelector(`[data-page-slot="${page}"]`);
-    target?.scrollIntoView({ block: "start" });
-  }, [mode]); // eslint-disable-line react-hooks/exhaustive-deps -- only on mode change
+    scrollToPageSlot(page);
+  }, [mode, scrollToPageSlot]); // eslint-disable-line react-hooks/exhaustive-deps -- only on mode change
+
+  // Restore saved page once the PDF is ready (was missing — left users on empty top placeholders)
+  useEffect(() => {
+    if (!pdf || mode !== "scroll" || pageCount < 1) return;
+    scrollToPageSlot(page);
+  }, [pdf, pageCount, mode, scrollToPageSlot]); // eslint-disable-line react-hooks/exhaustive-deps -- initial restore only
 
   // Scroll DOM only after an external jump (page already updated during render)
   useEffect(() => {
     if (!jumpTo || mode !== "scroll") return;
-    const next = Math.max(1, jumpTo.page);
-    requestAnimationFrame(() => {
-      const root = scrollRef.current;
-      const target = root?.querySelector(`[data-page-slot="${next}"]`);
-      target?.scrollIntoView({ block: "start" });
-    });
-  }, [jumpTo?.token, mode]); // eslint-disable-line react-hooks/exhaustive-deps -- token is the jump signal
+    scrollToPageSlot(Math.max(1, jumpTo.page));
+  }, [jumpTo?.token, mode, scrollToPageSlot]); // eslint-disable-line react-hooks/exhaustive-deps -- token is the jump signal
 
   const onPageVisible = useCallback((pageNumber: number) => {
     setPage(pageNumber);
   }, []);
+
+  // Pages near the viewport (placeholders included) — fixes chrome at p.9 while scroll stuck at top
+  const [nearViewport, setNearViewport] = useState<ReadonlySet<number>>(() => new Set());
+
+  useEffect(() => {
+    if (!pdf || mode !== "scroll" || pageCount < 1) return;
+    const root = scrollRef.current;
+    if (!root) return;
+
+    const visible = new Set<number>();
+    const observer = new IntersectionObserver(
+      (entries) => {
+        let changed = false;
+        for (const entry of entries) {
+          const raw = (entry.target as HTMLElement).dataset.pageSlot;
+          const n = raw ? Number(raw) : NaN;
+          if (!Number.isFinite(n)) continue;
+          if (entry.isIntersecting) {
+            if (!visible.has(n)) {
+              visible.add(n);
+              changed = true;
+            }
+          } else if (visible.delete(n)) {
+            changed = true;
+          }
+        }
+        if (changed) setNearViewport(new Set(visible));
+      },
+      { root, rootMargin: "200% 0px", threshold: 0 },
+    );
+
+    for (const el of root.querySelectorAll("[data-page-slot]")) {
+      observer.observe(el);
+    }
+    return () => observer.disconnect();
+  }, [pdf, mode, pageCount, pageHeight]);
 
   // Measure a rendered page to size scroll placeholders
   useEffect(() => {
@@ -207,6 +245,15 @@ export function PdfReader({
 
   const from = Math.max(1, page - SCROLL_WINDOW);
   const to = Math.min(pageCount, page + SCROLL_WINDOW);
+
+  function isMountedPage(n: number): boolean {
+    if (n >= from && n <= to) return true;
+    // Also mount anything near the real scroll viewport (and a small pad)
+    for (const v of nearViewport) {
+      if (Math.abs(v - n) <= 1) return true;
+    }
+    return false;
+  }
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -228,7 +275,7 @@ export function PdfReader({
           <div className="mx-auto flex w-full max-w-[960px] flex-col items-center gap-6 px-4 py-6">
             {pdf &&
               Array.from({ length: pageCount }, (_, i) => i + 1).map((n) => {
-                const active = n >= from && n <= to;
+                const active = isMountedPage(n);
                 return (
                   <div
                     key={n}
@@ -248,10 +295,14 @@ export function PdfReader({
                       />
                     ) : (
                       <div
-                        className="w-full max-w-[720px] rounded-sm border border-dashed bg-card/50"
+                        className="flex w-full max-w-[720px] items-center justify-center rounded-sm bg-card shadow-[0_1px_2px_rgb(0_0_0/0.06)]"
                         style={{ height: pageHeight - 24 }}
                         aria-hidden
-                      />
+                      >
+                        <span className="text-sm tabular-nums text-muted-foreground">
+                          Page {n}
+                        </span>
+                      </div>
                     )}
                   </div>
                 );

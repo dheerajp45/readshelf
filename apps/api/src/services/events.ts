@@ -21,6 +21,7 @@ export async function recordEvent(
   args: {
     userId: string;
     bookId?: string | null;
+    deviceId?: string | null;
     type: ActivityType;
     payload: Prisma.InputJsonValue;
     idempotencyKey?: string | null;
@@ -31,6 +32,7 @@ export async function recordEvent(
     data: {
       userId: args.userId,
       bookId: args.bookId ?? null,
+      deviceId: args.deviceId ?? null,
       type: args.type,
       payload: args.payload,
       idempotencyKey: args.idempotencyKey ?? null,

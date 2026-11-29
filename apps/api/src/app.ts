@@ -4,10 +4,14 @@ import { toNodeHandler } from "better-auth/node";
 import { auth, CLIENT_IP_HEADER } from "./auth.js";
 import { env } from "./env.js";
 import { errorHandler, notFoundHandler } from "./errors.js";
+import { readDeviceHeader } from "./middleware/device.js";
 import { accountRouter } from "./routes/account.js";
 import { annotationsRouter, bookAnnotationsRouter } from "./routes/annotations.js";
 import { booksRouter } from "./routes/books.js";
+import { devicesRouter } from "./routes/devices.js";
 import { meRouter } from "./routes/me.js";
+import { bookSettingsRouter, settingsRouter } from "./routes/settings.js";
+import { syncRouter } from "./routes/sync.js";
 
 /**
  * Express app (D036). Everything public lives under /api so the Next.js rewrite can forward it 1:1 (D080):
@@ -34,6 +38,7 @@ export function createApp() {
   app.all("/api/auth/{*splat}", toNodeHandler(auth));
 
   app.use(express.json({ limit: "100kb" }));
+  app.use(readDeviceHeader);
 
   const health = (_req: express.Request, res: express.Response) => {
     res.json({ ok: true, service: "api", time: new Date().toISOString() });
@@ -43,8 +48,12 @@ export function createApp() {
 
   app.use("/api/v1/me", meRouter);
   app.use("/api/v1/account", accountRouter);
-  // Nested annotation lists: /api/v1/books/:bookId/highlights|bookmarks|notes
+  app.use("/api/v1/devices", devicesRouter);
+  app.use("/api/v1/sync", syncRouter);
+  app.use("/api/v1/settings", settingsRouter);
+  // Nested annotation lists + per-book settings: /api/v1/books/:bookId/...
   app.use("/api/v1/books/:bookId", bookAnnotationsRouter);
+  app.use("/api/v1/books/:bookId", bookSettingsRouter);
   app.use("/api/v1/books", booksRouter);
   // Item routes: /api/v1/highlights/:id, /bookmarks/:id, /notes/:id
   app.use("/api/v1", annotationsRouter);
