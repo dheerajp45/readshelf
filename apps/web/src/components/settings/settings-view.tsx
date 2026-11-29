@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { BadgeCheck, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Field, FormError } from "@/components/form";
@@ -10,13 +11,9 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
 import { authClient, authErrorMessage } from "@/lib/auth-client";
-import {
-  ensureDeviceRegistered,
-  readStoredDeviceId,
-  type Device,
-} from "@/lib/device";
+import { readStoredDeviceId } from "@/lib/device";
 import { formatBytes, formatDate } from "@/lib/format";
-import { useMe } from "@/lib/queries";
+import { queryKeys, useDevices, useMe } from "@/lib/queries";
 
 export function SettingsView() {
   const me = useMe();
@@ -97,24 +94,11 @@ function Section({
 }
 
 function DevicesList() {
-  const [devices, setDevices] = useState<Device[] | null>(null);
+  const queryClient = useQueryClient();
+  const devicesQuery = useDevices();
   const [busyId, setBusyId] = useState<string | null>(null);
   const selfId = readStoredDeviceId();
-
-  const load = useCallback(async () => {
-    try {
-      await ensureDeviceRegistered();
-      const { devices: rows } = await api<{ devices: Device[] }>("/devices");
-      setDevices(rows);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Couldn't load devices.");
-      setDevices([]);
-    }
-  }, []);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
+  const devices = devicesQuery.data;
 
   async function revoke(id: string) {
     if (busyId) return;
@@ -122,7 +106,7 @@ function DevicesList() {
     try {
       await api(`/devices/${id}`, { method: "DELETE" });
       toast.success("Device revoked.");
-      await load();
+      await queryClient.invalidateQueries({ queryKey: queryKeys.devices });
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Couldn't revoke that device.");
     } finally {
@@ -130,8 +114,17 @@ function DevicesList() {
     }
   }
 
-  if (!devices) return <Skeleton className="h-20 w-full" />;
-  if (devices.length === 0) {
+  if (devicesQuery.isPending) return <Skeleton className="h-20 w-full" />;
+  if (devicesQuery.isError) {
+    return (
+      <p className="text-sm text-destructive">
+        {devicesQuery.error instanceof Error
+          ? devicesQuery.error.message
+          : "Couldn't load devices."}
+      </p>
+    );
+  }
+  if (!devices || devices.length === 0) {
     return <p className="text-sm text-muted-foreground">No devices registered yet.</p>;
   }
 

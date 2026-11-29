@@ -2,10 +2,12 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type Book, type Me } from "@/lib/api";
+import { ensureDeviceRegistered, type Device } from "@/lib/device";
 
 export const queryKeys = {
   me: ["me"] as const,
   books: ["books"] as const,
+  devices: ["devices"] as const,
 };
 
 export function useMe() {
@@ -16,6 +18,17 @@ export function useBooks() {
   return useQuery({
     queryKey: queryKeys.books,
     queryFn: async () => (await api<{ books: Book[] }>("/books")).books,
+  });
+}
+
+export function useDevices() {
+  return useQuery({
+    queryKey: queryKeys.devices,
+    queryFn: async (): Promise<Device[]> => {
+      await ensureDeviceRegistered();
+      const { devices } = await api<{ devices: Device[] }>("/devices");
+      return devices;
+    },
   });
 }
 
