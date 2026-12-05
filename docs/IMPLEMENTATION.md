@@ -37,7 +37,7 @@ Coding steps below follow the 7 approved milestones in D013 / ROADMAP.md. Step 0
 | 2 | 2 | **Readers** — `/read/[id]`, PDF (whole-file download, D085) + EPUB UX, FAB, restore progress |
 | 3 | 3 | **Annotations + progress + sessions + paper log** — IdempotencyRecord (D087), save status, D050/D083 rules; paper-log "move back" checkbox (D091); editable bookmark labels (D093); mutation rate limits; double-submit UI |
 | 4 | 4 | **Devices + sync poll** — change-counter cursor (D082); open-reader banner for another device's position (D092) |
-| 5a | 5 | **Webhooks** — outbox worker inside Express (D089), encrypted secrets (D081), HMAC, deliveries, test button; SSRF at send time, timeouts, max endpoints |
+| 5a | 5 | **Webhooks** — outbox worker inside Express (D089), encrypted secrets (D081), HMAC, deliveries, test button; SSRF at send time, timeouts, max endpoints — ✅ approved 2026-12-06 |
 | 5b | 5 | **Public API keys** (D098) — **deferred post-V1** (human 2026-12-05). Design kept; no UI/routes/bearer auth in V1 |
 | 6 | 6 | **Catalog + showcase** — showcase off by default, per-book opt-in (D095); profile address + covers decided here (+ light Aceternity if useful) |
 | 7 | 7 | **PWA install shell** |

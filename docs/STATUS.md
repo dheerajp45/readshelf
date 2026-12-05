@@ -5,7 +5,7 @@
 values here (passwords, keys, connection strings) — names and locations only.
 **Related:** `PROGRESS.md` = the exact next step · `DECISIONS.md` = why things are the way they are · `CREDITS.md` = open-source we use.
 
-_Last updated: 2026-12-05 (M5 webhooks only; personal API keys deferred)_
+_Last updated: 2026-12-06 (M5 approved; M6 not started)_
 
 ---
 
@@ -15,13 +15,13 @@ _Last updated: 2026-12-05 (M5 webhooks only; personal API keys deferred)_
 |---|---|
 | Design (12 phases) | Done — decisions D001–D101 |
 | Product name | **Readshelf** (D101); repo/Neon project id may stay `book-reading` |
-| Current milestone | **Milestone 5** — webhooks (Integrations); **API keys deferred** (D098) |
+| Current milestone | **Milestone 5 ✅** — next is 6 when asked (catalog + showcase) |
 | Milestone 1 code | ✅ approved |
 | Milestone 2 code | ✅ accepted |
 | Milestone 3 code | ✅ approved 2026-11-28 |
 | Milestone 4 code | ✅ approved 2026-12-01 |
-| Milestone 5 code | 🟡 written — awaiting human review (webhooks only) |
-| Next milestone | Milestone 6 (catalog + showcase) after M5 OK |
+| Milestone 5 code | ✅ approved 2026-12-06 (webhooks; API keys deferred D098) |
+| Next milestone | Milestone 6 (catalog + showcase) — **wait for human** |
 
 ---
 
@@ -48,7 +48,7 @@ Status keys: ✅ done · 🟡 written, awaiting human review · ⬜ not started
 | 2 | Full PDF + EPUB readers (`/read/[id]`, FAB, restore progress; Pages ↔ Scroll; Read ↔ Skim) | ✅ 2026-11-27 |
 | 3 | Annotations, progress/sessions, paper log, IdempotencyRecord | ✅ approved 2026-11-28 |
 | 4 | Devices + multi-device sync (change-counter cursor, other-device banner) | ✅ approved 2026-12-01 |
-| 5 | Webhooks (API keys deferred post-V1, D098) | 🟡 written 2026-12-01; keys stripped 2026-12-05 |
+| 5 | Webhooks (API keys deferred post-V1, D098) | ✅ approved 2026-12-06 |
 | 6 | Catalog + showcase | ⬜ |
 | 7 | PWA install shell | ⬜ |
 | Final | Legal pages + security review | ⬜ |
@@ -80,6 +80,7 @@ Status keys: ✅ done · 🟡 written, awaiting human review · ⬜ not started
 | 2026-11-28 | M4 migration `20261128000000_m4_devices_sync` applied; typecheck api+web; api+web unit tests | ✅ migrate + typecheck; tests green |
 | 2026-12-01 | M5 migration `20261201000000_m5_webhooks_api_keys` applied; HMAC/SSRF/crypto unit tests; typecheck + lint api+web | ✅ migrate + 43 api tests; typecheck/lint clean |
 | 2026-12-05 | Personal API keys deferred (D098): removed routes/UI/bearer; webhooks session-only; docs amended | ✅ typecheck + lint clean |
+| 2026-12-06 | Human: M5 webhooks verified (Beeceptor Send test + intentional Save progress → real `progress.updated`) | ✅ approved; M6 not started |
 
 Not verified yet: Gmail SMTP; full browser click-through of upload → open reader → save/restore; cleanup job on its 5-minute timer.
 
