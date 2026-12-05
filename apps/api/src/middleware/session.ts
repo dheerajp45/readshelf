@@ -1,11 +1,11 @@
-import type { RequestHandler } from "express";
+import type { Request, RequestHandler } from "express";
 import { fromNodeHeaders } from "better-auth/node";
 import { auth, type AuthSession } from "../auth.js";
 import { prisma } from "../db.js";
 import { AppError } from "../errors.js";
 
 declare global {
-  // eslint-disable-next-line @typescript-eslint/no-namespace
+  // eslint-disable-next-line @typescript-eslint/no-namespace -- Express Request augmentation
   namespace Express {
     interface Request {
       auth?: AuthSession;
@@ -13,7 +13,10 @@ declare global {
   }
 }
 
-/** Resolve the Better Auth session cookie → req.auth. 401 when not signed in. */
+/**
+ * Resolve the Better Auth session cookie → req.auth. 401 when not signed in.
+ * Personal API keys (D098) are deferred post-V1 — browser session only for now.
+ */
 export const requireSession: RequestHandler = async (req, _res, next) => {
   try {
     const session = await auth.api.getSession({ headers: fromNodeHeaders(req.headers) });
@@ -21,7 +24,6 @@ export const requireSession: RequestHandler = async (req, _res, next) => {
       throw new AppError(401, "UNAUTHENTICATED", "Please sign in.");
     }
 
-    // Disabled accounts lose every session at disable time (D097); this is a second guard.
     const user = await prisma.user.findUnique({
       where: { id: session.user.id },
       select: { disabledAt: true },
@@ -47,7 +49,7 @@ export const requireVerifiedEmail: RequestHandler = (req, _res, next) => {
 };
 
 /** Typed accessor for handlers that run after requireSession. */
-export function currentUser(req: Express.Request): AuthSession["user"] {
+export function currentUser(req: Request): AuthSession["user"] {
   if (!req.auth) throw new AppError(401, "UNAUTHENTICATED", "Please sign in.");
   return req.auth.user;
 }

@@ -12,11 +12,12 @@ import { devicesRouter } from "./routes/devices.js";
 import { meRouter } from "./routes/me.js";
 import { bookSettingsRouter, settingsRouter } from "./routes/settings.js";
 import { syncRouter } from "./routes/sync.js";
+import { webhooksRouter } from "./routes/webhooks.js";
 
 /**
  * Express app (D036). Everything public lives under /api so the Next.js rewrite can forward it 1:1 (D080):
  *   /api/auth/*  → Better Auth
- *   /api/v1/*    → our REST API (D098: versioned)
+ *   /api/v1/*    → our REST API (versioned path; personal API keys deferred — see D098)
  *   /health      → liveness for the host / uptime pings (D089)
  */
 export function createApp() {
@@ -51,6 +52,8 @@ export function createApp() {
   app.use("/api/v1/devices", devicesRouter);
   app.use("/api/v1/sync", syncRouter);
   app.use("/api/v1/settings", settingsRouter);
+  // Webhooks — signed-in session (personal API keys deferred post-V1, D098)
+  app.use("/api/v1/webhooks", webhooksRouter);
   // Nested annotation lists + per-book settings: /api/v1/books/:bookId/...
   app.use("/api/v1/books/:bookId", bookAnnotationsRouter);
   app.use("/api/v1/books/:bookId", bookSettingsRouter);

@@ -30,7 +30,12 @@ Their personal app / helper receives it. Our UI still uses normal REST.
 | Max endpoints / user (D066) | Free-tier abuse control |
 | Send test (D066) | Debug from Integrations UI |
 
-Exact header names and skew window: P017 at implement.
+**Header names + skew (P017 locked at implement):**
+- `Authorization: Bearer <secret>`
+- `X-Readshelf-Timestamp` — Unix seconds; receivers should reject if skew &gt; **5 minutes**
+- `X-Readshelf-Signature` — `sha256=` + HMAC-SHA256 hex of `` `${timestamp}.${rawBody}` ``
+- `X-Readshelf-Delivery-Id` / `X-Readshelf-Event-Id`
+- Limits (P018): max **5** endpoints/user, **8** delivery attempts, **8s** timeout, test-send **10 / 15 min**
 
 ## Delivery flow
 

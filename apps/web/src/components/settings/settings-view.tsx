@@ -6,6 +6,7 @@ import { BadgeCheck, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Field, FormError } from "@/components/form";
 import { DeleteAccountDialog } from "@/components/settings/delete-account-dialog";
+import { IntegrationsPanel } from "@/components/settings/integrations-panel";
 import { VerifyEmailNotice } from "@/components/library/verify-email-notice";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -60,6 +61,13 @@ export function SettingsView() {
         description="Browsers signed in for sync. Revoke one you no longer use (D048)."
       >
         <DevicesList />
+      </Section>
+
+      <Section
+        title="Integrations"
+        description="Webhooks notify your own HTTPS URL when reading activity happens. Personal API keys are not in V1."
+      >
+        <IntegrationsPanel />
       </Section>
 
       <Section

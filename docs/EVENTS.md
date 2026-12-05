@@ -40,7 +40,7 @@ Reading activity event types for V1. Payloads are sketched; exact JSON fields fr
 }
 ```
 
-Writes made through a personal API key emit exactly the same events as the web app; the event records the key (`apiKeyId`) where a device would be recorded (D098).
+Personal API keys (D098) are deferred post-V1. When/if keys ship, writes through a key emit the same events as the web app and record `apiKeyId` where a device would be recorded.
 
 ## Not in V1 event product
 

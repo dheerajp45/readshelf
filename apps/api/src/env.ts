@@ -15,6 +15,9 @@ const schema = z.object({
 
   BETTER_AUTH_SECRET: z.string().optional(),
 
+  /** 32-byte key, base64 — encrypts webhook secrets at rest (D081). Required in production. */
+  WEBHOOK_ENCRYPTION_KEY: z.string().optional(),
+
   S3_ENDPOINT: z.string().optional(),
   S3_REGION: z.string().default("auto"),
   S3_BUCKET: z.string().optional(),

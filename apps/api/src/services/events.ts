@@ -16,26 +16,48 @@ export type ActivityType =
   | "session.started"
   | "session.ended";
 
-/** Append an activity event (D043). Webhook outbox comes in milestone 5. */
+/** Append an activity event (D043) and fan out to matching webhook endpoints (D057). */
 export async function recordEvent(
   args: {
     userId: string;
     bookId?: string | null;
     deviceId?: string | null;
+    apiKeyId?: string | null;
     type: ActivityType;
     payload: Prisma.InputJsonValue;
     idempotencyKey?: string | null;
   },
   tx: Prisma.TransactionClient | typeof prisma = prisma,
 ) {
-  return tx.activityEvent.create({
+  const event = await tx.activityEvent.create({
     data: {
       userId: args.userId,
       bookId: args.bookId ?? null,
       deviceId: args.deviceId ?? null,
+      apiKeyId: args.apiKeyId ?? null,
       type: args.type,
       payload: args.payload,
       idempotencyKey: args.idempotencyKey ?? null,
     },
   });
+
+  const endpoints = await tx.webhookEndpoint.findMany({
+    where: {
+      userId: args.userId,
+      enabled: true,
+      subscribedTypes: { has: args.type },
+    },
+    select: { id: true },
+  });
+
+  if (endpoints.length > 0) {
+    await tx.webhookOutbox.createMany({
+      data: endpoints.map((ep) => ({
+        eventId: event.id,
+        endpointId: ep.id,
+      })),
+    });
+  }
+
+  return event;
 }

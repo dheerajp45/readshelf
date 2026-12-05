@@ -114,10 +114,10 @@ Format:
 
 ## D009 — Multi-device sync, API, webhooks in V1
 
-- **Status:** approved
+- **Status:** approved (amended 2026-12-05 — personal API keys deferred; see D098)
 - **Date:** 2026-11-21
-- **Choice:** All in V1 — multi-device sync with conflict handling, public developer API, webhook platform
-- **Why:** Core differentiators; not optional extras for this product
+- **Choice:** V1 includes multi-device sync with conflict handling and the **webhook** platform. A public **personal API key** surface is designed (D098) but **not shipped in V1** — add later if script access is needed
+- **Why:** Core differentiators; not optional extras for this product. Keys aren’t required for normal in-app reading
 - **Implications:** Event model, idempotency, and conflict rules must be designed before coding those areas (Phases 5–8)
 
 ---
@@ -1225,47 +1225,22 @@ Format:
 
 ## D098 — Public API keys: personal keys, two levels, hashed (resolves P019, completes D067)
 
-- **Status:** approved
+- **Status:** approved design; **deferred out of V1 ship** (amended 2026-12-05)
 - **Date:** 2026-11-25
-- **Context:** D067 deferred the API key design to Phase 12. Already fixed: scripts use bearer API keys, not cookies (D042/D067); verify-only credentials are stored hashed (D081)
-- **Choice:**
+- **Context:** D067 deferred the API key design to Phase 12. Already fixed: scripts use bearer API keys, not cookies (D042/D067); verify-only credentials are stored hashed (D081). Human decided V1 only needs **webhooks** for Integrations; normal reading uses the app UI + session cookie. Keys can return when script access is actually needed.
+- **V1 ship:** Webhooks only. No create/list/revoke UI, no `/api/v1/api-keys`, no `Authorization: Bearer rs_…` auth. REST stays under `/api/v1` for the **browser session** (D080). `ApiKey` table may remain in the schema for a later milestone.
+- **Choice (when built):**
   1. **Who:** **personal API keys** — a user makes keys for their own scripts; a key only reaches that user's data. No OAuth apps in V1
   2. **Format + storage:**
-     - Short product prefix + 32 random bytes (e.g. `br_…`, ~45 chars); exact prefix fixed at implement with the product name
-     - Stored as a **SHA-256 hash** (unique index → one lookup per request); full key shown **once**; UI shows prefix + last 4 (e.g. `br_…a1b2`)
-     - Plain SHA-256 (not bcrypt) because a 32-byte random key can't be guessed — slow hashing only matters for short human passwords
-  3. **Levels (scopes):** **Read-only** or **Read & write**, chosen at creation; to change, make a new key. A key can **never**:
-     - create, list, or revoke API keys
-     - delete the account, change password/email, or manage sessions/devices
-     - manage webhooks — list, add, change, test, view deliveries (they send data out to URLs — the whole Integrations area is session only in V1)
-  4. **Reaching the API:**
-     - Same routes as the web app; Express accepts the session cookie **or** a key
-     - Public base URL = `<web origin>/api/v1/…` through the same proxy as the browser (D080) — stays stable when hosts change or a domain is bought. The whole REST API moves under `/v1`, web app included
-     - Key only in the `Authorization: Bearer` header — never in the URL
-     - If a request carries a key, any cookie is ignored
-     - No cross-site browser access (CORS stays closed) — keys are for server-side scripts
-     - Logs record the key's id, never the key
-  5. **Lifecycle:**
-     - Created in Settings → Integrations with a name, a level, and an expiry; needs a verified email and a signed-in session
-     - Expiry: **30 / 90 / 365 days / never**, default **90**; expired → `API_KEY_EXPIRED`
-     - List shows name, prefix + last 4, level, created, last used, expires; "last used" is written at most about once an hour
-     - Revoke is instant (every request checks the database)
-     - Disabled account (D097) → all keys refused; account deletion (D094) → keys deleted
-     - Max keys per user: small (e.g. 10) — exact number with P018
-  6. **Rotation:** no special button — create a new key, swap it into the script, revoke the old one. Holding two keys at once *is* the grace window
-  7. **Limits + tracking:**
-     - Rate limits per key and per user (numbers P018; built in step 5b — D090)
-     - Mutations need `Idempotency-Key` like the web app (D045/D087)
-     - Writes through a key produce the same events, webhooks, and sync as the web app
-     - Where a device would be recorded, the key is recorded instead (e.g. D092 banner: "You reached page 90 via 'Notion sync'")
-- **Rejected:**
-  - OAuth third-party apps in V1 — app registration, consent screens, refresh tokens; no third-party apps yet
-  - JWT keys — can't be revoked instantly without extra machinery; contents readable by anyone holding them
-  - Unprefixed keys — harder to recognise when leaked
-  - No scopes — a dashboard key could delete books; fine-grained scopes — more than V1 needs (later if asked)
-  - "Rotate" button with grace window — unnecessary when several keys can exist at once (webhooks need it only because we sign, D061)
-  - Keys in URLs — end up in logs
-- **Why:** Smallest design that is safe: least privilege by default, instant revoke, no secrets stored in readable form
+     - Short product prefix + 32 random bytes (e.g. `rs_…`); stored as **SHA-256** hash; shown **once**; UI shows prefix + last 4
+     - Plain SHA-256 (not bcrypt) — 32-byte random keys aren’t guessable
+  3. **Levels:** **Read-only** or **Read & write**; keys can **never** manage keys, account/auth, devices, or webhooks (Integrations = session only)
+  4. **Reaching the API:** same `/api/v1` routes; cookie **or** Bearer key (key wins if both present); key never in URL; CORS closed
+  5. **Lifecycle:** Settings → Integrations; expiry 30/90/365/never (default 90); revoke instant; max keys small (P018)
+  6. **Rotation:** create new key, swap, revoke old — two keys at once is the grace window
+  7. **Limits:** per-key + per-user rate limits; idempotency on mutations; writes emit events/webhooks/sync; record key id where a device would appear
+- **Rejected:** OAuth apps in V1; JWT keys; unprefixed keys; no scopes; rotate-with-grace button; keys in URLs
+- **Why (design):** least privilege, instant revoke, no readable secrets at rest. **Why deferred:** no in-product automation needs script login yet; webhooks cover “notify my URL”
 
 ---
 

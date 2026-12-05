@@ -4,10 +4,10 @@ Where we are and the exact next step. **Detailed tracker: [STATUS.md](STATUS.md)
 
 ## Current
 
-- **Phase:** Coding. **Milestone 4 in progress** — devices + sync poll
-- **Status:** Milestone 3 human-approved 2026-11-28
+- **Phase:** Coding. **Milestone 5 in progress** — webhooks only (API keys deferred)
+- **Status:** Milestone 4 human-approved 2026-12-01; D098 personal API keys deferred out of V1 (2026-12-05)
 - **Blocked:** Nothing
-- **Last updated:** 2026-11-28
+- **Last updated:** 2026-12-05
 
 ## Completed
 
@@ -16,24 +16,24 @@ Where we are and the exact next step. **Detailed tracker: [STATUS.md](STATUS.md)
 - [x] Product name → Readshelf (D101)
 - [x] Milestone 2 readers + progress
 - [x] Milestone 3 annotations + sessions + paper log + idempotency (approved)
+- [x] Milestone 4 devices + sync poll (approved)
 
-## Milestone 4 — modules
+## Milestone 5 — modules
 
 | # | Module | Status |
 |---|---|---|
-| 1 | Schema: Device, syncVersion + counter, lastDeviceId, ReadingSettings | 🟡 written |
-| 2 | Bump syncVersion on synced writes; GET `/sync?since=N` | 🟡 written |
-| 3 | Device register/list/rename/revoke APIs + client device id | 🟡 written |
-| 4 | Reader poll + D092 other-device banner; settings devices list | 🟡 written |
+| 5a | Webhooks — outbox, HMAC, SSRF, worker, Integrations | 🟡 written |
+| 5b | Public API keys (D098) | ⏸ deferred post-V1 — design kept; no UI/routes/bearer |
 
 ## Next exact step
 
-1. Human reviews Milestone 4 (two browsers / devices: progress banner, annotations appear, Settings → Devices)
-2. After OK → Milestone 5 (webhooks + API keys) or ask for fixes first
+1. Human reviews Milestone 5 (Settings → Integrations: add webhook, copy secret, send test)
+2. After OK → Milestone 6 (catalog + showcase) or ask for fixes first
+3. Personal API keys (D098) only if human asks later
 
 ## Do not do yet
 
-- Milestone 5+ unless asked
+- Milestone 6+ unless asked
 - Commit unless asked
 
 ## Agent handoff checklist

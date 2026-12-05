@@ -41,3 +41,13 @@ export const sensitiveLimiter = rateLimit({
   keyGenerator: keyByUserOrIp,
   message: message("Too many attempts. Try again in 15 minutes."),
 });
+
+/** Webhook test sends (D066, D090). */
+export const webhookTestLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  keyGenerator: keyByUserOrIp,
+  message: message("Too many webhook tests. Wait a few minutes."),
+});

@@ -6,16 +6,15 @@ REST/JSON on **Express**. Error shape (D037):
 { "error": { "code": "EMAIL_NOT_VERIFIED", "message": "Verify your email to upload." } }
 ```
 
-Auth (D042, D098):
-- **Web app:** Better Auth **session cookie**
-- **Scripts:** personal **API key** in `Authorization: Bearer <key>` — never in the URL. If a key is present, any cookie is ignored. Read-only keys can only call GET; some routes are **session-only** (marked below) and refuse every key
-- Key errors (sketch): unknown/revoked → 401 `API_KEY_INVALID`; expired → 401 `API_KEY_EXPIRED`; read-only key on a write → 403 `INSUFFICIENT_SCOPE`; session-only route → 403 `SESSION_REQUIRED`
+Auth (D042; D098 deferred):
+- **V1:** Better Auth **session cookie** only — browser → `/api/*` on the web origin → Next rewrite → Express (D080)
+- **Deferred:** personal **API keys** (`Authorization: Bearer`) — design in D098; not shipped in V1. When added: key wins over cookie; read-only keys GET-only; some routes stay session-only
 
-Transport: the browser calls **`/api/*` on the web app's own origin**; Next.js rewrites forward to Express (D080). Next.js server code (SSR) calls Express directly, forwarding the user's cookie. Scripts use the same public base URL: **`<web origin>/api/v1/…`** (D098). No cross-site browser access with keys (CORS closed).
+Transport: browser calls **`/api/*` on the web app's own origin**; Next.js rewrites forward to Express (D080). Next.js SSR calls Express directly with the user's cookie.
 
-Mutating requests: **Idempotency-Key** header (D045), stored in IdempotencyRecord (D087) — required for key-based requests too.
+Mutating requests: **Idempotency-Key** header (D045), stored in IdempotencyRecord (D087).
 
-All REST paths below sit under **`/v1`** (public URL `<web origin>/api/v1/…`, D098). Sketches only — exact paths freeze at implement.
+All REST paths below sit under **`/v1`** (public URL `<web origin>/api/v1/…`).
 
 ## Auth (Better Auth mounted on Express)
 
@@ -29,15 +28,11 @@ All REST paths below sit under **`/v1`** (public URL `<web origin>/api/v1/…`, 
 |---|---|---|
 | DELETE | `/account` | **Session only.** Self-serve deletion (D094): body has the current password (rate limited like login); deletes storage objects, then the User row (cascade, incl. API keys), then all sessions. May be Better Auth's built-in delete-user endpoint with a hook that deletes storage first |
 
-## API keys (D098) — session only
+## API keys (D098) — **deferred post-V1**
 
-| Method | Path | Notes |
-|---|---|---|
-| GET | `/api-keys` | List: name, prefix + last 4, level, created, last used, expires, revoked |
-| POST | `/api-keys` | Create: `name`, `scope` (`read` \| `read_write`), `expiresInDays` (30/90/365 or never; default 90). Needs verified email; max keys per user (P018). Returns the full key **once** |
-| DELETE | `/api-keys/:id` | Revoke — takes effect on the next request |
+Not mounted. Design: `GET/POST/DELETE /api-keys` (session only) when/if keys ship. `ApiKey` table may already exist from the M5 migration.
 
-## Devices (session only, D098)
+## Devices (session only)
 
 | Method | Path | Notes |
 |---|---|---|

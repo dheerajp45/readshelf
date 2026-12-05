@@ -1,4 +1,4 @@
-// Prisma schema — M1–M3 + M4 devices/sync (docs/DATABASE.md).
+// Prisma schema — M1–M5 (docs/DATABASE.md).
 
 generator client {
   provider            = "prisma-client"
@@ -47,6 +47,8 @@ model User {
   offlineLogs         OfflineLog[]
   devices             Device[]
   readingSettings     ReadingSettings[]
+  webhookEndpoints    WebhookEndpoint[]
+  apiKeys             ApiKey[]
 }
 
 model Session {
@@ -170,6 +172,9 @@ model ReadingProgress {
   /// Device that last set currentPosition (D092 banner)
   lastDeviceId     String?  @db.Uuid
   lastDevice       Device?  @relation(fields: [lastDeviceId], references: [id], onDelete: SetNull)
+  /// API key that last set currentPosition when a script wrote it (D098)
+  lastApiKeyId     String?  @db.Uuid
+  lastApiKey       ApiKey?  @relation(fields: [lastApiKeyId], references: [id], onDelete: SetNull)
   /// Change-counter stamp for GET /sync (D082)
   syncVersion      Int      @default(0)
   createdAt        DateTime @default(now())
@@ -365,14 +370,112 @@ model ActivityEvent {
   bookId         String?  @db.Uuid
   deviceId       String?  @db.Uuid
   device         Device?  @relation(fields: [deviceId], references: [id], onDelete: SetNull)
+  /// When the write came from a personal API key (D098)
+  apiKeyId       String?  @db.Uuid
+  apiKey         ApiKey?  @relation(fields: [apiKeyId], references: [id], onDelete: SetNull)
   type           String
   payload        Json
   idempotencyKey String?
   createdAt      DateTime @default(now())
 
+  outboxRows WebhookOutbox[]
+
   @@index([userId, createdAt])
   @@index([bookId])
   @@index([type])
+}
+
+// ---------- Milestone 5: webhooks + public API keys (D057–D066, D081, D089, D098) ----------
+
+enum ApiKeyScope {
+  read
+  read_write
+}
+
+enum WebhookOutboxStatus {
+  pending
+  delivered
+  failed
+}
+
+/// HTTPS endpoint that receives subscribed activity events (D057–D061).
+model WebhookEndpoint {
+  id                       String   @id @default(uuid()) @db.Uuid
+  userId                   String   @db.Uuid
+  user                     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  url                      String
+  /// AES-256-GCM ciphertext (D081) — never hashed; we need it to sign
+  secretEncrypted          String
+  /// Optional second secret during rotation (D061)
+  secondarySecretEncrypted String?
+  subscribedTypes          String[]
+  enabled                  Boolean  @default(true)
+  createdAt                DateTime @default(now())
+  updatedAt                DateTime @updatedAt
+
+  outboxRows   WebhookOutbox[]
+  deliveryLogs WebhookDeliveryLog[]
+
+  @@index([userId])
+}
+
+/// One pending/delivered/failed fan-out of an activity event to an endpoint (D057, D060).
+model WebhookOutbox {
+  id            String              @id @default(uuid()) @db.Uuid
+  eventId       String              @db.Uuid
+  event         ActivityEvent       @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  endpointId    String              @db.Uuid
+  endpoint      WebhookEndpoint     @relation(fields: [endpointId], references: [id], onDelete: Cascade)
+  status        WebhookOutboxStatus @default(pending)
+  attempts      Int                 @default(0)
+  nextAttemptAt DateTime            @default(now())
+  lastError     String?
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+
+  deliveryLogs WebhookDeliveryLog[]
+
+  @@index([status, nextAttemptAt])
+  @@index([endpointId])
+  @@index([eventId])
+}
+
+/// Per-attempt delivery history (D060).
+model WebhookDeliveryLog {
+  id           String          @id @default(uuid()) @db.Uuid
+  outboxId     String          @db.Uuid
+  outbox       WebhookOutbox   @relation(fields: [outboxId], references: [id], onDelete: Cascade)
+  endpointId   String          @db.Uuid
+  endpoint     WebhookEndpoint @relation(fields: [endpointId], references: [id], onDelete: Cascade)
+  attempt      Int
+  statusCode   Int?
+  error        String?
+  createdAt    DateTime        @default(now())
+
+  @@index([endpointId, createdAt])
+  @@index([outboxId])
+}
+
+/// Personal API key — SHA-256 hash only; full key shown once (D098).
+model ApiKey {
+  id         String      @id @default(uuid()) @db.Uuid
+  userId     String      @db.Uuid
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name       String
+  keyHash    String      @unique
+  /// Display: prefix + last four (e.g. rs_…a1b2)
+  prefix     String
+  lastFour   String
+  scope      ApiKeyScope
+  expiresAt  DateTime?
+  lastUsedAt DateTime?
+  revokedAt  DateTime?
+  createdAt  DateTime    @default(now())
+
+  progressUpdates ReadingProgress[]
+  activityEvents  ActivityEvent[]
+
+  @@index([userId])
 }
 
 /// D087 — dedupe for mutating client APIs. TTL cleaned by the background job (~7 days).

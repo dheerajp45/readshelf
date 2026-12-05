@@ -2,6 +2,7 @@ import { createApp } from "./app.js";
 import { prisma } from "./db.js";
 import { env } from "./env.js";
 import { startCleanupJob } from "./jobs/cleanup.js";
+import { startWebhookWorker } from "./jobs/webhook-worker.js";
 import { isStorageConfigured } from "./storage.js";
 
 const app = createApp();
@@ -15,11 +16,13 @@ const server = app.listen(env.PORT, () => {
 });
 
 const stopCleanup = env.JOBS_ENABLED ? startCleanupJob() : () => undefined;
+const stopWebhooks = env.JOBS_ENABLED ? startWebhookWorker() : () => undefined;
 
 // Graceful shutdown: finish in-flight requests, then close the DB pool
 const shutdown = (signal: string) => {
   console.log(`[api] ${signal} received, shutting down`);
   stopCleanup();
+  stopWebhooks();
   server.close(async () => {
     await prisma.$disconnect();
     process.exit(0);
