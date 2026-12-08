@@ -17,11 +17,21 @@ No infrastructure is provisioned by the auth PR. No secret belongs in this docum
    environment settings for the beta. The owner enters these directly; do not paste secrets into chat or git.
 6. Set API `WEB_ORIGIN`, web `NEXT_PUBLIC_APP_URL`, and web build-time `API_URL` to the matching deployment.
    Restart the API after environment changes; rebuild Next.js if `API_URL` changes.
-7. Configure the Google audience/publishing state for the intended users. Basic-profile-only OAuth has special
-   Google testing exceptions; do not assume Google's test-user list is an application access-control list.
-   Readshelf still permits public registration. A server-side tester allowlist needs a separate decision.
+7. Configure the Google audience/publishing state for the intended users. **Audience: External.** Internal only
+   permits accounts in the owner's Google Workspace organisation, so ordinary Gmail accounts could not sign in.
+   While the app is unpublished, Google limits sign-in to accounts added as test users; that list is a Google
+   testing limit, not an application access-control list. Readshelf still permits public registration. A
+   server-side tester allowlist needs a separate decision.
 8. Test Create account with terms checked, returning sign-in, denied consent, sign-out, reload, uploads,
    and account deletion. A missing configuration produces a readable sign-in error; no password fallback exists.
+
+**Verified locally 2026-12-08:** with the owner's Web-application client in `apps/api/.env`, `POST
+/api/auth/sign-in/social` (direct to Express and through the Next.js `/api` rewrite) returns a real
+`accounts.google.com` authorization URL for the `email profile openid` scopes with redirect URI
+`http://localhost:3000/api/auth/callback/google`, and Google serves its normal consent page for that URL —
+no `redirect_uri_mismatch` or `invalid_client`. Both dev servers start and `/sign-in` renders the Google button
+with no password field. The remaining step is a human completing consent with a real Google account, which
+cannot be automated here.
 
 Account linking preserves a verified local user's ID when the verified Google email matches. Unverified local
 accounts cannot be silently claimed. The owner reports deleting the sole test account; the 2026-12-08 read-only

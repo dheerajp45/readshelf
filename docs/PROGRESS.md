@@ -26,9 +26,12 @@ Where we are and the exact next step. **Detailed tracker: [STATUS.md](STATUS.md)
 ## Next exact step
 
 1. Review/merge the Google-only auth PR when ready (no merge unless asked).
-2. Owner configures Google OAuth client credentials and exact web callback URLs; verify the real Google flow.
+2. Sign in with a real Google account in the browser to confirm the consent round trip (credentials are in
+   `apps/api/.env`; API + web already return a live Google consent URL). Then add the deployed origin/callback.
 3. Review legal pages and set `NEXT_PUBLIC_ABUSE_EMAIL` before public use.
 4. Choose hosting/background scheduling and isolate dev/beta resources using DEPLOYMENT.md. Guidance only so far.
+   A staged beta is not required for Google login — it is only a hosting cost/risk choice. Real user traffic still
+   needs hosting, a published (not "Testing") Google app for non-test-user accounts, and the abuse email set.
 
 ## Do not do yet
 
