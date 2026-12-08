@@ -41,6 +41,7 @@ export default defineConfig({
     "import-x/no-namespace": "off",
     // Conditional option spreads are idiomatic in our API client and React props.
     "quality/no-conditional-empty-object-spread": "off",
+    // Literal widening at serializer boundaries is intentional for Zod/JSON payloads.
     "quality/no-known-value-widening": "off",
     "quality/no-object-parameters": "off",
     "quality/no-unknown-returns": "off",
