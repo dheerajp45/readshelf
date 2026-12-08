@@ -69,7 +69,7 @@ _Last updated: 2026-11-27 (M2 readers: PDF.js + epub.js)_
 | Tool | Link | License |
 |---|---|---|
 | TypeScript | https://www.typescriptlang.org | Apache-2.0 |
-| ESLint, typescript-eslint, eslint-config-next | https://eslint.org | MIT |
+| Oxlint + `@cloudflare/oxlint-config` (+ `tsrs`) | https://oxc.rs · https://github.com/cloudflare/oxlint-config | MIT · Apache-2.0 |
 | Prettier (+ prettier-plugin-tailwindcss) | https://prettier.io | MIT |
 | Vitest | https://vitest.dev | MIT |
 | happy-dom | https://github.com/capricorn86/happy-dom | MIT | DOM for web unit tests |
