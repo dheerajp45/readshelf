@@ -1,6 +1,5 @@
 import { existsSync } from "node:fs";
-import { dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { resolve } from "node:path";
 import { config } from "dotenv";
 
 /**
@@ -19,7 +18,7 @@ import { config } from "dotenv";
  */
 /** apps/api — found by walking up to its package.json, so it works from src/ (tsx) and dist/src/ (build). */
 function findApiRoot(): string {
-  let dir = dirname(fileURLToPath(import.meta.url));
+  let dir = import.meta.dirname;
   for (let i = 0; i < 5; i++) {
     if (existsSync(resolve(dir, "package.json")) && existsSync(resolve(dir, "prisma"))) {return dir;}
     dir = resolve(dir, "..");
