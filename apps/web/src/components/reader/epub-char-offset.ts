@@ -102,10 +102,10 @@ export function charOffsetWithinChapter(args: {
   if (typeof fromCfi === "number" && fromCfi >= 0) {candidates.push(Math.min(chapterLen, fromCfi));}
   if (scroll) {
     const fromScroll = offsetFromScroll(chapterLen, scroll);
-    if (fromScroll != null) {candidates.push(fromScroll);}
+    if (fromScroll !== null && fromScroll !== undefined) {candidates.push(fromScroll);}
   }
   const fromDisplayed = offsetFromDisplayed(chapterLen, location.displayed);
-  if (fromDisplayed != null) {candidates.push(fromDisplayed);}
+  if (fromDisplayed !== null && fromDisplayed !== undefined) {candidates.push(fromDisplayed);}
 
   if (candidates.length > 0) {return Math.max(...candidates);}
   if (atEnd) {return chapterLen;}

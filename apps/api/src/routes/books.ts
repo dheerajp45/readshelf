@@ -509,7 +509,7 @@ booksRouter.post("/:id/offline-log", mutationLimiter, withIdempotency, async (re
 
   let loggedPosition: ProgressPosition;
   if (book.format === "pdf") {
-    if (body.page == null) {
+    if (body.page === null || body.page === undefined) {
       throw new AppError(400, "VALIDATION_ERROR", "PDF logs need a page number.");
     }
     if (book.totalPages && body.page > book.totalPages) {
@@ -517,7 +517,7 @@ booksRouter.post("/:id/offline-log", mutationLimiter, withIdempotency, async (re
     }
     loggedPosition = { page: body.page };
   } else {
-    if (body.percent == null) {
+    if (body.percent === null || body.percent === undefined) {
       throw new AppError(400, "VALIDATION_ERROR", "EPUB logs need an overall percent.");
     }
     loggedPosition = epubPercentToPosition(body.percent, book.spineCharCounts, book.totalChars);
