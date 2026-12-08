@@ -61,6 +61,7 @@ export default defineConfig({
     "typescript/no-unsafe-member-access": "off",
     // Narrowing assertions against epub.js/pdfjs and fetch JSON remain until adapters exist.
     "typescript/no-unsafe-type-assertion": "off",
+    // Existing catch (error) handlers are typed as any-compatible; convert in a focused pass later.
     "typescript/use-unknown-in-catch-callback-variable": "off",
     "unicorn/consistent-function-scoping": "off",
   },
