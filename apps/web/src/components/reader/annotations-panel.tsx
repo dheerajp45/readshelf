@@ -73,58 +73,65 @@ export function AnnotationsPanel({
     onChanged?.();
   }
 
-  async function deleteHighlight(id: string) {
+  /** One request → invalidate → toast path for every annotation change. */
+  async function runMutation(
+    request: () => Promise<unknown>,
+    fallbackError: string,
+    successMessage?: string,
+  ) {
     try {
-      await api(`/highlights/${id}`, { method: "DELETE", idempotencyKey: newIdempotencyKey() });
+      await request();
+      if (successMessage) {toast.success(successMessage);}
       await invalidate();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Couldn't delete.");
+      toast.error(error instanceof Error ? error.message : fallbackError);
     }
   }
 
-  async function setColor(id: string, color: HighlightColor) {
-    try {
-      await api(`/highlights/${id}`, {
-        method: "PATCH",
-        body: { color },
-        idempotencyKey: newIdempotencyKey(),
-      });
-      await invalidate();
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Couldn't update color.");
-    }
+  function deleteHighlight(id: string) {
+    return runMutation(
+      () => api(`/highlights/${id}`, { method: "DELETE", idempotencyKey: newIdempotencyKey() }),
+      "Couldn't delete.",
+    );
   }
 
-  async function deleteBookmark(id: string) {
-    try {
-      await api(`/bookmarks/${id}`, { method: "DELETE", idempotencyKey: newIdempotencyKey() });
-      toast.success("Bookmark removed");
-      await invalidate();
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Couldn't delete.");
-    }
+  function setColor(id: string, color: HighlightColor) {
+    return runMutation(
+      () =>
+        api(`/highlights/${id}`, {
+          method: "PATCH",
+          body: { color },
+          idempotencyKey: newIdempotencyKey(),
+        }),
+      "Couldn't update color.",
+    );
   }
 
-  async function renameBookmark(id: string, label: string) {
-    try {
-      await api(`/bookmarks/${id}`, {
-        method: "PATCH",
-        body: { label: label.trim() || null },
-        idempotencyKey: newIdempotencyKey(),
-      });
-      await invalidate();
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Couldn't rename.");
-    }
+  function deleteBookmark(id: string) {
+    return runMutation(
+      () => api(`/bookmarks/${id}`, { method: "DELETE", idempotencyKey: newIdempotencyKey() }),
+      "Couldn't delete.",
+      "Bookmark removed",
+    );
   }
 
-  async function deleteNote(id: string) {
-    try {
-      await api(`/notes/${id}`, { method: "DELETE", idempotencyKey: newIdempotencyKey() });
-      await invalidate();
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Couldn't delete.");
-    }
+  function renameBookmark(id: string, label: string) {
+    return runMutation(
+      () =>
+        api(`/bookmarks/${id}`, {
+          method: "PATCH",
+          body: { label: label.trim() || null },
+          idempotencyKey: newIdempotencyKey(),
+        }),
+      "Couldn't rename.",
+    );
+  }
+
+  function deleteNote(id: string) {
+    return runMutation(
+      () => api(`/notes/${id}`, { method: "DELETE", idempotencyKey: newIdempotencyKey() }),
+      "Couldn't delete.",
+    );
   }
 
   function jump(position: unknown) {
