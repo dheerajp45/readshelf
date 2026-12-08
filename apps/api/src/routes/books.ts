@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { Router } from "express";
 import { z } from "zod";
 import { prisma } from "../db.js";
+import type { Prisma } from "../generated/prisma/client.js";
 import { AppError } from "../errors.js";
 import { idempotencyKeyOf, withIdempotency } from "../middleware/idempotency.js";
 import { currentUser, requireSession, requireVerifiedEmail } from "../middleware/session.js";
@@ -66,6 +67,15 @@ const progressSelect = {
   lastDeviceId: true,
   syncVersion: true,
   updatedAt: true,
+} as const;
+
+/** Reader-side book fields used by progress and offline-log writes. */
+const bookProgressSelect = {
+  id: true,
+  format: true,
+  totalPages: true,
+  totalChars: true,
+  spineCharCounts: true,
 } as const;
 
 // ---------- GET /books — the library ----------
@@ -374,17 +384,7 @@ booksRouter.put("/:id/progress", mutationLimiter, async (req, res) => {
   const bookId = idParam(req.params.id);
   const body = putProgressBody.parse(req.body);
 
-  const book = await prisma.book.findFirst({
-    where: { id: bookId, userId: user.id },
-    select: {
-      id: true,
-      format: true,
-      totalPages: true,
-      totalChars: true,
-      spineCharCounts: true,
-    },
-  });
-  if (!book) {throw new AppError(404, "BOOK_NOT_FOUND", "This book isn't in your library.");}
+  const book = await findOwnedBook(user.id, bookId, bookProgressSelect);
 
   const incoming = normalizePosition(book.format, body.position, book.totalPages);
 
@@ -473,17 +473,7 @@ booksRouter.post("/:id/offline-log", mutationLimiter, withIdempotency, async (re
   const bookId = idParam(req.params.id);
   const body = offlineLogBody.parse(req.body);
 
-  const book = await prisma.book.findFirst({
-    where: { id: bookId, userId: user.id },
-    select: {
-      id: true,
-      format: true,
-      totalPages: true,
-      totalChars: true,
-      spineCharCounts: true,
-    },
-  });
-  if (!book) {throw new AppError(404, "BOOK_NOT_FOUND", "This book isn't in your library.");}
+  const book = await findOwnedBook(user.id, bookId, bookProgressSelect);
 
   let loggedPosition: ProgressPosition;
   if (book.format === "pdf") {
@@ -689,11 +679,11 @@ function idParam(
   return value;
 }
 
-async function findOwnedBook<S extends typeof bookSelect | typeof bookReaderSelect>(
+async function findOwnedBook<S extends Prisma.BookSelect>(
   userId: string,
   bookId: string,
   select: S = bookSelect as S,
-) {
+): Promise<Prisma.BookGetPayload<{ select: S }>> {
   idParam(bookId);
   // Always scope by userId — another user's id must look exactly like "not found" (anti-IDOR)
   const book = await prisma.book.findFirst({ where: { id: bookId, userId }, select });
