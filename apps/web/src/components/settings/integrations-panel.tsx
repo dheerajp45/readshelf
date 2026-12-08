@@ -72,8 +72,8 @@ export function IntegrationsPanel() {
       await api(`/webhooks/${id}`, { method: "DELETE" });
       toast.success("Webhook removed.");
       void queryClient.invalidateQueries({ queryKey: hooksQueryKey });
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Couldn't remove webhook.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Couldn't remove webhook.");
     } finally {
       setBusyId(null);
     }
@@ -88,8 +88,8 @@ export function IntegrationsPanel() {
       }>(`/webhooks/${id}/test`, { method: "POST", body: {} });
       if (delivery.ok) {toast.success(`Test delivered (HTTP ${delivery.statusCode}).`);}
       else {toast.error(delivery.error ?? "Test delivery failed.");}
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Couldn't send test.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Couldn't send test.");
     } finally {
       setBusyId(null);
     }

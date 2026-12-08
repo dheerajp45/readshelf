@@ -100,8 +100,8 @@ export function LogReadingDialog({ book, open, onOpenChange, currentPosition, on
         result.movedCurrent ? "Logged and updated your place" : "Logged (reading place unchanged)",
       );
       onOpenChange(false);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Couldn't save the log.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Couldn't save the log.");
     } finally {
       setSaving(false);
     }

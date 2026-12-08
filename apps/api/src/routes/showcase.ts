@@ -117,11 +117,11 @@ showcaseRouter.patch("/", mutationLimiter, async (req, res) => {
         displayName: row.name,
       },
     });
-  } catch (err) {
+  } catch (error) {
     // Unique race
-    if (err && typeof err === "object" && "code" in err && (err as { code: string }).code === "P2002") {
+    if (error && typeof error === "object" && "code" in error && (error as { code: string }).code === "P2002") {
       throw new AppError(409, "USERNAME_TAKEN", "That username is already taken.");
     }
-    throw err;
+    throw error;
   }
 });

@@ -193,9 +193,9 @@ export function ReaderShell({ bookId }: { bookId: string }) {
           setHighlights(hl);
           setBookmarks(bm);
         }
-      } catch (err) {
+      } catch (error_) {
         if (!cancelled) {
-          setLoadError(err instanceof Error ? err.message : "Couldn't open this book.");
+          setLoadError(error_ instanceof Error ? error_.message : "Couldn't open this book.");
         }
       }
     })();
@@ -245,8 +245,8 @@ export function ReaderShell({ bookId }: { bookId: string }) {
       setAnnotationsTab("bookmarks");
       setAnnotationsOpen(true);
       toast.success(`Bookmarked ${place}`);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Couldn't add bookmark.");
+    } catch (error_) {
+      toast.error(error_ instanceof Error ? error_.message : "Couldn't add bookmark.");
     } finally {
       setBookmarkSaving(false);
     }
@@ -275,8 +275,8 @@ export function ReaderShell({ bookId }: { bookId: string }) {
       toast.success("Note saved");
       setNoteBody("");
       setNoteOpen(false);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Couldn't save note.");
+    } catch (error_) {
+      toast.error(error_ instanceof Error ? error_.message : "Couldn't save note.");
     } finally {
       setNoteSaving(false);
     }
@@ -302,8 +302,8 @@ export function ReaderShell({ bookId }: { bookId: string }) {
       setLastSelection(null);
       window.getSelection()?.removeAllRanges();
       await refreshAnnotations();
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Couldn't save highlight.");
+    } catch (error_) {
+      toast.error(error_ instanceof Error ? error_.message : "Couldn't save highlight.");
     } finally {
       setHighlightSaving(false);
     }

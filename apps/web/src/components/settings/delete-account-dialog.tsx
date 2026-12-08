@@ -38,8 +38,8 @@ export function DeleteAccountDialog() {
       toast.success("Your account and all its books were deleted.");
       router.replace("/");
       router.refresh();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Couldn't delete the account. Try again.");
+    } catch (error_) {
+      setError(error_ instanceof Error ? error_.message : "Couldn't delete the account. Try again.");
       setPending(false);
     }
   }

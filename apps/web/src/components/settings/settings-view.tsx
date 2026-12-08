@@ -135,8 +135,8 @@ function DevicesList() {
       await api(`/devices/${id}`, { method: "DELETE" });
       toast.success("Device revoked.");
       await queryClient.invalidateQueries({ queryKey: queryKeys.devices });
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Couldn't revoke that device.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Couldn't revoke that device.");
     } finally {
       setBusyId(null);
     }

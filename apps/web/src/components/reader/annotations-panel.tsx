@@ -77,8 +77,8 @@ export function AnnotationsPanel({
     try {
       await api(`/highlights/${id}`, { method: "DELETE", idempotencyKey: newIdempotencyKey() });
       await invalidate();
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Couldn't delete.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Couldn't delete.");
     }
   }
 
@@ -90,8 +90,8 @@ export function AnnotationsPanel({
         idempotencyKey: newIdempotencyKey(),
       });
       await invalidate();
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Couldn't update color.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Couldn't update color.");
     }
   }
 
@@ -100,8 +100,8 @@ export function AnnotationsPanel({
       await api(`/bookmarks/${id}`, { method: "DELETE", idempotencyKey: newIdempotencyKey() });
       toast.success("Bookmark removed");
       await invalidate();
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Couldn't delete.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Couldn't delete.");
     }
   }
 
@@ -113,8 +113,8 @@ export function AnnotationsPanel({
         idempotencyKey: newIdempotencyKey(),
       });
       await invalidate();
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Couldn't rename.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Couldn't rename.");
     }
   }
 
@@ -122,8 +122,8 @@ export function AnnotationsPanel({
     try {
       await api(`/notes/${id}`, { method: "DELETE", idempotencyKey: newIdempotencyKey() });
       await invalidate();
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Couldn't delete.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Couldn't delete.");
     }
   }
 

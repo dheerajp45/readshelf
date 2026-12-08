@@ -74,12 +74,12 @@ export async function deliverOutboxRow(outboxId: string): Promise<DeliveryResult
     } finally {
       clearTimeout(timer);
     }
-  } catch (err) {
+  } catch (error) {
     const message =
-      err instanceof Error
-        ? err.name === "AbortError"
+      error instanceof Error
+        ? error.name === "AbortError"
           ? "Delivery timed out"
-          : err.message
+          : error.message
         : "Delivery failed";
     result = { ok: false, statusCode: null, error: message };
   }

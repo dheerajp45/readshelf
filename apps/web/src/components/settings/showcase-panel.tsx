@@ -64,8 +64,8 @@ export function ShowcasePanel() {
         body: { visible },
       });
       void queryClient.invalidateQueries({ queryKey: showcaseQueryKey });
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Couldn't update book.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Couldn't update book.");
     } finally {
       setBusyBookId(null);
     }

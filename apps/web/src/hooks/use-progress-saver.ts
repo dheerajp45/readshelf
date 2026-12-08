@@ -80,14 +80,14 @@ export function useProgressSaver(bookId: string) {
         // Don't claim "Saved" when the server kept the old continue-here (D050)
         setStatus(skippedCurrent && !opts.intentional ? "idle" : "saved");
         return progress;
-      } catch (err) {
+      } catch (error_) {
         if (!opts.intentional && epochAtSchedule !== epochRef.current) {
           return null;
         }
-        const message = err instanceof Error ? err.message : "Couldn't save progress.";
+        const message = error_ instanceof Error ? error_.message : "Couldn't save progress.";
         setError(message);
         setStatus("error");
-        throw err;
+        throw error_;
       }
     };
 

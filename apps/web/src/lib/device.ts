@@ -24,18 +24,18 @@ export async function ensureDeviceRegistered(): Promise<Device> {
     });
     storeDeviceId(device.id);
     return device;
-  } catch (err) {
+  } catch (error) {
     if (
-      err &&
-      typeof err === "object" &&
-      "code" in err &&
-      (err as { code: string }).code === "DEVICE_REVOKED"
+      error &&
+      typeof error === "object" &&
+      "code" in error &&
+      (error as { code: string }).code === "DEVICE_REVOKED"
     ) {
       clearStoredDeviceId();
       const { device } = await api<{ device: Device }>("/devices", { method: "POST", body: {} });
       storeDeviceId(device.id);
       return device;
     }
-    throw err;
+    throw error;
   }
 }

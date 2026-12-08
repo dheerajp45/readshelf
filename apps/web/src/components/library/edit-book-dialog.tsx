@@ -46,8 +46,8 @@ function EditForm({ book, onDone }: { book: Book; onDone: () => void }) {
       await rename.mutateAsync({ id: book.id, title, author: author || null });
       toast.success("Saved.");
       onDone();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Couldn't save. Try again.");
+    } catch (error_) {
+      setError(error_ instanceof Error ? error_.message : "Couldn't save. Try again.");
     }
   }
 
