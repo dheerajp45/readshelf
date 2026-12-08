@@ -96,11 +96,25 @@ Not mounted. Design: `GET/POST/DELETE /api-keys` (session only) when/if keys shi
 | POST | `/webhooks/:id/test` | Rate limited |
 | GET | `/webhooks/:id/deliveries` | Delivery log |
 
-## Catalog / showcase (later milestone)
+## Showcase (M6; catalog deferred)
 
-- Catalog list/open (public-domain)
-- Showcase profile + opt-in highlights per D006
-- Showcase defaults (D095): profile off until the user turns it on; each book shown only after per-book opt-in. Routes, profile address, and covers decided at step 6
+Session:
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/showcase` | Profile flags + username + library books with `showcaseVisible` + % |
+| PATCH | `/showcase` | `enabled`, `username` (unique slug) |
+| PATCH | `/books/:id/showcase` | `{ visible: boolean }` — per-book opt-in |
+
+Public (no session):
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/public/showcase/:username` | 404 if off/missing; books + progress + covers data only (no highlights, no files) |
+
+## Catalog
+
+Deferred — not mounted in M6.
 
 ## Health
 

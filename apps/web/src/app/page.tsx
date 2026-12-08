@@ -3,7 +3,7 @@ import { Brand } from "@/components/brand";
 import { BookCover } from "@/components/library/book-cover";
 import { Button } from "@/components/ui/button";
 
-// Public-domain titles for the shelf preview (the real catalog arrives in milestone 6).
+// Public-domain titles for the shelf preview (catalog browse deferred past M6 showcase).
 // Short words on purpose: these covers are small, and long words would have to wrap mid-word.
 const SHELF = [
   { id: "emma", title: "Emma", author: "Jane Austen", format: "epub" as const },

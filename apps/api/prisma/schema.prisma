@@ -29,9 +29,11 @@ model User {
   disabledAt     DateTime?
   disabledReason String?
   /// Public showcase profile — off by default (D095)
-  showcaseEnabled Boolean @default(false)
+  showcaseEnabled  Boolean @default(false)
+  /// Pickable public URL slug `/u/:username` (D095) — unique when set
+  showcaseUsername String? @unique
   /// Per-user change counter for GET /sync?since=N (D082)
-  syncCounter     Int     @default(0)
+  syncCounter      Int     @default(0)
 
   sessions            Session[]
   accounts            Account[]

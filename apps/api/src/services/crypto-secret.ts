@@ -54,8 +54,3 @@ export function decryptSecret(payload: string): string {
 export function generateWebhookSecret(): string {
   return randomBytes(32).toString("base64url");
 }
-
-/** SHA-256 hex of an API key (D098). */
-export function hashApiKey(rawKey: string): string {
-  return createHash("sha256").update(rawKey, "utf8").digest("hex");
-}

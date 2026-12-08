@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { Field, FormError } from "@/components/form";
 import { DeleteAccountDialog } from "@/components/settings/delete-account-dialog";
 import { IntegrationsPanel } from "@/components/settings/integrations-panel";
+import { ShowcasePanel } from "@/components/settings/showcase-panel";
 import { VerifyEmailNotice } from "@/components/library/verify-email-notice";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -61,6 +62,25 @@ export function SettingsView() {
         description="Browsers signed in for sync. Revoke one you no longer use (D048)."
       >
         <DevicesList />
+      </Section>
+
+      <Section
+        title="Install app"
+        description="Readshelf can sit on your home screen like an app. Book files still need the network — we don't store PDFs or EPUBs offline."
+      >
+        <p className="text-sm text-muted-foreground">
+          In Chrome or Edge on this device, open the browser menu and choose{" "}
+          <span className="text-foreground">Install app</span> or{" "}
+          <span className="text-foreground">Add to Home screen</span>. On iPhone/iPad use Share → Add to
+          Home Screen.
+        </p>
+      </Section>
+
+      <Section
+        title="Showcase"
+        description="Optional public page at /u/your_name. Off until you turn it on; each book is opt-in."
+      >
+        <ShowcasePanel />
       </Section>
 
       <Section

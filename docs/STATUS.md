@@ -5,7 +5,7 @@
 values here (passwords, keys, connection strings) — names and locations only.
 **Related:** `PROGRESS.md` = the exact next step · `DECISIONS.md` = why things are the way they are · `CREDITS.md` = open-source we use.
 
-_Last updated: 2026-12-06 (M5 approved; M6 not started)_
+_Last updated: 2026-12-08 (M7 approved; pre-push CI check)_
 
 ---
 
@@ -15,13 +15,15 @@ _Last updated: 2026-12-06 (M5 approved; M6 not started)_
 |---|---|
 | Design (12 phases) | Done — decisions D001–D101 |
 | Product name | **Readshelf** (D101); repo/Neon project id may stay `book-reading` |
-| Current milestone | **Milestone 5 ✅** — next is 6 when asked (catalog + showcase) |
+| Current milestone | **Milestone 7 ✅** — next is final legal/security pass when asked |
 | Milestone 1 code | ✅ approved |
 | Milestone 2 code | ✅ accepted |
 | Milestone 3 code | ✅ approved 2026-11-28 |
 | Milestone 4 code | ✅ approved 2026-12-01 |
 | Milestone 5 code | ✅ approved 2026-12-06 (webhooks; API keys deferred D098) |
-| Next milestone | Milestone 6 (catalog + showcase) — **wait for human** |
+| Milestone 6 code | ✅ approved 2026-12-08 (showcase; catalog deferred; highlights private) |
+| Milestone 7 code | ✅ approved 2026-12-08 (PWA install shell; no offline books) |
+| Next milestone | Final legal + security review; catalog later if asked |
 
 ---
 
@@ -49,8 +51,8 @@ Status keys: ✅ done · 🟡 written, awaiting human review · ⬜ not started
 | 3 | Annotations, progress/sessions, paper log, IdempotencyRecord | ✅ approved 2026-11-28 |
 | 4 | Devices + multi-device sync (change-counter cursor, other-device banner) | ✅ approved 2026-12-01 |
 | 5 | Webhooks (API keys deferred post-V1, D098) | ✅ approved 2026-12-06 |
-| 6 | Catalog + showcase | ⬜ |
-| 7 | PWA install shell | ⬜ |
+| 6 | Showcase (catalog deferred; highlights private) | ✅ approved 2026-12-08 |
+| 7 | PWA install shell (no offline books) | ✅ approved 2026-12-08 |
 | Final | Legal pages + security review | ⬜ |
 
 ---
@@ -81,6 +83,11 @@ Status keys: ✅ done · 🟡 written, awaiting human review · ⬜ not started
 | 2026-12-01 | M5 migration `20261201000000_m5_webhooks_api_keys` applied; HMAC/SSRF/crypto unit tests; typecheck + lint api+web | ✅ migrate + 43 api tests; typecheck/lint clean |
 | 2026-12-05 | Personal API keys deferred (D098): removed routes/UI/bearer; webhooks session-only; docs amended | ✅ typecheck + lint clean |
 | 2026-12-06 | Human: M5 webhooks verified (Beeceptor Send test + intentional Save progress → real `progress.updated`) | ✅ approved; M6 not started |
+| 2026-12-06 | M6 showcase: migration applied; username unit tests; typecheck + lint; Settings + `/u/:username` | ✅ migrate + 4 username tests; typecheck/lint clean |
+| 2026-12-08 | Strip stale code: dead `api-keys` service, API-key helpers, `Highlight.showcasePublic` (D006) | ✅ migrate + api typecheck; crypto/username tests |
+| 2026-12-08 | M6 audit (verifier): code OK; fixed stale highlight-checkbox docs; human OK → M7 | ✅ approved; M7 started |
+| 2026-12-08 | M7 PWA: manifest, icons 192/512, network-only SW, Settings install copy | ✅ web typecheck + lint clean |
+| 2026-12-08 | Pre-push CI mirror: `typecheck` + `lint` + `npm test` (api 46 + web 39) | ✅ all green; agent will not push |
 
 Not verified yet: Gmail SMTP; full browser click-through of upload → open reader → save/restore; cleanup job on its 5-minute timer.
 

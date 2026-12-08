@@ -1,13 +1,11 @@
 /**
- * P017 / P018 implement-time numbers for Milestone 5 (D064, D066, D090, D098).
+ * P017 / P018 implement-time numbers for Milestone 5 webhooks (D064, D066, D090).
  * Locked here so routes, worker, and tests share one source.
+ * Personal API key constants live with D098 when that ships.
  */
 
 /** Max webhook endpoints per user (D066). */
 export const MAX_WEBHOOK_ENDPOINTS = 5;
-
-/** Max personal API keys per user (D098). */
-export const MAX_API_KEYS = 10;
 
 /** Per-attempt HTTP timeout for webhook delivery (D066). */
 export const WEBHOOK_DELIVERY_TIMEOUT_MS = 8_000;
@@ -23,12 +21,6 @@ export const WEBHOOK_SIGNATURE_HEADER = "X-Readshelf-Signature";
 export const WEBHOOK_TIMESTAMP_HEADER = "X-Readshelf-Timestamp";
 export const WEBHOOK_DELIVERY_HEADER = "X-Readshelf-Delivery-Id";
 export const WEBHOOK_EVENT_HEADER = "X-Readshelf-Event-Id";
-
-/** Personal API key prefix (D098) — Readshelf. */
-export const API_KEY_PREFIX = "rs_";
-
-/** How often we refresh ApiKey.lastUsedAt (D098). */
-export const API_KEY_LAST_USED_MIN_INTERVAL_MS = 60 * 60 * 1000;
 
 export const ALL_WEBHOOK_EVENT_TYPES = [
   "progress.updated",

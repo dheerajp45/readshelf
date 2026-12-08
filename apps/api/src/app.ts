@@ -12,6 +12,8 @@ import { devicesRouter } from "./routes/devices.js";
 import { meRouter } from "./routes/me.js";
 import { bookSettingsRouter, settingsRouter } from "./routes/settings.js";
 import { syncRouter } from "./routes/sync.js";
+import { publicShowcaseRouter } from "./routes/public-showcase.js";
+import { showcaseRouter } from "./routes/showcase.js";
 import { webhooksRouter } from "./routes/webhooks.js";
 
 /**
@@ -52,6 +54,9 @@ export function createApp() {
   app.use("/api/v1/devices", devicesRouter);
   app.use("/api/v1/sync", syncRouter);
   app.use("/api/v1/settings", settingsRouter);
+  // Showcase — session settings + public profile (D095); catalog deferred
+  app.use("/api/v1/showcase", showcaseRouter);
+  app.use("/api/v1/public/showcase", publicShowcaseRouter);
   // Webhooks — signed-in session (personal API keys deferred post-V1, D098)
   app.use("/api/v1/webhooks", webhooksRouter);
   // Nested annotation lists + per-book settings: /api/v1/books/:bookId/...

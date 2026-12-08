@@ -39,8 +39,9 @@ Coding steps below follow the 7 approved milestones in D013 / ROADMAP.md. Step 0
 | 4 | 4 | **Devices + sync poll** — change-counter cursor (D082); open-reader banner for another device's position (D092) |
 | 5a | 5 | **Webhooks** — outbox worker inside Express (D089), encrypted secrets (D081), HMAC, deliveries, test button; SSRF at send time, timeouts, max endpoints — ✅ approved 2026-12-06 |
 | 5b | 5 | **Public API keys** (D098) — **deferred post-V1** (human 2026-12-05). Design kept; no UI/routes/bearer auth in V1 |
-| 6 | 6 | **Catalog + showcase** — showcase off by default, per-book opt-in (D095); profile address + covers decided here (+ light Aceternity if useful) |
-| 7 | 7 | **PWA install shell** |
+| 6a | 6 | **Showcase** — off by default, per-book opt-in (D095); pickable `/u/:username`; typographic covers + progress only (highlights private — D006) |
+| 6b | 6 | **Catalog** — **deferred** (human 2026-12-06); public-domain browse later |
+| 7 | 7 | **PWA install shell** — manifest + icons + network-only SW (D054); no offline PDF/EPUB cache — ✅ approved 2026-12-08 |
 | — | final pass | **Legal pages outline + overall security review** — protections themselves ship in each step above (D090) |
 
 Agents may implement a **full milestone** in one go when asked; then explain for human study. Still don’t invent the next milestones unprompted.

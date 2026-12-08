@@ -247,6 +247,38 @@ booksRouter.post("/finalize", uploadLimiter, requireVerifiedEmail, async (req, r
   res.status(201).json({ book });
 });
 
+// ---------- PATCH /books/:id/showcase — per-book opt-in (D095) ----------
+
+booksRouter.patch("/:id/showcase", mutationLimiter, async (req, res) => {
+  const user = currentUser(req);
+  const body = z.object({ visible: z.boolean() }).parse(req.body);
+  const existing = await findOwnedBook(user.id, idParam(req.params.id));
+
+  const book = await prisma.book.update({
+    where: { id: existing.id },
+    data: { showcaseVisible: body.visible },
+    select: {
+      id: true,
+      title: true,
+      author: true,
+      format: true,
+      showcaseVisible: true,
+      progress: { select: { percentComplete: true } },
+    },
+  });
+
+  res.json({
+    book: {
+      id: book.id,
+      title: book.title,
+      author: book.author,
+      format: book.format,
+      showcaseVisible: book.showcaseVisible,
+      percentComplete: book.progress?.percentComplete ?? 0,
+    },
+  });
+});
+
 // ---------- PATCH /books/:id — edit title / author (D033) ----------
 
 const patchBody = z

@@ -59,29 +59,26 @@ Format:
 
 ## D005 — Catalog, showcase, social
 
-- **Status:** approved
+- **Status:** approved (amended 2026-12-06 — catalog coding deferred; showcase ships in M6)
 - **Date:** 2026-11-21
 - **Choice:**
-  - Catalog: **in V1** (free / public-domain books only; owner sources them)
-  - Showcase: **in V1** (public profile)
+  - Catalog: **in V1 product scope**, but **not built in Milestone 6** — personal library only until a later pass
+  - Showcase: **in V1** (public profile) — built in M6
   - Social (follow users, book clubs): **out of V1**
-- **Why:** Catalog helps first-run experience; showcase is useful marketing/learning; social adds moderation complexity too early
-- **Later:** Showcase defaults (off; per-book opt-in) in D095
+- **Why:** Catalog helps first-run experience; showcase is useful marketing/learning; social adds moderation complexity too early. Human: catalog is lower priority than showcase
+- **Later:** Showcase defaults (off; per-book opt-in) in D095; catalog ownership/seed when human asks
 
 ---
 
 ## D006 — Public highlights on showcase
 
-- **Status:** approved
+- **Status:** approved (amended 2026-12-08 — no public highlights in V1 showcase)
 - **Date:** 2026-11-21
 - **Options considered:** notes-only; opt-in per highlight; soft character limit; public-domain full quotes only; full public quotes with user responsibility; no public highlights
-- **Choice:** Combination **H4 + H2 + H1**
-  - Highlights **private by default**; public only with **explicit opt-in**
-  - **Catalog / public-domain books:** full highlight text + note may be public when opted in
-  - **Personal uploads:** public surface is user’s **note** + book title + page/location; quoted book text stays private by default
-  - May add a short quote preview for personal uploads later only if notes-only feels too weak after real use
-- **Why:** Keeps showcase useful without turning personal PDF libraries into a public quote dump
-- **Later:** Which books appear at all (per-book opt-in, profile off by default) — D095
+- **Choice (V1 ship):** **No public highlights** — showcase shows opted-in books + covers + progress only. Highlights/notes stay private.
+- **Earlier design (kept for later if needed):** H4+H2+H1 — opt-in per highlight; catalog books could show quote+note; personal uploads would show note+location only (never quote by default)
+- **Why amended:** Without showing quote text, highlight opt-in felt pointless; human preferred books+progress only
+- **Later:** Which books appear at all (per-book opt-in, profile off by default) — D095; public highlights may return with catalog
 - **Rejected:** Unlimited full public quotes for personal uploads (highest abuse/legal risk)
 
 ---
@@ -1163,17 +1160,18 @@ Format:
 
 ## D095 — Showcase off by default; books shown only by per-book opt-in (refines D005/D006)
 
-- **Status:** approved
+- **Status:** approved (amended 2026-12-06 — username + covers locked at M6)
 - **Date:** 2026-11-25
 - **Context:** D005/D006 said the showcase exists and highlights are opt-in, but not whether the profile starts on or which books appear
 - **Options:** A off by default; per-book opt-in once turned on · B off by default; all books shown, user hides some · C on by default
 - **Choice:** **A**
   - Showcase profile is **off** for new users
   - Turning it on shows **no books** until the user picks them one by one
-  - A chosen book shows title, author, and progress; highlights still follow D006 (each one opt-in)
+  - A chosen book shows title, author, progress, and a **typographic cover** (same `BookCover` as the library)
+  - Highlights are **not** on the public page in V1 (D006 amended 2026-12-08)
   - Turning the profile off hides it entirely
-  - Profile address / username and whether covers show are decided at the showcase milestone (step 6)
-- **Rejected:** B — every new upload would appear publicly by default; C — private titles (health, religion, work) exposed without asking
+  - **Profile address:** pickable `showcaseUsername` → public URL `/u/:username` (unique, lowercase `[a-z0-9_]{3,32}`; reserved slugs blocked)
+- **Rejected:** B — every new upload would appear publicly by default; C — private titles (health, religion, work) exposed without asking; UUID-only URLs (harder to share)
 - **Why:** Titles in a personal library can be private, and listing every upload works against the copyright posture (D011)
 
 ---

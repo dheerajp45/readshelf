@@ -241,4 +241,4 @@ Browser → Next.js (/api rewrite) → Express REST → Prisma/Postgres
 | Flow | Phase |
 |---|---|
 | Catalog import of public-domain book | 3/6 boundary |
-| Showcase: turn profile on, pick books, opt in highlights (D095, D006) | after showcase build |
+| Showcase: turn profile on, claim username, pick books (D095; highlights stay private — D006) | after showcase build |

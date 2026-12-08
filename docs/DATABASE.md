@@ -16,6 +16,7 @@ All public ids: **UUID**. Soft deletes where sync needs tombstones.
 - `tosAcceptedAt` (+ ToS version) — ToS acceptance (D011, D068)
 - `disabledAt` (+ reason) — repeat-infringer account disable (D068); set only by an owner script (D097); login refused while set
 - `showcaseEnabled` — default **false** (D095)
+- `showcaseUsername` — unique nullable slug for `/u/:username` (D095, M6)
 - Account deletion (D094): deleting the User row must cascade to every user-owned table (storage objects are deleted first by the server)
 
 ### Device
