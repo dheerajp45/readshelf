@@ -63,6 +63,12 @@ const SPACING_MIN = 0;
 const SPACING_MAX = 4;
 const SPACING_STEP = 0.5;
 
+/** Server spine char count for one chapter; books without counts fall back to a flat estimate. */
+function chapterLengthAt(spineCounts: Array<number>, spineIndex: number): number {
+  const counted = spineCounts[spineIndex];
+  return typeof counted === "number" && counted > 0 ? counted : 10_000;
+}
+
 function applyReaderChrome(rendition: Rendition, settings: EpubDisplaySettings) {
   const { theme, fontFace, fontPct } = settings;
   const { bg, fg } = THEME_STYLES[theme];
@@ -115,6 +121,14 @@ export function EpubReader({
   const paintedRef = useRef<Map<string, string>>(new Map());
   const lastCfiRef = useRef<string | null>(initial?.cfi ?? null);
   const spineCountsRef = useRef(spineCharCounts);
+  /**
+   * Inner scroll owner resolved once per chapter document. Scanning the whole
+   * chapter DOM on every scroll tick is too expensive to repeat.
+   */
+  const scrollOwnerRef = useRef<{ document: Document | null; element: HTMLElement | null }>({
+    document: null,
+    element: null,
+  });
   const [toc, setToc] = useState<Array<NavItem>>([]);
   const [error, setError] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
@@ -234,8 +248,7 @@ export function EpubReader({
           if (openingRef.current) {return;}
 
           const spineIndex = location.start.index;
-          const counted = spineCountsRef.current[spineIndex];
-          const chapterLen = typeof counted === "number" && counted > 0 ? counted : 10_000;
+          const chapterLen = chapterLengthAt(spineCountsRef.current, spineIndex);
           const contentsList = (
             rendition as Rendition & {
               getContents?: () => Array<EpubContentsPos> | EpubContentsPos;
@@ -247,12 +260,19 @@ export function EpubReader({
             cfi: location.start.cfi,
             chapterLen,
           });
+          const doc = first?.document ?? first?.window?.document ?? null;
+          if (doc && doc !== scrollOwnerRef.current.document) {
+            scrollOwnerRef.current = { document: doc, element: findScrollableElement(doc) };
+          }
           const mgr = getManager();
           // Pick the scroller with the largest range (stage OR publisher inner div)
           const scroll = readEpubScrollMetrics(
             host,
             first?.window,
             mgr?.container ?? null,
+            doc && doc === scrollOwnerRef.current.document
+              ? scrollOwnerRef.current.element
+              : undefined,
           );
           const charOffset = charOffsetWithinChapter({
             chapterLen,
@@ -365,11 +385,7 @@ export function EpubReader({
           typeof initial.charOffset === "number" &&
           initial.charOffset > 0
         ) {
-          const chapterLen =
-            typeof spineCountsRef.current[initial.spineIndex] === "number" &&
-            spineCountsRef.current[initial.spineIndex]! > 0
-              ? spineCountsRef.current[initial.spineIndex]!
-              : 10_000;
+          const chapterLen = chapterLengthAt(spineCountsRef.current, initial.spineIndex);
           for (let i = 0; i < 8 && !cancelled; i++) {
             const contentsList = (
               rendition as Rendition & {
@@ -423,6 +439,7 @@ export function EpubReader({
       bookRef.current = null;
       renditionRef.current = null;
       paintedRef.current = new Map();
+      scrollOwnerRef.current = { document: null, element: null };
       host.replaceChildren();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps

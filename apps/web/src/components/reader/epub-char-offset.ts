@@ -187,6 +187,8 @@ export function readEpubScrollMetrics(
   host: HTMLElement | null | undefined,
   iframeWindow?: Window | null,
   managerContainer?: HTMLElement | null,
+  /** Already-resolved scroll owner for this chapter (skips a full DOM scan). */
+  knownInnerScroller?: HTMLElement | null,
 ): ScrollMetrics | null {
   const candidates: Array<ScrollMetrics> = [];
 
@@ -200,7 +202,8 @@ export function readEpubScrollMetrics(
   }
 
   const doc = iframeWindow?.document;
-  const inner = findScrollableElement(doc);
+  const inner =
+    knownInnerScroller === undefined ? findScrollableElement(doc) : knownInnerScroller;
   if (inner) {
     const fromInner = readScrollMetrics(inner);
     if (fromInner) {candidates.push(fromInner);}

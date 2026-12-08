@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bookmark as BookmarkIcon, Highlighter, StickyNote, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -144,6 +145,153 @@ export function AnnotationsPanel({
     onOpenChange(false);
   }
 
+  function renderHighlights() {
+    if (highlights.length === 0) {
+      return <Empty text="Select text, then tap Highlight in the top bar." />;
+    }
+    return (
+      <ul className="grid gap-3">
+        {highlights.map((h) => (
+          <li key={h.id} className="rounded-md border p-3">
+            <p className="text-sm leading-relaxed">{h.textSnapshot}</p>
+            <div className="mt-2 flex items-center justify-between gap-2">
+              <div className="flex gap-1">
+                {COLORS.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    aria-label={c.label}
+                    className={cn(
+                      "size-5 rounded-full border",
+                      c.className,
+                      h.color === c.id && "ring-2 ring-ring ring-offset-1",
+                    )}
+                    onClick={() => void setColor(h.id, c.id)}
+                  />
+                ))}
+              </div>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Delete highlight"
+                onClick={() => void deleteHighlight(h.id)}
+              >
+                <Trash2 />
+              </Button>
+            </div>
+          </li>
+        ))}
+      </ul>
+    );
+  }
+
+  function renderBookmarks() {
+    if (bookmarks.length === 0) {
+      return (
+        <Empty text="Bookmark the page you’re on from the menu — then tap a bookmark here to jump back." />
+      );
+    }
+    return (
+      <ul className="grid gap-2">
+        {bookmarks.map((b) => {
+          const place = formatPlaceLabel(b.position);
+          return (
+            <li key={b.id} className="rounded-md border p-3">
+              <button type="button" className="w-full text-left" onClick={() => jump(b.position)}>
+                <p className="font-medium text-sm">
+                  {b.label?.trim() ? b.label.trim() : place}
+                </p>
+                {b.label?.trim() ? (
+                  <p className="mt-0.5 text-[12px] text-muted-foreground">{place}</p>
+                ) : (
+                  <p className="mt-0.5 text-[12px] text-muted-foreground">Tap to jump here</p>
+                )}
+              </button>
+              <div className="mt-2 flex items-center gap-2">
+                <Input
+                  defaultValue={b.label ?? ""}
+                  key={`${b.id}-${b.label ?? ""}`}
+                  placeholder="Optional name"
+                  maxLength={80}
+                  className="h-8 flex-1"
+                  aria-label={`Name for ${place}`}
+                  onClick={(e) => e.stopPropagation()}
+                  onBlur={(e) => {
+                    if (e.target.value !== (b.label ?? "")) {
+                      void renameBookmark(b.id, e.target.value);
+                    }
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {(e.target as HTMLInputElement).blur();}
+                  }}
+                />
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={`Delete bookmark at ${place}`}
+                  onClick={() => void deleteBookmark(b.id)}
+                >
+                  <Trash2 />
+                </Button>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    );
+  }
+
+  function renderNotes() {
+    if (notes.length === 0) {
+      return <Empty text="Add a note from the reader menu." />;
+    }
+    return (
+      <ul className="grid gap-3">
+        {notes.map((n) => (
+          <li key={n.id} className="rounded-md border p-3">
+            <p className="whitespace-pre-wrap text-sm leading-relaxed">{n.body}</p>
+            {n.position ? (
+              <button
+                type="button"
+                className="mt-2 text-[12px] text-muted-foreground underline-offset-2 hover:underline"
+                onClick={() => jump(n.position)}
+              >
+                {formatPlaceLabel(n.position)} · Jump
+              </button>
+            ) : null}
+            <div className="mt-2 flex justify-end">
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Delete note"
+                onClick={() => void deleteNote(n.id)}
+              >
+                <Trash2 />
+              </Button>
+            </div>
+          </li>
+        ))}
+      </ul>
+    );
+  }
+
+  let content: ReactNode;
+  if (query.isLoading) {
+    content = <p className="text-sm text-muted-foreground">Loading…</p>;
+  } else if (query.isError) {
+    content = (
+      <p className="text-sm text-destructive">
+        {query.error instanceof Error ? query.error.message : "Couldn't load annotations."}
+      </p>
+    );
+  } else if (tab === "highlights") {
+    content = renderHighlights();
+  } else if (tab === "bookmarks") {
+    content = renderBookmarks();
+  } else {
+    content = renderNotes();
+  }
+
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent side="right" className="flex w-full flex-col sm:max-w-md">
@@ -176,134 +324,7 @@ export function AnnotationsPanel({
         </div>
 
         <div className="mt-4 min-h-0 flex-1 overflow-y-auto">
-          {query.isLoading ? (
-            <p className="text-sm text-muted-foreground">Loading…</p>
-          ) : query.isError ? (
-            <p className="text-sm text-destructive">
-              {query.error instanceof Error ? query.error.message : "Couldn't load annotations."}
-            </p>
-          ) : tab === "highlights" ? (
-            highlights.length === 0 ? (
-              <Empty text="Select text, then tap Highlight in the top bar." />
-            ) : (
-              <ul className="grid gap-3">
-                {highlights.map((h) => (
-                  <li key={h.id} className="rounded-md border p-3">
-                    <p className="text-sm leading-relaxed">{h.textSnapshot}</p>
-                    <div className="mt-2 flex items-center justify-between gap-2">
-                      <div className="flex gap-1">
-                        {COLORS.map((c) => (
-                          <button
-                            key={c.id}
-                            type="button"
-                            aria-label={c.label}
-                            className={cn(
-                              "size-5 rounded-full border",
-                              c.className,
-                              h.color === c.id && "ring-2 ring-ring ring-offset-1",
-                            )}
-                            onClick={() => void setColor(h.id, c.id)}
-                          />
-                        ))}
-                      </div>
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label="Delete highlight"
-                        onClick={() => void deleteHighlight(h.id)}
-                      >
-                        <Trash2 />
-                      </Button>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )
-          ) : tab === "bookmarks" ? (
-            bookmarks.length === 0 ? (
-              <Empty text="Bookmark the page you’re on from the menu — then tap a bookmark here to jump back." />
-            ) : (
-              <ul className="grid gap-2">
-                {bookmarks.map((b) => {
-                  const place = formatPlaceLabel(b.position);
-                  return (
-                    <li key={b.id} className="rounded-md border p-3">
-                      <button
-                        type="button"
-                        className="w-full text-left"
-                        onClick={() => jump(b.position)}
-                      >
-                        <p className="font-medium text-sm">
-                          {b.label?.trim() ? b.label.trim() : place}
-                        </p>
-                        {b.label?.trim() ? (
-                          <p className="mt-0.5 text-[12px] text-muted-foreground">{place}</p>
-                        ) : (
-                          <p className="mt-0.5 text-[12px] text-muted-foreground">Tap to jump here</p>
-                        )}
-                      </button>
-                      <div className="mt-2 flex items-center gap-2">
-                        <Input
-                          defaultValue={b.label ?? ""}
-                          key={`${b.id}-${b.label ?? ""}`}
-                          placeholder="Optional name"
-                          maxLength={80}
-                          className="h-8 flex-1"
-                          aria-label={`Name for ${place}`}
-                          onClick={(e) => e.stopPropagation()}
-                          onBlur={(e) => {
-                            if (e.target.value !== (b.label ?? "")) {
-                              void renameBookmark(b.id, e.target.value);
-                            }
-                          }}
-                          onKeyDown={(e) => {
-                            if (e.key === "Enter") {(e.target as HTMLInputElement).blur();}
-                          }}
-                        />
-                        <Button
-                          variant="ghost"
-                          size="icon-sm"
-                          aria-label={`Delete bookmark at ${place}`}
-                          onClick={() => void deleteBookmark(b.id)}
-                        >
-                          <Trash2 />
-                        </Button>
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-            )
-          ) : notes.length === 0 ? (
-            <Empty text="Add a note from the reader menu." />
-          ) : (
-            <ul className="grid gap-3">
-              {notes.map((n) => (
-                <li key={n.id} className="rounded-md border p-3">
-                  <p className="whitespace-pre-wrap text-sm leading-relaxed">{n.body}</p>
-                  {n.position ? (
-                    <button
-                      type="button"
-                      className="mt-2 text-[12px] text-muted-foreground underline-offset-2 hover:underline"
-                      onClick={() => jump(n.position)}
-                    >
-                      {formatPlaceLabel(n.position)} · Jump
-                    </button>
-                  ) : null}
-                  <div className="mt-2 flex justify-end">
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label="Delete note"
-                      onClick={() => void deleteNote(n.id)}
-                    >
-                      <Trash2 />
-                    </Button>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
+          {content}
         </div>
       </SheetContent>
     </Sheet>

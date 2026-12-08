@@ -55,6 +55,9 @@ export function PdfReader({
 }: Props) {
   const pdfRef = useRef<PDFDocumentProxy | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  /** Page the scroll container was last moved to (see the scroll driver effect). */
+  const lastScrolledRef = useRef<number | null>(null);
+  const lastScrolledJumpRef = useRef<number | null>(null);
   const onPositionRef = useRef(onPosition);
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
   const [page, setPage] = useState(Math.max(1, initialPage));
@@ -129,7 +132,10 @@ export function PdfReader({
       const next = Math.min(Math.max(1, Math.trunc(n)), pageCount);
       setPage(next);
       setPageDraft(null);
-      if (mode === "scroll") {scrollToPageSlot(next);}
+      if (mode === "scroll") {
+        lastScrolledRef.current = next;
+        scrollToPageSlot(next);
+      }
     },
     [mode, pageCount, scrollToPageSlot],
   );
@@ -169,25 +175,25 @@ export function PdfReader({
     return () => window.removeEventListener("keydown", onKey);
   }, [mode, pageCount]);
 
-  // When switching to scroll, jump to the current page slot
+  // One scroll driver: move the DOM when the page changed for a reason other than
+  // scrolling itself (mode switch, saved-page restore, jump, typed page). Scrolling
+  // updates lastScrolledRef via onPageVisible, so this never fights the user.
   useEffect(() => {
-    if (mode !== "scroll") {return;}
+    if (mode === "pages") {
+      lastScrolledRef.current = null;
+      return;
+    }
+    if (!pdf || pageCount < 1) {return;}
+    const jumpPending =
+      appliedJumpToken !== null && appliedJumpToken !== lastScrolledJumpRef.current;
+    if (!jumpPending && lastScrolledRef.current === page) {return;}
+    lastScrolledRef.current = page;
+    lastScrolledJumpRef.current = appliedJumpToken;
     scrollToPageSlot(page);
-  }, [mode, scrollToPageSlot]); // eslint-disable-line react-hooks/exhaustive-deps -- only on mode change
-
-  // Restore saved page once the PDF is ready (was missing — left users on empty top placeholders)
-  useEffect(() => {
-    if (!pdf || mode !== "scroll" || pageCount < 1) {return;}
-    scrollToPageSlot(page);
-  }, [pdf, pageCount, mode, scrollToPageSlot]); // eslint-disable-line react-hooks/exhaustive-deps -- initial restore only
-
-  // Scroll DOM only after an external jump (page already updated during render)
-  useEffect(() => {
-    if (!jumpTo || mode !== "scroll") {return;}
-    scrollToPageSlot(Math.max(1, jumpTo.page));
-  }, [jumpTo?.token, mode, scrollToPageSlot]); // eslint-disable-line react-hooks/exhaustive-deps -- token is the jump signal
+  }, [mode, pdf, pageCount, page, appliedJumpToken, scrollToPageSlot]);
 
   const onPageVisible = useCallback((pageNumber: number) => {
+    lastScrolledRef.current = pageNumber;
     setPage(pageNumber);
   }, []);
 
