@@ -15,7 +15,7 @@ export default defineConfig({
     "**/next-env.d.ts",
   ],
   options: {
-    // Temporary for migration baseline — leftover eslint-disable comments.
+    // Leftover eslint-disable-next-line comments for Express namespace augmentation.
     reportUnusedDisableDirectives: "off",
   },
   rules: {
