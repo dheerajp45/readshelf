@@ -59,6 +59,7 @@ export default defineConfig({
     "typescript/no-unsafe-assignment": "off",
     // Dynamic EPUB/PDF library objects are still any-shaped at the reader boundary.
     "typescript/no-unsafe-member-access": "off",
+    // Narrowing assertions against epub.js/pdfjs and fetch JSON remain until adapters exist.
     "typescript/no-unsafe-type-assertion": "off",
     "typescript/use-unknown-in-catch-callback-variable": "off",
     "unicorn/consistent-function-scoping": "off",
