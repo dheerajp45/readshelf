@@ -56,7 +56,6 @@ export default defineConfig({
     "unicorn/numeric-separators-style": "off",
     "unicorn/prefer-dom-node-append": "off",
     "unicorn/prefer-import-meta-properties": "off",
-    "unicorn/prefer-number-properties": "off",
   },
   overrides: [
     {

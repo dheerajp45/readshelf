@@ -205,7 +205,7 @@ export function PdfReader({
         let changed = false;
         for (const entry of entries) {
           const raw = (entry.target as HTMLElement).dataset.pageSlot;
-          const n = raw ? Number(raw) : NaN;
+          const n = raw ? Number(raw) : Number.NaN;
           if (!Number.isFinite(n)) {continue;}
           if (entry.isIntersecting) {
             if (!visible.has(n)) {
