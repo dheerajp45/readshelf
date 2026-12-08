@@ -34,6 +34,7 @@ export default defineConfig({
     "@nkzw/no-instanceof": "off",
     // React event handlers and form actions are async; void-return attribute checks are too noisy here.
     "@typescript-eslint/no-misused-promises": "off",
+    // HeadersInit and similar Web API spreads are intentional at the fetch boundary.
     "@typescript-eslint/no-misused-spread": "off",
     // shadcn/ui components use `import * as React` / `import * as *Primitive`.
     "import/no-namespace": "off",
