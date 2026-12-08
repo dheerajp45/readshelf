@@ -1,7 +1,6 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bookmark as BookmarkIcon, Highlighter, StickyNote, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -13,8 +12,9 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
+import { useAnnotations } from "@/hooks/use-annotations";
 import { api } from '@/lib/api';
-import type { Bookmark, Highlight, HighlightColor, Note } from '@/lib/api';
+import type { HighlightColor } from '@/lib/api';
 import { newIdempotencyKey } from "@/lib/idempotency";
 import { formatPlaceLabel, positionFromUnknown } from '@/lib/progress';
 import type { ProgressPosition } from '@/lib/progress';
@@ -36,7 +36,6 @@ type Props = {
   /** Controlled tab — parent sets this when opening a specific section. */
   tab: AnnotationsTab;
   onTabChange: (tab: AnnotationsTab) => void;
-  onChanged?: () => void;
   /** Jump the reader to this bookmark/note place and close the sheet. */
   onJump?: (position: ProgressPosition) => void;
 };
@@ -47,32 +46,10 @@ export function AnnotationsPanel({
   onOpenChange,
   tab,
   onTabChange,
-  onChanged,
   onJump,
 }: Props) {
-  const queryClient = useQueryClient();
-
-  const query = useQuery({
-    queryKey: ["annotations", bookId],
-    enabled: open,
-    queryFn: async () => {
-      const [h, b, n] = await Promise.all([
-        api<{ highlights: Array<Highlight> }>(`/books/${bookId}/highlights`),
-        api<{ bookmarks: Array<Bookmark> }>(`/books/${bookId}/bookmarks`),
-        api<{ notes: Array<Note> }>(`/books/${bookId}/notes`),
-      ]);
-      return { highlights: h.highlights, bookmarks: b.bookmarks, notes: n.notes };
-    },
-  });
-
-  const highlights = query.data?.highlights ?? [];
-  const bookmarks = query.data?.bookmarks ?? [];
-  const notes = query.data?.notes ?? [];
-
-  async function invalidate() {
-    await queryClient.invalidateQueries({ queryKey: ["annotations", bookId] });
-    onChanged?.();
-  }
+  const query = useAnnotations(bookId);
+  const { highlights, bookmarks, notes } = query;
 
   /** One request → invalidate → toast path for every annotation change. */
   async function runMutation(
@@ -83,7 +60,7 @@ export function AnnotationsPanel({
     try {
       await request();
       if (successMessage) {toast.success(successMessage);}
-      await invalidate();
+      await query.invalidate();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : fallbackError);
     }

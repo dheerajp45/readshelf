@@ -1,6 +1,10 @@
 /**
  * Helpers for a reliable first paint with epub.js (blank-host / bad-CFI races).
  */
+import type { Book, Rendition } from "epubjs";
+import type { EpubPosition } from "@/lib/progress";
+import { chapterLengthAt, findScrollableElement } from "@/components/reader/epub-char-offset";
+import { getManagerContainer, getRenditionContents } from "@/components/reader/epub-rendition";
 
 /** Flex layouts often report a tiny height for one frame — treat that as “not ready”. */
 export function isUsableReaderSize(size: { width: number; height: number }): boolean {
@@ -155,4 +159,71 @@ export function applyEpubCharOffsetScroll(args: {
   const ratio = Math.min(1, Math.max(0, charOffset / chapterLen));
   container.scrollTop = ratio * max;
   return true;
+}
+
+/**
+ * Put the reader back where it was: display the saved CFI (falling back to the
+ * spine href, then the start), wait for layout, and force the scroll position
+ * from the saved charOffset when scrolled-doc ignored the CFI.
+ */
+export async function restoreEpubPosition(args: {
+  rendition: Rendition;
+  book: Book;
+  host: HTMLElement;
+  initial: EpubPosition | null;
+  resumeCfi: string | null;
+  spineCharCounts: Array<number>;
+  cancelled: () => boolean;
+}): Promise<void> {
+  const { rendition, book, host, initial, resumeCfi, spineCharCounts, cancelled } = args;
+
+  await displayEpubWithFallback({
+    display: (target) => rendition.display(target),
+    hasContent: () => hostHasEpubContent(host),
+    resolveSpineHref: (spineIndex) => book.spine.get(spineIndex)?.href ?? undefined,
+    cfi: resumeCfi,
+    spineIndex: initial?.spineIndex,
+  });
+
+  if (cancelled()) {return;}
+
+  // Do NOT resize here — that clears views before location sticks (epub.js #1384).
+  if (!hostHasEpubContent(host)) {
+    await rendition.display();
+  }
+
+  // scrolled-doc often paints at chapter top even when display(cfi) "succeeded".
+  // Wait for iframe expand, re-apply CFI, then force scroll from charOffset.
+  await waitForEpubLayout({ cancelled });
+  if (cancelled()) {return;}
+
+  if (resumeCfi) {
+    try {
+      await rendition.display(resumeCfi);
+    } catch {
+      // keep whatever is on screen
+    }
+    await waitForEpubLayout({ cancelled, attempts: 3 });
+  }
+
+  if (!cancelled() && initial && typeof initial.charOffset === "number" && initial.charOffset > 0) {
+    const chapterLen = chapterLengthAt(spineCharCounts, initial.spineIndex);
+    for (let i = 0; i < 8 && !cancelled(); i++) {
+      const first = getRenditionContents(rendition)[0];
+      const inner = findScrollableElement(first?.document ?? first?.window?.document);
+      const applied =
+        applyEpubCharOffsetScroll({
+          container: inner,
+          charOffset: initial.charOffset,
+          chapterLen,
+        }) ||
+        applyEpubCharOffsetScroll({
+          container: getManagerContainer(rendition),
+          charOffset: initial.charOffset,
+          chapterLen,
+        });
+      if (applied) {break;}
+      await waitForEpubLayout({ cancelled, attempts: 1 });
+    }
+  }
 }

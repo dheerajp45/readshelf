@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
   BookOpen,
@@ -43,10 +42,11 @@ import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useProgressSaver } from '@/hooks/use-progress-saver';
 import type { ReadingIntent } from '@/hooks/use-progress-saver';
+import { useAnnotations } from '@/hooks/use-annotations';
 import { useReadingSession } from "@/hooks/use-reading-session";
 import { useSyncPoll } from "@/hooks/use-sync-poll";
 import { api } from '@/lib/api';
-import type { Book, Bookmark, Highlight } from '@/lib/api';
+import type { Book, Highlight } from '@/lib/api';
 import { downloadBookFile } from "@/lib/download-book";
 import type { PdfHighlightRect } from '@/lib/highlight-colors';
 import { newIdempotencyKey } from "@/lib/idempotency";
@@ -89,15 +89,12 @@ function isEpubHighlight(h: Highlight): h is EpubHighlightView {
 
 export function ReaderShell({ bookId }: { bookId: string }) {
   const router = useRouter();
-  const queryClient = useQueryClient();
   const [book, setBook] = useState<ReaderBook | null>(null);
   const [bytes, setBytes] = useState<ArrayBuffer | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [downloadPct, setDownloadPct] = useState(0);
   const [initialProgress, setInitialProgress] = useState<ProgressPayload | null>(null);
   const [livePosition, setLivePosition] = useState<ProgressPosition | null>(null);
-  const [highlights, setHighlights] = useState<Array<Highlight>>([]);
-  const [bookmarks, setBookmarks] = useState<Array<Bookmark>>([]);
   const [tocOpen, setTocOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [annotationsOpen, setAnnotationsOpen] = useState(false);
@@ -116,44 +113,14 @@ export function ReaderShell({ bookId }: { bookId: string }) {
 
   const { status, error, lastSaved, setLastSaved, scheduleAutoSave, saveNow, retry, intent, setIntent } =
     useProgressSaver(bookId);
+  const annotations = useAnnotations(bookId);
+  const { highlights, bookmarks } = annotations;
   useReadingSession(bookId, Boolean(book && bytes));
-
-  const mergeAnnotations = useCallback(
-    (args: {
-      highlightsUpsert: Array<Highlight>;
-      highlightDeletedIds: Array<string>;
-      bookmarksUpsert: Array<Bookmark>;
-      bookmarkDeletedIds: Array<string>;
-      notesUpsert: Array<unknown>;
-      noteDeletedIds: Array<string>;
-    }) => {
-      if (args.highlightsUpsert.length || args.highlightDeletedIds.length) {
-        setHighlights((prev) => {
-          const map = new Map(prev.map((h) => [h.id, h]));
-          for (const id of args.highlightDeletedIds) {map.delete(id);}
-          for (const h of args.highlightsUpsert) {map.set(h.id, h);}
-          return [...map.values()];
-        });
-      }
-      if (args.bookmarksUpsert.length || args.bookmarkDeletedIds.length) {
-        setBookmarks((prev) => {
-          const map = new Map(prev.map((b) => [b.id, b]));
-          for (const id of args.bookmarkDeletedIds) {map.delete(id);}
-          for (const b of args.bookmarksUpsert) {map.set(b.id, b);}
-          return [...map.values()];
-        });
-      }
-      if (args.notesUpsert.length || args.noteDeletedIds.length) {
-        void queryClient.invalidateQueries({ queryKey: ["annotations", bookId] });
-      }
-    },
-    [bookId, queryClient],
-  );
 
   const { banner, dismissBanner } = useSyncPoll({
     bookId: book && bytes ? bookId : null,
     livePosition,
-    onAnnotations: mergeAnnotations,
+    onAnnotations: annotations.merge,
   });
 
   const handleIntentChange = useCallback(
@@ -180,16 +147,6 @@ export function ReaderShell({ bookId }: { bookId: string }) {
     [intent, livePosition, saveNow, setIntent],
   );
 
-  const refreshAnnotations = useCallback(async () => {
-    const [{ highlights: hl }, { bookmarks: bm }] = await Promise.all([
-      api<{ highlights: Array<Highlight> }>(`/books/${bookId}/highlights`),
-      api<{ bookmarks: Array<Bookmark> }>(`/books/${bookId}/bookmarks`),
-    ]);
-    setHighlights(hl);
-    setBookmarks(bm);
-    void queryClient.invalidateQueries({ queryKey: ["annotations", bookId] });
-  }, [bookId, queryClient]);
-
   useEffect(() => {
     let cancelled = false;
     void (async () => {
@@ -215,14 +172,6 @@ export function ReaderShell({ bookId }: { bookId: string }) {
           return;
         }
         setBytes(file.bytes);
-        const [{ highlights: hl }, { bookmarks: bm }] = await Promise.all([
-          api<{ highlights: Array<Highlight> }>(`/books/${bookId}/highlights`),
-          api<{ bookmarks: Array<Bookmark> }>(`/books/${bookId}/bookmarks`),
-        ]);
-        if (!cancelled) {
-          setHighlights(hl);
-          setBookmarks(bm);
-        }
       } catch (error_) {
         if (!cancelled) {
           setLoadError(error_ instanceof Error ? error_.message : "Couldn't open this book.");
@@ -270,7 +219,7 @@ export function ReaderShell({ bookId }: { bookId: string }) {
         body: { position: livePosition, label: null },
         idempotencyKey: newIdempotencyKey(),
       });
-      await refreshAnnotations();
+      await annotations.invalidate();
       setMenuOpen(false);
       setAnnotationsTab("bookmarks");
       setAnnotationsOpen(true);
@@ -331,7 +280,7 @@ export function ReaderShell({ bookId }: { bookId: string }) {
       toast.success("Highlight saved");
       setLastSelection(null);
       window.getSelection()?.removeAllRanges();
-      await refreshAnnotations();
+      await annotations.invalidate();
     } catch (error_) {
       toast.error(error_ instanceof Error ? error_.message : "Couldn't save highlight.");
     } finally {
@@ -567,7 +516,6 @@ export function ReaderShell({ bookId }: { bookId: string }) {
         onOpenChange={setAnnotationsOpen}
         tab={annotationsTab}
         onTabChange={setAnnotationsTab}
-        onChanged={() => void refreshAnnotations()}
         onJump={jumpToPosition}
       />
       <LogReadingDialog

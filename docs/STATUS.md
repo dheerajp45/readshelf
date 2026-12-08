@@ -89,6 +89,7 @@ Status keys: ✅ done · 🟡 written, awaiting human review · ⬜ not started
 | 2026-12-08 | Oxlint baseline: `@cloudflare/oxlint-config` + temporary rule disables; `npm run lint` | ✅ passing |
 | 2026-12-08 | Group A cleanup (deslop + thermo review on reader / extract / books route): shared progress select, annotation mutation helper, typed highlight guards, dead branches removed | ✅ typecheck + lint; api 46 + web 39 tests green |
 | 2026-12-08 | Group B cleanup (reader): scroll-owner cache in EPUB reader, one PDF scroll driver, one owned-book helper, annotations panel split per tab, shared chapter-length helper | ✅ typecheck + lint; api 46 + web 39 tests green |
+| 2026-12-08 | Group C cleanup (reader): EPUB rendition adapter + restore pipeline extracted, PDF scroll virtualization, shared annotations hook, char-count parity test | ✅ typecheck + lint; api 46 + web 45 tests green |
 
 Not verified yet: Gmail SMTP; full browser click-through of upload → open reader → save/restore; cleanup job on its 5-minute timer.
 

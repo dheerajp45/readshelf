@@ -13,20 +13,16 @@ import type {
   EpubReadMode,
 } from "@/components/reader/epub-types";
 import {
+  chapterLengthAt,
   charOffsetFromContents,
   charOffsetWithinChapter,
   findScrollableElement,
   readEpubScrollMetrics,
 } from "@/components/reader/epub-char-offset";
-import {
-  applyEpubCharOffsetScroll,
-  displayEpubWithFallback,
-  hostHasEpubContent,
-  waitForElementSize,
-  waitForEpubLayout,
-} from "@/components/reader/epub-open";
+import { hostHasEpubContent, restoreEpubPosition, waitForElementSize } from "@/components/reader/epub-open";
+import { asEpubLocation, getManagerContainer, getRenditionContents } from "@/components/reader/epub-rendition";
+import type { EpubContents, EpubLocation } from "@/components/reader/epub-rendition";
 import { FONT_STACKS, THEME_STYLES, paintThemeIntoContents, safeDestroyEpubBook, themeCss } from '@/components/reader/epub-theme';
-import type { EpubContentsLike } from '@/components/reader/epub-theme';
 import { Button } from "@/components/ui/button";
 import type { Highlight, HighlightColor } from "@/lib/api";
 import { HIGHLIGHT_FILL } from "@/lib/highlight-colors";
@@ -63,12 +59,6 @@ const SPACING_MIN = 0;
 const SPACING_MAX = 4;
 const SPACING_STEP = 0.5;
 
-/** Server spine char count for one chapter; books without counts fall back to a flat estimate. */
-function chapterLengthAt(spineCounts: Array<number>, spineIndex: number): number {
-  const counted = spineCounts[spineIndex];
-  return typeof counted === "number" && counted > 0 ? counted : 10_000;
-}
-
 function applyReaderChrome(rendition: Rendition, settings: EpubDisplaySettings) {
   const { theme, fontFace, fontPct } = settings;
   const { bg, fg } = THEME_STYLES[theme];
@@ -96,11 +86,8 @@ function applyReaderChrome(rendition: Rendition, settings: EpubDisplaySettings) 
   }
   rendition.themes.fontSize(`${fontPct}%`);
 
-  const contentsList = (
-    rendition as Rendition & { getContents?: () => Array<EpubContentsLike> }
-  ).getContents?.();
-  if (Array.isArray(contentsList)) {
-    for (const c of contentsList) {paintThemeIntoContents(c, settings);}
+  for (const c of getRenditionContents(rendition)) {
+    paintThemeIntoContents(c, settings);
   }
 }
 
@@ -218,30 +205,7 @@ export function EpubReader({
         }
         renditionRef.current = rendition;
 
-        type EpubManager = {
-          container?: HTMLElement;
-          scrollTop?: number;
-        };
-        type EpubContentsPos = {
-          window?: Window;
-          document?: Document;
-          content?: Element;
-          range?: (cfi: string) => Range;
-        };
-
-        const getManager = () =>
-          (rendition as Rendition & { manager?: EpubManager }).manager ?? null;
-
-        const managerContainer = () => getManager()?.container ?? null;
-
-        const reportPosition = (location: {
-          start: {
-            index: number;
-            cfi: string;
-            displayed?: { page: number; total: number };
-          };
-          atEnd?: boolean;
-        }) => {
+        const reportPosition = (location: EpubLocation) => {
           lastCfiRef.current = location.start.cfi;
           // Opening/restore relocated events must not auto-save — they often fire at
           // chapter top and would clobber a mid-chapter continue-here (D050).
@@ -249,12 +213,7 @@ export function EpubReader({
 
           const spineIndex = location.start.index;
           const chapterLen = chapterLengthAt(spineCountsRef.current, spineIndex);
-          const contentsList = (
-            rendition as Rendition & {
-              getContents?: () => Array<EpubContentsPos> | EpubContentsPos;
-            }
-          ).getContents?.();
-          const first = Array.isArray(contentsList) ? contentsList[0] : contentsList;
+          const first = getRenditionContents(rendition)[0];
           const fromCfi = charOffsetFromContents({
             contents: first,
             cfi: location.start.cfi,
@@ -264,12 +223,12 @@ export function EpubReader({
           if (doc && doc !== scrollOwnerRef.current.document) {
             scrollOwnerRef.current = { document: doc, element: findScrollableElement(doc) };
           }
-          const mgr = getManager();
+          const mgr = getManagerContainer(rendition);
           // Pick the scroller with the largest range (stage OR publisher inner div)
           const scroll = readEpubScrollMetrics(
             host,
             first?.window,
-            mgr?.container ?? null,
+            mgr,
             doc && doc === scrollOwnerRef.current.document
               ? scrollOwnerRef.current.element
               : undefined,
@@ -289,17 +248,8 @@ export function EpubReader({
         };
 
         const pushFromCurrentLocation = () => {
-          const loc = rendition.currentLocation() as
-            | {
-                start?: {
-                  index: number;
-                  cfi: string;
-                  displayed?: { page: number; total: number };
-                };
-                atEnd?: boolean;
-              }
-            | null;
-          if (loc?.start?.cfi) {reportPosition(loc as never);}
+          const loc = asEpubLocation(rendition.currentLocation());
+          if (loc) {reportPosition(loc);}
         };
 
         let scrollTick = false;
@@ -314,15 +264,16 @@ export function EpubReader({
         };
 
         const bindStageScroll = () => {
-          const container = managerContainer() ?? host.querySelector(".epub-container");
-          if (!container || (container as HTMLElement).dataset.rsScrollBound === "1") {return;}
-          (container as HTMLElement).dataset.rsScrollBound = "1";
+          const container =
+            getManagerContainer(rendition) ?? host.querySelector<HTMLElement>(".epub-container");
+          if (!container || container.dataset.rsScrollBound === "1") {return;}
+          container.dataset.rsScrollBound = "1";
           container.addEventListener("scroll", onStageScroll, { passive: true });
         };
 
         rendition.on("relocated", reportPosition);
 
-        rendition.hooks.content.register((contents: EpubContentsLike & { window?: Window; document?: Document }) => {
+        rendition.hooks.content.register((contents: EpubContents) => {
           paintThemeIntoContents(contents, displayRef.current);
           bindStageScroll();
           const win = contents.window;
@@ -349,66 +300,17 @@ export function EpubReader({
         if (cancelled) {return;}
         setToc(nav.toc ?? []);
 
-        const resume = lastCfiRef.current ?? initial?.cfi;
-        await displayEpubWithFallback({
-          display: (target) => rendition.display(target),
-          hasContent: () => hostHasEpubContent(host),
-          resolveSpineHref: (spineIndex) => book.spine.get(spineIndex)?.href ?? undefined,
-          cfi: resume,
-          spineIndex: initial?.spineIndex,
+        await restoreEpubPosition({
+          rendition,
+          book,
+          host,
+          initial,
+          resumeCfi: lastCfiRef.current ?? initial?.cfi ?? null,
+          spineCharCounts: spineCountsRef.current,
+          cancelled: () => cancelled,
         });
 
         if (cancelled) {return;}
-
-        // Do NOT resize here — that clears views before location sticks (epub.js #1384).
-        if (!hostHasEpubContent(host)) {
-          await rendition.display();
-        }
-
-        // scrolled-doc often paints at chapter top even when display(cfi) "succeeded".
-        // Wait for iframe expand, re-apply CFI, then force scroll from charOffset.
-        await waitForEpubLayout({ cancelled: () => cancelled });
-        if (cancelled) {return;}
-
-        if (resume) {
-          try {
-            await rendition.display(resume);
-          } catch {
-            // keep whatever is on screen
-          }
-          await waitForEpubLayout({ cancelled: () => cancelled, attempts: 3 });
-        }
-
-        if (
-          !cancelled &&
-          initial &&
-          typeof initial.charOffset === "number" &&
-          initial.charOffset > 0
-        ) {
-          const chapterLen = chapterLengthAt(spineCountsRef.current, initial.spineIndex);
-          for (let i = 0; i < 8 && !cancelled; i++) {
-            const contentsList = (
-              rendition as Rendition & {
-                getContents?: () => Array<EpubContentsPos> | EpubContentsPos;
-              }
-            ).getContents?.();
-            const first = Array.isArray(contentsList) ? contentsList[0] : contentsList;
-            const inner = findScrollableElement(first?.document ?? first?.window?.document);
-            const applied =
-              applyEpubCharOffsetScroll({
-                container: inner,
-                charOffset: initial.charOffset,
-                chapterLen,
-              }) ||
-              applyEpubCharOffsetScroll({
-                container: managerContainer(),
-                charOffset: initial.charOffset,
-                chapterLen,
-              });
-            if (applied) {break;}
-            await waitForEpubLayout({ cancelled: () => cancelled, attempts: 1 });
-          }
-        }
 
         bindStageScroll();
 

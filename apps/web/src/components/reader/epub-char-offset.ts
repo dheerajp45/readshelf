@@ -18,6 +18,12 @@ export type ScrollMetrics = {
   atEnd?: boolean;
 };
 
+/** Server spine char count for one chapter; books without counts fall back to a flat estimate. */
+export function chapterLengthAt(spineCounts: Array<number>, spineIndex: number): number {
+  const counted = spineCounts[spineIndex];
+  return typeof counted === "number" && counted > 0 ? counted : 10_000;
+}
+
 /** Steps 3–4 of the shared char-count rule (apps/api extract/text.ts). */
 export function normalizeReaderText(text: string): string {
   return text.replaceAll(/\s+/g, " ").trim();
