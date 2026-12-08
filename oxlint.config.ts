@@ -31,7 +31,6 @@ export default defineConfig({
 
     // Temporary disables for a passing @cloudflare/oxlint-config baseline.
     // Re-enable one rule per subsequent commit (migrate-oxlint-config skill).
-    "no-console": "off",
     "@nkzw/no-instanceof": "off",
     "@typescript-eslint/no-misused-promises": "off",
     "@typescript-eslint/no-misused-spread": "off",
@@ -53,11 +52,17 @@ export default defineConfig({
   },
   overrides: [
     {
+      // Intentional server/CLI logging (startup, jobs, admin scripts, SMTP fallback).
       files: [
         "apps/api/scripts/**",
         "apps/api/src/index.ts",
         "apps/api/src/jobs/**",
-        "apps/api/src/email/**",
+        "apps/api/src/email.ts",
+        "apps/api/src/env.ts",
+        "apps/api/src/auth.ts",
+        "apps/api/src/errors.ts",
+        "apps/api/src/middleware/idempotency.ts",
+        "apps/api/src/services/books.ts",
       ],
       rules: {
         "no-console": "off",
