@@ -162,7 +162,7 @@ export function paintThemeIntoContents(contents: EpubContentsLike, settings: Epu
     if (!style) {
       style = doc.createElement("style");
       style.id = THEME_STYLE_ID;
-      (doc.head ?? doc.documentElement).appendChild(style);
+      (doc.head ?? doc.documentElement).append(style);
     }
     style.textContent = css;
     if (settings.theme === "light") {
