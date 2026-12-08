@@ -45,6 +45,7 @@ export default defineConfig({
     "quality/no-known-value-widening": "off",
     // Options-object parameters stay for multi-arg helpers; refactor is a larger style change.
     "quality/no-object-parameters": "off",
+    // epub.js theme/open helpers return loosely typed library values at the FFI boundary.
     "quality/no-unknown-returns": "off",
     "quality/no-unsafe-dictionary-type": "off",
     "typescript/no-non-null-assertion": "off",
