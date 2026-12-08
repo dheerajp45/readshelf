@@ -47,6 +47,7 @@ export default defineConfig({
     "quality/no-object-parameters": "off",
     // epub.js theme/open helpers return loosely typed library values at the FFI boundary.
     "quality/no-unknown-returns": "off",
+    // Index signatures remain for spine maps and dynamic EPUB metadata bags.
     "quality/no-unsafe-dictionary-type": "off",
     "typescript/no-non-null-assertion": "off",
     "typescript/no-unnecessary-type-assertion": "off",
