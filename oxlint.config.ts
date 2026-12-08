@@ -63,6 +63,7 @@ export default defineConfig({
     "typescript/no-unsafe-type-assertion": "off",
     // Existing catch (error) handlers are typed as any-compatible; convert in a focused pass later.
     "typescript/use-unknown-in-catch-callback-variable": "off",
+    // Nested helpers close over component/state; hoisting would force awkward prop drilling.
     "unicorn/consistent-function-scoping": "off",
   },
   overrides: [
