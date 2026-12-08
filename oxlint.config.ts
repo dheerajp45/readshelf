@@ -51,6 +51,7 @@ export default defineConfig({
     "quality/no-unsafe-dictionary-type": "off",
     // A few DOM/query lookups still use definite assignment; migrate to narrowing later.
     "typescript/no-non-null-assertion": "off",
+    // Some assertions document intent at loosely typed library edges; clean up with typings later.
     "typescript/no-unnecessary-type-assertion": "off",
     "typescript/no-unsafe-argument": "off",
     "typescript/no-unsafe-assignment": "off",
