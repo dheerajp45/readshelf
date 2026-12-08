@@ -49,6 +49,7 @@ export default defineConfig({
     "quality/no-unknown-returns": "off",
     // Index signatures remain for spine maps and dynamic EPUB metadata bags.
     "quality/no-unsafe-dictionary-type": "off",
+    // A few DOM/query lookups still use definite assignment; migrate to narrowing later.
     "typescript/no-non-null-assertion": "off",
     "typescript/no-unnecessary-type-assertion": "off",
     "typescript/no-unsafe-argument": "off",
