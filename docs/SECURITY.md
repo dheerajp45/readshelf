@@ -2,6 +2,8 @@
 
 Phase 9 overview. Decisions D063–D068 plus earlier file/auth/webhook rules; Phase 12 refinements D080–D098.
 
+**Final pass review:** 2026-12-08 — checklist below marked against the shipped codebase (M1–M7). Personal API keys (D098) are **deferred** and marked N/A until shipped.
+
 ## Goals
 
 1. Users only access their own data (isolation / anti-IDOR)
@@ -23,6 +25,7 @@ Phase 9 overview. Decisions D063–D068 plus earlier file/auth/webhook rules; Ph
 | Webhook HTTPS + HMAC + bearer + timestamp + outbox | D057–D062 |
 | Quotas | D031 |
 | Encrypted PDF/EPUB blocked | D035 |
+| Showcase opt-in; no public files/highlights in V1 | D095, D006 |
 
 ## Rate limiting (D064)
 
@@ -48,24 +51,16 @@ Limit sensitive routes: login, upload/presign, mutations, webhook tests, public 
 - Max endpoints per user  
 - Send test event in UI  
 
-## Public API auth (D067 → D098)
+## Public API auth (D067 → D098) — deferred post-V1
 
-Personal API keys for the user's own scripts — not session cookies, not OAuth apps (D098).
-
-- **Format:** product prefix + 32 random bytes; shown once; stored as a SHA-256 hash (fast hash is fine for random keys; bcrypt is for human passwords)
-- **Levels:** Read-only or Read & write. No key can manage API keys, delete the account, change password/email, manage sessions/devices, or touch webhooks (session only)
-- **Transport:** `Authorization: Bearer` header only — never in the URL; key present → cookie ignored; CORS closed
-- **Lifecycle:** expiry 30/90/365 days/never (default 90); instant revoke; disabled account → keys refused; account deletion → keys deleted
-- **Rotation:** create new key → swap → revoke old (several keys may exist at once)
-- **Limits:** rate limits per key + per user; max keys per user (P018)
-- **Logs:** key id only, never the key
+Design kept in DECISIONS; **not shipped**. When added: hashed keys, bearer header, scopes, session-only Integrations, etc.
 
 ## Copyright / abuse process (D068) — outline
 
 Exact legal wording = P007. Required operable steps:
 
 1. **Upload acknowledgement** — user confirms they have rights to store the file  
-2. **Report contact** — public email/form for complaints  
+2. **Report contact** — `/report` + `NEXT_PUBLIC_ABUSE_EMAIL` when set (see [LEGAL.md](LEGAL.md))  
 3. **Takedown** — verify complaint → remove content promptly → notify user when appropriate  
 4. **Repeat infringer** — disable accounts after repeated valid complaints  
 5. **No redistribution features** — keep product as private library, not a file host for sharing  
@@ -84,7 +79,7 @@ Exact legal wording = P007. Required operable steps:
 - `.env` gitignored  
 - No secrets in `docs/` or client bundles  
 - Webhook secrets stored **encrypted** (AES-256-GCM, key in env) — we need the original to sign (D081)  
-- Credentials we only verify (public API keys, D098) stored **hashed**; full key shown once, never logged  
+- Credentials we only verify (public API keys, D098) stored **hashed** when that feature ships; full key shown once, never logged  
 - Gmail SMTP app password lives in env only; agents never handle it (D086)  
 
 ## Email verification / reset (D086)
@@ -93,19 +88,32 @@ Exact legal wording = P007. Required operable steps:
 - Production: real emails via a dedicated project Gmail (SMTP) until a domain exists  
 - Verify/reset links are **never shown in the production UI** — otherwise anyone could verify any email or reset someone else’s password  
 
-## Checklist for implementers
+## Checklist for implementers (reviewed 2026-12-08)
 
-- [ ] Every book/annotation query scoped by `userId`  
-- [ ] Presigned URLs short-lived; ownership checked before issue  
-- [ ] Rate limits on auth + upload + webhook test  
-- [ ] Buttons disable in-flight; idempotency on mutates  
-- [ ] Webhook URL validation (https, no private IPs — checked at send time, no redirects)  
-- [ ] Webhook secrets encrypted at rest, encryption key only in env  
-- [ ] No verify/reset links in the production UI  
-- [ ] Abandoned uploads cleaned up; oversized objects deleted at finalize (D088)  
-- [ ] Delivery timeouts  
-- [ ] Report/takedown path documented in README or legal pages before public launch  
-- [ ] Disabled accounts can't sign in; disabling deletes all sessions (D097)  
-- [ ] Account deletion needs password re-entry and removes storage objects + all user rows (D094)  
-- [ ] Moderation scripts write a `ModerationAction` record and are never run by agents against production (D097)  
-- [ ] API keys: hashed, header-only, read-only keys can't write, session-only routes refuse keys, revoked/expired keys refused, key never logged (D098)  
+- [x] Every book/annotation query scoped by `userId`  
+- [x] Presigned URLs short-lived; ownership checked before issue  
+- [x] Rate limits on auth + upload + webhook test (+ public showcase GET)  
+- [x] Buttons disable in-flight; idempotency on mutates  
+- [x] Webhook URL validation (https, no private IPs — checked at send time, no redirects)  
+- [x] Webhook secrets encrypted at rest, encryption key only in env  
+- [x] No verify/reset links in the production UI (console/SMTP only)  
+- [x] Abandoned uploads cleaned up; oversized objects deleted at finalize (D088)  
+- [x] Delivery timeouts  
+- [x] Report/takedown path documented (`/report`, [LEGAL.md](LEGAL.md), SECURITY) — set `NEXT_PUBLIC_ABUSE_EMAIL` when you go public  
+
+- [x] Disabled accounts can't sign in; disabling deletes all sessions (D097)  
+- [x] Account deletion needs password re-entry and removes storage objects + all user rows (D094)  
+- [x] Moderation scripts write a `ModerationAction` record and are never run by agents against production (D097)  
+- [~] API keys (D098) — **deferred**; N/A until shipped  
+- [x] Public showcase exposes no storage keys / files / highlight quotes (D095 / D006)  
+- [ ] **Deploy-time:** `TRUST_PROXY` hop count + block direct Express abuse of `X-Forwarded-For` (see Rate limiting)  
+
+## Open before / at deploy
+
+| Item | Notes |
+|---|---|
+| Abuse inbox | `NEXT_PUBLIC_ABUSE_EMAIL` on `/report` |
+| TRUST_PROXY + API exposure | D080 / D064 |
+| Production SMTP | D086 |
+| Hosting vendors | P001 |
+| Counsel (optional) | P007 waived for launch; revisit only if you want |

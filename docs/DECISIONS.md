@@ -1305,7 +1305,7 @@ Format:
 |---|---|---|
 | P001 | Exact free-tier vendors for production DB, storage, jobs (dev = Neon Postgres + Neon Object Storage per D099/D100) | Deploy |
 | P002 | Add SSE after polling sync works | After Phase 6 implement / polish |
-| P007 | Final ToS / privacy / takedown legal copy (+ DPDP duties on account deletion — D094; repeat-infringer threshold and how long moderation records are kept — D097) | Launch |
+| P007 | ~~Counsel-reviewed ToS / privacy~~ → **waived for this launch** (human 2026-12-08): ship product pages `/terms` `/privacy` `/report`; optional counsel later | Launch (waived) |
 | P008 | ~~Exact debounce ms~~ → **3s**; localStorage safety net still open | Partial (2026-11-27) |
 | P009 | EPUB highlight pointer format details (CFI vs offsets) + shared character-count rule for D084 | Implement |
 | P013 | Exact transactional email vendor (after domain available; until then D086 Gmail SMTP) | Deploy / when domain purchased |
