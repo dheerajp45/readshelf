@@ -200,7 +200,7 @@ bookAnnotationsRouter.post("/notes", mutationLimiter, withIdempotency, async (re
       where: { id: body.highlightId, userId: user.id, bookId, deletedAt: null },
       select: { id: true },
     });
-    if (!hl) throw new AppError(404, "HIGHLIGHT_NOT_FOUND", "That highlight isn't in this book.");
+    if (!hl) {throw new AppError(404, "HIGHLIGHT_NOT_FOUND", "That highlight isn't in this book.");}
   }
 
   const note = await prisma.$transaction(async (tx) => {
@@ -244,7 +244,7 @@ annotationsRouter.patch("/highlights/:id", mutationLimiter, withIdempotency, asy
     where: { id, userId: user.id, deletedAt: null },
     select: { id: true, bookId: true },
   });
-  if (!existing) throw new AppError(404, "HIGHLIGHT_NOT_FOUND", "That highlight wasn't found.");
+  if (!existing) {throw new AppError(404, "HIGHLIGHT_NOT_FOUND", "That highlight wasn't found.");}
 
   const highlight = await prisma.$transaction(async (tx) => {
     const syncVersion = await nextSyncVersion(tx, user.id);
@@ -277,7 +277,7 @@ annotationsRouter.delete("/highlights/:id", mutationLimiter, withIdempotency, as
     where: { id, userId: user.id, deletedAt: null },
     select: { id: true, bookId: true },
   });
-  if (!existing) throw new AppError(404, "HIGHLIGHT_NOT_FOUND", "That highlight wasn't found.");
+  if (!existing) {throw new AppError(404, "HIGHLIGHT_NOT_FOUND", "That highlight wasn't found.");}
 
   await prisma.$transaction(async (tx) => {
     const syncVersion = await nextSyncVersion(tx, user.id);
@@ -312,7 +312,7 @@ annotationsRouter.patch("/bookmarks/:id", mutationLimiter, withIdempotency, asyn
     where: { id, userId: user.id, deletedAt: null },
     select: { id: true, bookId: true },
   });
-  if (!existing) throw new AppError(404, "BOOKMARK_NOT_FOUND", "That bookmark wasn't found.");
+  if (!existing) {throw new AppError(404, "BOOKMARK_NOT_FOUND", "That bookmark wasn't found.");}
 
   const bookmark = await prisma.$transaction(async (tx) => {
     const syncVersion = await nextSyncVersion(tx, user.id);
@@ -345,7 +345,7 @@ annotationsRouter.delete("/bookmarks/:id", mutationLimiter, withIdempotency, asy
     where: { id, userId: user.id, deletedAt: null },
     select: { id: true, bookId: true },
   });
-  if (!existing) throw new AppError(404, "BOOKMARK_NOT_FOUND", "That bookmark wasn't found.");
+  if (!existing) {throw new AppError(404, "BOOKMARK_NOT_FOUND", "That bookmark wasn't found.");}
 
   await prisma.$transaction(async (tx) => {
     const syncVersion = await nextSyncVersion(tx, user.id);
@@ -378,7 +378,7 @@ annotationsRouter.patch("/notes/:id", mutationLimiter, withIdempotency, async (r
     where: { id, userId: user.id, deletedAt: null },
     select: { id: true, bookId: true },
   });
-  if (!existing) throw new AppError(404, "NOTE_NOT_FOUND", "That note wasn't found.");
+  if (!existing) {throw new AppError(404, "NOTE_NOT_FOUND", "That note wasn't found.");}
 
   const note = await prisma.$transaction(async (tx) => {
     const syncVersion = await nextSyncVersion(tx, user.id);
@@ -411,7 +411,7 @@ annotationsRouter.delete("/notes/:id", mutationLimiter, withIdempotency, async (
     where: { id, userId: user.id, deletedAt: null },
     select: { id: true, bookId: true },
   });
-  if (!existing) throw new AppError(404, "NOTE_NOT_FOUND", "That note wasn't found.");
+  if (!existing) {throw new AppError(404, "NOTE_NOT_FOUND", "That note wasn't found.");}
 
   await prisma.$transaction(async (tx) => {
     const syncVersion = await nextSyncVersion(tx, user.id);
@@ -440,16 +440,16 @@ function param(req: { params: Record<string, unknown> }, name: string): string |
   return typeof value === "string" ? value : undefined;
 }
 
-async function ownedBookId(userId: string, raw: string | string[] | undefined): Promise<string> {
+async function ownedBookId(userId: string, raw: string | Array<string> | undefined): Promise<string> {
   if (typeof raw !== "string" || !z.uuid().safeParse(raw).success) {
     throw new AppError(404, "BOOK_NOT_FOUND", "This book isn't in your library.");
   }
   const book = await prisma.book.findFirst({ where: { id: raw, userId }, select: { id: true } });
-  if (!book) throw new AppError(404, "BOOK_NOT_FOUND", "This book isn't in your library.");
+  if (!book) {throw new AppError(404, "BOOK_NOT_FOUND", "This book isn't in your library.");}
   return book.id;
 }
 
-function uuidParam(value: string | string[] | undefined, code: string, message: string): string {
+function uuidParam(value: string | Array<string> | undefined, code: string, message: string): string {
   if (typeof value !== "string" || !z.uuid().safeParse(value).success) {
     throw new AppError(404, code, message);
   }

@@ -5,7 +5,7 @@
 values here (passwords, keys, connection strings) — names and locations only.
 **Related:** `PROGRESS.md` = the exact next step · `DECISIONS.md` = why things are the way they are · `CREDITS.md` = open-source we use.
 
-_Last updated: 2026-12-08 (M7 approved; pre-push CI check)_
+_Last updated: 2026-12-08 (oxlint migration — `@cloudflare/oxlint-config`)_
 
 ---
 
@@ -35,7 +35,7 @@ Status keys: ✅ done · 🟡 written, awaiting human review · ⬜ not started
 
 | # | Module | What it covers | Status |
 |---|---|---|---|
-| 1 | Project setup | npm workspaces, Node 24 pin, Prettier/ESLint, agent guide, UI skill, credits, env examples, `/api` rewrite, route guard | ✅ approved 2026-11-25 |
+| 1 | Project setup | npm workspaces, Node 24 pin, Prettier/Oxlint (`@cloudflare/oxlint-config`), agent guide, UI skill, credits, env examples, `/api` rewrite, route guard | ✅ approved 2026-11-25; lint→oxlint 2026-12-08 |
 | 2 | Database schema | Better Auth tables, Book, PendingUpload, PendingObjectDelete, ModerationAction; first migration | ✅ approved 2026-11-25 (migration applied to Neon) |
 | 3 | API core + auth | env loading (incl. Neon names), Prisma client, error shape, email (console/Gmail), Better Auth, session + verified-email guards, rate limits (client-IP fix) | ✅ approved 2026-11-25 |
 | 4 | API library + uploads | presigned upload → finalize with real PDF page count / EPUB char counts, DRM + fake-file rejection, quotas, download links, rename, delete, account deletion, cleanup job, moderation scripts | ✅ approved 2026-11-25 |
@@ -88,6 +88,8 @@ Status keys: ✅ done · 🟡 written, awaiting human review · ⬜ not started
 | 2026-12-08 | M6 audit (verifier): code OK; fixed stale highlight-checkbox docs; human OK → M7 | ✅ approved; M7 started |
 | 2026-12-08 | M7 PWA: manifest, icons 192/512, network-only SW, Settings install copy | ✅ web typecheck + lint clean |
 | 2026-12-08 | Pre-push CI mirror: `typecheck` + `lint` + `npm test` (api 46 + web 39) | ✅ all green; agent will not push |
+| 2026-12-08 | Oxlint migration: enabled autofixable rules; kept reader/shadcn/type-boundary rules off with reasons |
+| 2026-12-08 | Oxlint baseline: `@cloudflare/oxlint-config` + temporary rule disables; `npm run lint` | ✅ passing |
 
 Not verified yet: Gmail SMTP; full browser click-through of upload → open reader → save/restore; cleanup job on its 5-minute timer.
 
@@ -135,7 +137,7 @@ The API maps Neon's names onto its own (`apps/api/src/load-env.ts`): `DATABASE_U
 | What | Where |
 |---|---|
 | Workspaces | root `package.json` (`apps/api`, `apps/web`); root deps `@neon/config`, `@neon/env` added by `neon init` |
-| Key versions | Next 16.4.6, React 19.3, Express 5.3, Better Auth 1.7.28, Prisma 7.10.1, TypeScript 6.0.3, Tailwind 4.3, Vitest 5.1, pdfjs-dist 6.5, epubjs 0.3 — full list in `CREDITS.md` |
+| Key versions | Next 16.4.6, React 19.3, Express 5.3, Better Auth 1.7.28, Prisma 7.10.1, TypeScript 6.0.3, Tailwind 4.3, Vitest 5.1, pdfjs-dist 6.5, epubjs 0.3, Oxlint + `@cloudflare/oxlint-config` — full list in `CREDITS.md` |
 | shadcn/ui components | `apps/web/src/components/ui/` (radix-nova style) |
 | Project agent skill | `.claude/skills/ui-design/SKILL.md` (our anti-"AI slop" UI rules) |
 | Agent guide | `AGENTS.md` (+ `CLAUDE.md` → `@AGENTS.md`, `apps/web/AGENTS.md` from Next.js) |

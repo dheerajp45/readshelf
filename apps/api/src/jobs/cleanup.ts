@@ -75,7 +75,7 @@ export async function runCleanupOnce(
 
 export function startCleanupJob(): () => void {
   const tick = async () => {
-    if (running) return; // never overlap runs
+    if (running) {return;} // never overlap runs
     running = true;
     try {
       const result = await runCleanupOnce();

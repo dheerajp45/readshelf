@@ -20,7 +20,7 @@ export function DeleteBookDialog({ book, onOpenChange }: { book: Book | null; on
   const remove = useDeleteBook();
 
   async function confirm() {
-    if (!book || remove.isPending) return;
+    if (!book || remove.isPending) {return;}
     try {
       await remove.mutateAsync(book.id);
       toast.success(`Deleted "${book.title}".`);

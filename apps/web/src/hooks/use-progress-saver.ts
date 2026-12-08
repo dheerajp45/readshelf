@@ -2,12 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
-import {
-  PROGRESS_DEBOUNCE_MS,
-  type ProgressPayload,
-  type ProgressPosition,
-  type SaveStatus,
-} from "@/lib/progress";
+import { PROGRESS_DEBOUNCE_MS } from '@/lib/progress';
+import type { ProgressPayload, ProgressPosition, SaveStatus } from '@/lib/progress';
 
 export type ReadingIntent = "read" | "skim";
 
@@ -84,14 +80,14 @@ export function useProgressSaver(bookId: string) {
         // Don't claim "Saved" when the server kept the old continue-here (D050)
         setStatus(skippedCurrent && !opts.intentional ? "idle" : "saved");
         return progress;
-      } catch (err) {
+      } catch (error_) {
         if (!opts.intentional && epochAtSchedule !== epochRef.current) {
           return null;
         }
-        const message = err instanceof Error ? err.message : "Couldn't save progress.";
+        const message = error_ instanceof Error ? error_.message : "Couldn't save progress.";
         setError(message);
         setStatus("error");
-        throw err;
+        throw error_;
       }
     };
 
@@ -127,7 +123,7 @@ export function useProgressSaver(bookId: string) {
     async (position?: ProgressPosition) => {
       clearTimer();
       const pos = position ?? latestRef.current;
-      if (!pos) return null;
+      if (!pos) {return null;}
       latestRef.current = pos;
       // Invalidate any auto-save already in the chain or about to land
       epochRef.current += 1;
@@ -142,7 +138,7 @@ export function useProgressSaver(bookId: string) {
 
   const flushAuto = useCallback(() => {
     clearTimer();
-    if (!dirtyRef.current || !latestRef.current) return;
+    if (!dirtyRef.current || !latestRef.current) {return;}
     void enqueueWrite({
       position: latestRef.current,
       intentional: false,
@@ -152,7 +148,7 @@ export function useProgressSaver(bookId: string) {
 
   useEffect(() => {
     const onHide = () => {
-      if (document.visibilityState === "hidden") flushAuto();
+      if (document.visibilityState === "hidden") {flushAuto();}
     };
     const onPageHide = () => flushAuto();
     document.addEventListener("visibilitychange", onHide);

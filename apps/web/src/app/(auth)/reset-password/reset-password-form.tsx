@@ -34,7 +34,7 @@ export function ResetPasswordForm() {
 
   async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pending || !token) return;
+    if (pending || !token) {return;}
     const form = new FormData(event.currentTarget);
     const password = String(form.get("password"));
     if (password !== String(form.get("confirm"))) {

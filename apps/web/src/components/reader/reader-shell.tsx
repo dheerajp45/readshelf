@@ -18,10 +18,8 @@ import {
   StickyNote,
 } from "lucide-react";
 import { toast } from "sonner";
-import {
-  AnnotationsPanel,
-  type AnnotationsTab,
-} from "@/components/reader/annotations-panel";
+import { AnnotationsPanel } from '@/components/reader/annotations-panel';
+import type { AnnotationsTab } from '@/components/reader/annotations-panel';
 import { EpubReader } from "@/components/reader/epub-reader";
 import { LogReadingDialog } from "@/components/reader/log-reading-dialog";
 import { PdfReader } from "@/components/reader/pdf-reader";
@@ -43,25 +41,19 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useProgressSaver, type ReadingIntent } from "@/hooks/use-progress-saver";
+import { useProgressSaver } from '@/hooks/use-progress-saver';
+import type { ReadingIntent } from '@/hooks/use-progress-saver';
 import { useReadingSession } from "@/hooks/use-reading-session";
 import { useSyncPoll } from "@/hooks/use-sync-poll";
-import { api, type Book, type Bookmark, type Highlight } from "@/lib/api";
+import { api } from '@/lib/api';
+import type { Book, Bookmark, Highlight } from '@/lib/api';
 import { downloadBookFile } from "@/lib/download-book";
 import { newIdempotencyKey } from "@/lib/idempotency";
-import {
-  formatPlaceLabel,
-  formatProgressLabel,
-  isPdfPosition,
-  percentFromPosition,
-  type EpubPosition,
-  type ProgressPayload,
-  type ProgressPosition,
-  type SaveStatus,
-} from "@/lib/progress";
+import { formatPlaceLabel, formatProgressLabel, isPdfPosition, percentFromPosition } from '@/lib/progress';
+import type { EpubPosition, ProgressPayload, ProgressPosition, SaveStatus } from '@/lib/progress';
 import { cn } from "@/lib/utils";
 
-type ReaderBook = Book & { spineCharCounts?: number[] };
+type ReaderBook = Book & { spineCharCounts?: Array<number> };
 
 type TextSelection = { text: string; position: Record<string, unknown> };
 
@@ -74,8 +66,8 @@ export function ReaderShell({ bookId }: { bookId: string }) {
   const [downloadPct, setDownloadPct] = useState(0);
   const [initialProgress, setInitialProgress] = useState<ProgressPayload | null>(null);
   const [livePosition, setLivePosition] = useState<ProgressPosition | null>(null);
-  const [highlights, setHighlights] = useState<Highlight[]>([]);
-  const [bookmarks, setBookmarks] = useState<Bookmark[]>([]);
+  const [highlights, setHighlights] = useState<Array<Highlight>>([]);
+  const [bookmarks, setBookmarks] = useState<Array<Bookmark>>([]);
   const [tocOpen, setTocOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [annotationsOpen, setAnnotationsOpen] = useState(false);
@@ -98,26 +90,26 @@ export function ReaderShell({ bookId }: { bookId: string }) {
 
   const mergeAnnotations = useCallback(
     (args: {
-      highlightsUpsert: Highlight[];
-      highlightDeletedIds: string[];
-      bookmarksUpsert: Bookmark[];
-      bookmarkDeletedIds: string[];
-      notesUpsert: unknown[];
-      noteDeletedIds: string[];
+      highlightsUpsert: Array<Highlight>;
+      highlightDeletedIds: Array<string>;
+      bookmarksUpsert: Array<Bookmark>;
+      bookmarkDeletedIds: Array<string>;
+      notesUpsert: Array<unknown>;
+      noteDeletedIds: Array<string>;
     }) => {
       if (args.highlightsUpsert.length || args.highlightDeletedIds.length) {
         setHighlights((prev) => {
           const map = new Map(prev.map((h) => [h.id, h]));
-          for (const id of args.highlightDeletedIds) map.delete(id);
-          for (const h of args.highlightsUpsert) map.set(h.id, h);
+          for (const id of args.highlightDeletedIds) {map.delete(id);}
+          for (const h of args.highlightsUpsert) {map.set(h.id, h);}
           return [...map.values()];
         });
       }
       if (args.bookmarksUpsert.length || args.bookmarkDeletedIds.length) {
         setBookmarks((prev) => {
           const map = new Map(prev.map((b) => [b.id, b]));
-          for (const id of args.bookmarkDeletedIds) map.delete(id);
-          for (const b of args.bookmarksUpsert) map.set(b.id, b);
+          for (const id of args.bookmarkDeletedIds) {map.delete(id);}
+          for (const b of args.bookmarksUpsert) {map.set(b.id, b);}
           return [...map.values()];
         });
       }
@@ -160,8 +152,8 @@ export function ReaderShell({ bookId }: { bookId: string }) {
 
   const refreshAnnotations = useCallback(async () => {
     const [{ highlights: hl }, { bookmarks: bm }] = await Promise.all([
-      api<{ highlights: Highlight[] }>(`/books/${bookId}/highlights`),
-      api<{ bookmarks: Bookmark[] }>(`/books/${bookId}/bookmarks`),
+      api<{ highlights: Array<Highlight> }>(`/books/${bookId}/highlights`),
+      api<{ bookmarks: Array<Bookmark> }>(`/books/${bookId}/bookmarks`),
     ]);
     setHighlights(hl);
     setBookmarks(bm);
@@ -176,7 +168,7 @@ export function ReaderShell({ bookId }: { bookId: string }) {
           api<{ book: ReaderBook }>(`/books/${bookId}`),
           api<{ progress: ProgressPayload | null }>(`/books/${bookId}/progress`),
         ]);
-        if (cancelled) return;
+        if (cancelled) {return;}
         setBook(meta);
         if (progress) {
           setInitialProgress(progress);
@@ -184,26 +176,26 @@ export function ReaderShell({ bookId }: { bookId: string }) {
           setLivePosition(progress.currentPosition);
         }
         const file = await downloadBookFile(bookId, (loaded, total) => {
-          if (cancelled) return;
+          if (cancelled) {return;}
           setDownloadPct(total && total > 0 ? Math.min(100, Math.round((loaded / total) * 100)) : 0);
         });
-        if (cancelled) return;
+        if (cancelled) {return;}
         if (file.format !== meta.format) {
           setLoadError("This file doesn't match the book format in your library.");
           return;
         }
         setBytes(file.bytes);
         const [{ highlights: hl }, { bookmarks: bm }] = await Promise.all([
-          api<{ highlights: Highlight[] }>(`/books/${bookId}/highlights`),
-          api<{ bookmarks: Bookmark[] }>(`/books/${bookId}/bookmarks`),
+          api<{ highlights: Array<Highlight> }>(`/books/${bookId}/highlights`),
+          api<{ bookmarks: Array<Bookmark> }>(`/books/${bookId}/bookmarks`),
         ]);
         if (!cancelled) {
           setHighlights(hl);
           setBookmarks(bm);
         }
-      } catch (err) {
+      } catch (error_) {
         if (!cancelled) {
-          setLoadError(err instanceof Error ? err.message : "Couldn't open this book.");
+          setLoadError(error_ instanceof Error ? error_.message : "Couldn't open this book.");
         }
       }
     })();
@@ -253,8 +245,8 @@ export function ReaderShell({ bookId }: { bookId: string }) {
       setAnnotationsTab("bookmarks");
       setAnnotationsOpen(true);
       toast.success(`Bookmarked ${place}`);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Couldn't add bookmark.");
+    } catch (error_) {
+      toast.error(error_ instanceof Error ? error_.message : "Couldn't add bookmark.");
     } finally {
       setBookmarkSaving(false);
     }
@@ -272,7 +264,7 @@ export function ReaderShell({ bookId }: { bookId: string }) {
   }
 
   async function saveNote() {
-    if (!noteBody.trim() || !livePosition) return;
+    if (!noteBody.trim() || !livePosition) {return;}
     setNoteSaving(true);
     try {
       await api(`/books/${bookId}/notes`, {
@@ -283,8 +275,8 @@ export function ReaderShell({ bookId }: { bookId: string }) {
       toast.success("Note saved");
       setNoteBody("");
       setNoteOpen(false);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Couldn't save note.");
+    } catch (error_) {
+      toast.error(error_ instanceof Error ? error_.message : "Couldn't save note.");
     } finally {
       setNoteSaving(false);
     }
@@ -310,8 +302,8 @@ export function ReaderShell({ bookId }: { bookId: string }) {
       setLastSelection(null);
       window.getSelection()?.removeAllRanges();
       await refreshAnnotations();
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Couldn't save highlight.");
+    } catch (error_) {
+      toast.error(error_ instanceof Error ? error_.message : "Couldn't save highlight.");
     } finally {
       setHighlightSaving(false);
     }
@@ -441,7 +433,7 @@ export function ReaderShell({ bookId }: { bookId: string }) {
                 : null
             }
             highlights={highlights.filter(
-              (h): h is Highlight & { position: { page: number; rects?: { x: number; y: number; w: number; h: number }[] } } =>
+              (h): h is Highlight & { position: { page: number; rects?: Array<{ x: number; y: number; w: number; h: number }> } } =>
                 typeof h.position === "object" &&
                 h.position !== null &&
                 "page" in h.position,
@@ -749,9 +741,9 @@ function ReaderTopBar(props: {
 }
 
 function statusLabel(status: SaveStatus, error?: string | null): string {
-  if (status === "pending") return " · Saving soon…";
-  if (status === "saving") return " · Saving…";
-  if (status === "saved") return " · Saved";
-  if (status === "error") return error ? ` · ${error}` : " · Couldn't save";
+  if (status === "pending") {return " · Saving soon…";}
+  if (status === "saving") {return " · Saving…";}
+  if (status === "saved") {return " · Saved";}
+  if (status === "error") {return error ? ` · ${error}` : " · Couldn't save";}
   return "";
 }

@@ -1,6 +1,6 @@
 /** 41_234_567 → "39.3 MB" */
 export function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024) {return `${bytes} B`;}
   const units = ["KB", "MB", "GB"];
   let value = bytes / 1024;
   let unit = 0;
@@ -20,6 +20,6 @@ export function formatDate(iso: string): string {
 /** Stable small hash → pick a cover color for a book. */
 export function hashToIndex(value: string, buckets: number): number {
   let hash = 0;
-  for (let i = 0; i < value.length; i++) hash = (hash * 31 + value.charCodeAt(i)) | 0;
+  for (let i = 0; i < value.length; i++) {hash = (hash * 31 + value.charCodeAt(i)) | 0;}
   return Math.abs(hash) % buckets;
 }

@@ -75,14 +75,14 @@ export async function headObjectSize(key: string): Promise<number | null> {
     const result = await requireClient().send(new HeadObjectCommand({ Bucket: bucket(), Key: key }));
     return result.ContentLength ?? 0;
   } catch (error) {
-    if (isNotFound(error)) return null;
+    if (isNotFound(error)) {return null;}
     throw error;
   }
 }
 
 export async function getObjectBytes(key: string): Promise<Uint8Array> {
   const result = await requireClient().send(new GetObjectCommand({ Bucket: bucket(), Key: key }));
-  if (!result.Body) throw new Error(`Empty body for object ${key}`);
+  if (!result.Body) {throw new Error(`Empty body for object ${key}`);}
   return result.Body.transformToByteArray();
 }
 
@@ -92,7 +92,7 @@ export async function deleteObject(key: string): Promise<void> {
 }
 
 function isNotFound(error: unknown): boolean {
-  if (typeof error !== "object" || error === null) return false;
+  if (typeof error !== "object" || error === null) {return false;}
   const e = error as { name?: string; $metadata?: { httpStatusCode?: number } };
   return e.name === "NotFound" || e.name === "NoSuchKey" || e.$metadata?.httpStatusCode === 404;
 }

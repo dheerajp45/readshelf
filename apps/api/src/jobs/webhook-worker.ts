@@ -33,11 +33,11 @@ export async function runWebhookWorkerOnce(): Promise<number> {
 
 export function startWebhookWorker(): () => void {
   const tick = async () => {
-    if (running) return;
+    if (running) {return;}
     running = true;
     try {
       const n = await runWebhookWorkerOnce();
-      if (n > 0) console.log(`[webhooks] processed ${n} outbox row(s)`);
+      if (n > 0) {console.log(`[webhooks] processed ${n} outbox row(s)`);}
     } catch (error) {
       console.error("[webhooks] worker tick failed", error);
     } finally {

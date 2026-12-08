@@ -15,23 +15,23 @@ function isPrivateOrLocalIp(ip: string): boolean {
   if (v === 4) {
     const parts = ip.split(".").map(Number);
     const [a, b] = parts;
-    if (a === 10) return true;
-    if (a === 127) return true;
-    if (a === 0) return true;
-    if (a === 169 && b === 254) return true;
-    if (a === 172 && b !== undefined && b >= 16 && b <= 31) return true;
-    if (a === 192 && b === 168) return true;
-    if (a === 100 && b !== undefined && b >= 64 && b <= 127) return true; // CGNAT
+    if (a === 10) {return true;}
+    if (a === 127) {return true;}
+    if (a === 0) {return true;}
+    if (a === 169 && b === 254) {return true;}
+    if (a === 172 && b !== undefined && b >= 16 && b <= 31) {return true;}
+    if (a === 192 && b === 168) {return true;}
+    if (a === 100 && b !== undefined && b >= 64 && b <= 127) {return true;} // CGNAT
     return false;
   }
   if (v === 6) {
     const lower = ip.toLowerCase();
-    if (lower === "::1") return true;
-    if (lower.startsWith("fc") || lower.startsWith("fd")) return true; // ULA
-    if (lower.startsWith("fe80:")) return true; // link-local
+    if (lower === "::1") {return true;}
+    if (lower.startsWith("fc") || lower.startsWith("fd")) {return true;} // ULA
+    if (lower.startsWith("fe80:")) {return true;} // link-local
     if (lower.startsWith("::ffff:")) {
       const mapped = lower.slice("::ffff:".length);
-      if (isIP(mapped) === 4) return isPrivateOrLocalIp(mapped);
+      if (isIP(mapped) === 4) {return isPrivateOrLocalIp(mapped);}
     }
     return false;
   }
@@ -72,7 +72,7 @@ export async function assertWebhookUrlSafeToFetch(raw: string): Promise<URL> {
     }
     return url;
   }
-  let records: string[];
+  let records: Array<string>;
   try {
     const result = await lookup(host, { all: true, verbatim: true });
     records = result.map((r) => r.address);

@@ -13,7 +13,7 @@ book-reading/
 ├── neon.ts                  # Neon infrastructure as code: Postgres + private bucket `books` (D100)
 ├── .neon                    # linked Neon org/project/branch (gitignored)
 ├── .env.local               # Neon env pulled by `neon deploy` (gitignored, D100)
-├── eslint/prettier config   # ESLint + Prettier (D096)
+├── oxlint/prettier config   # Oxlint (`@cloudflare/oxlint-config`) + Prettier (D096 tooling slot)
 ├── docs/                    # committed design docs (this folder)
 ├── apps/
 │   ├── web/                 # Next.js UI + PWA + readers

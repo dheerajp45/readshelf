@@ -13,7 +13,7 @@ export function VerifyEmailNotice({ email, className }: { email: string; classNa
   const [sent, setSent] = useState(false);
 
   async function resend() {
-    if (pending) return;
+    if (pending) {return;}
     setPending(true);
     const { error } = await authClient.sendVerificationEmail({ email, callbackURL: "/library?verified=1" });
     setPending(false);

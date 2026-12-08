@@ -15,14 +15,14 @@ export const FORMAT_MIME: Record<BookFormat, string> = {
 /** Format from the file name. The real check happens at finalize with magic bytes (D032). */
 export function formatFromFileName(fileName: string): BookFormat | null {
   const lower = fileName.toLowerCase();
-  if (lower.endsWith(".pdf")) return "pdf";
-  if (lower.endsWith(".epub")) return "epub";
+  if (lower.endsWith(".pdf")) {return "pdf";}
+  if (lower.endsWith(".epub")) {return "epub";}
   return null;
 }
 
 /** "My Book (2nd ed).pdf" → "My Book (2nd ed)" — used when the file has no title metadata. */
 export function titleFromFileName(fileName: string): string {
-  const base = fileName.replace(/\.[^.]+$/, "").replace(/[_]+/g, " ").trim();
+  const base = fileName.replace(/\.[^.]+$/, "").replaceAll(/[_]+/g, " ").trim();
   return base.length > 0 ? base.slice(0, 300) : "Untitled";
 }
 
@@ -30,7 +30,7 @@ type SizedBook = { byteSize: number };
 type SizedPending = { declaredSize: number; expiresAt: Date };
 
 /** Quota usage = finalized books + unexpired pending uploads (D088). */
-export function computeUsedBytes(books: SizedBook[], pending: SizedPending[], now: Date): number {
+export function computeUsedBytes(books: Array<SizedBook>, pending: Array<SizedPending>, now: Date): number {
   const booksBytes = books.reduce((sum, b) => sum + b.byteSize, 0);
   const pendingBytes = pending
     .filter((p) => p.expiresAt.getTime() > now.getTime())

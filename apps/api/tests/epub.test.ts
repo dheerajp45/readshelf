@@ -33,7 +33,7 @@ function buildEpub(extra: Record<string, string> = {}): Uint8Array {
     "OEBPS/Text/ch 1.xhtml": strToU8(chapter("Hello world")),
     "OEBPS/Text/ch2.xhtml": strToU8(chapter("Second &amp; last")),
   };
-  for (const [path, content] of Object.entries(extra)) files[path] = strToU8(content);
+  for (const [path, content] of Object.entries(extra)) {files[path] = strToU8(content);}
   return zipSync(files);
 }
 

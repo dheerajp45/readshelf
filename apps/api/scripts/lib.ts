@@ -30,7 +30,7 @@ export function performer(values: Record<string, unknown>): string {
 
 export async function confirm(summary: string, skip: boolean): Promise<void> {
   console.log(`\n${summary}\n`);
-  if (skip) return;
+  if (skip) {return;}
   const rl = createInterface({ input: process.stdin, output: process.stdout });
   const answer = await rl.question('Type "yes" to continue: ');
   rl.close();

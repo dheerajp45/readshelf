@@ -8,7 +8,7 @@
 export const MAX_WEBHOOK_ENDPOINTS = 5;
 
 /** Per-attempt HTTP timeout for webhook delivery (D066). */
-export const WEBHOOK_DELIVERY_TIMEOUT_MS = 8_000;
+export const WEBHOOK_DELIVERY_TIMEOUT_MS = 8000;
 
 /** Cap retries with exponential backoff (D060). */
 export const WEBHOOK_MAX_ATTEMPTS = 8;
@@ -41,12 +41,12 @@ export const ALL_WEBHOOK_EVENT_TYPES = [
 export type WebhookEventType = (typeof ALL_WEBHOOK_EVENT_TYPES)[number];
 
 export function isWebhookEventType(value: string): value is WebhookEventType {
-  return (ALL_WEBHOOK_EVENT_TYPES as readonly string[]).includes(value);
+  return (ALL_WEBHOOK_EVENT_TYPES as ReadonlyArray<string>).includes(value);
 }
 
 /** Backoff after attempt N failed (1-based). Caps at 1 hour. */
 export function webhookBackoffMs(attempt: number): number {
   const hour = 60 * 60 * 1000;
-  if (attempt >= 12) return hour;
+  if (attempt >= 12) {return hour;}
   return Math.min(hour, 1000 * 2 ** attempt);
 }

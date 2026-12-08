@@ -94,7 +94,7 @@ export function parseCssColor(value: string): Rgb | null {
   const m = value.match(
     /rgba?\(\s*([\d.]+)[%]?\s*[, ]\s*([\d.]+)[%]?\s*[, ]\s*([\d.]+)[%]?(?:\s*[,/]\s*([\d.]+)%?)?\s*\)/i,
   );
-  if (!m) return null;
+  if (!m) {return null;}
   return {
     r: Number(m[1]),
     g: Number(m[2]),
@@ -116,7 +116,7 @@ export function relativeLuminance(rgb: Rgb): number {
 
 export function restoreNeutralInk(doc: Document) {
   for (const node of doc.querySelectorAll(`[${RS_INK_ATTR}]`)) {
-    if (!(node instanceof HTMLElement)) continue;
+    if (!(node instanceof HTMLElement)) {continue;}
     node.style.removeProperty("color");
     node.style.removeProperty("-webkit-text-fill-color");
     node.removeAttribute(RS_INK_ATTR);
@@ -131,19 +131,19 @@ export function retintNeutralInk(doc: Document, fg: string) {
   restoreNeutralInk(doc);
   const view = doc.defaultView;
   const root = doc.body;
-  if (!view || !root) return;
+  if (!view || !root) {return;}
 
   for (const node of root.querySelectorAll("*")) {
-    if (!(node instanceof HTMLElement)) continue;
+    if (!(node instanceof HTMLElement)) {continue;}
     const tag = node.tagName;
     if (tag === "IMG" || tag === "SVG" || tag === "VIDEO" || tag === "CANVAS" || tag === "SOURCE") {
       continue;
     }
     const computed = view.getComputedStyle(node);
     const rgb = parseCssColor(computed.color);
-    if (!rgb || rgb.a < 0.05) continue;
-    if (!isNeutralInk(rgb)) continue;
-    if (relativeLuminance(rgb) >= 0.55) continue;
+    if (!rgb || rgb.a < 0.05) {continue;}
+    if (!isNeutralInk(rgb)) {continue;}
+    if (relativeLuminance(rgb) >= 0.55) {continue;}
     node.style.setProperty("color", fg, "important");
     node.setAttribute(RS_INK_ATTR, "1");
   }
@@ -162,7 +162,7 @@ export function paintThemeIntoContents(contents: EpubContentsLike, settings: Epu
     if (!style) {
       style = doc.createElement("style");
       style.id = THEME_STYLE_ID;
-      (doc.head ?? doc.documentElement).appendChild(style);
+      (doc.head ?? doc.documentElement).append(style);
     }
     style.textContent = css;
     if (settings.theme === "light") {
@@ -188,11 +188,11 @@ export function paintThemeIntoContents(contents: EpubContentsLike, settings: Epu
 export function safeDestroyEpubBook(book: object): void {
   const dead = () => Promise.reject(new Error("Book destroyed"));
   const b = book as {
-    load?: (...args: unknown[]) => unknown;
-    request?: (...args: unknown[]) => unknown;
+    load?: (...args: Array<unknown>) => unknown;
+    request?: (...args: Array<unknown>) => unknown;
     destroy?: () => void;
-    archive?: { request?: (...args: unknown[]) => unknown } | null;
-    resources?: { replaceCss?: (...args: unknown[]) => unknown } | null;
+    archive?: { request?: (...args: Array<unknown>) => unknown } | null;
+    resources?: { replaceCss?: (...args: Array<unknown>) => unknown } | null;
   };
   b.load = dead;
   b.request = dead;

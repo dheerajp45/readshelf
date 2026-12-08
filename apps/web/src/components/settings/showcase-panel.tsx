@@ -25,7 +25,7 @@ type ShowcasePayload = {
     username: string | null;
     displayName: string;
   };
-  books: ShowcaseBook[];
+  books: Array<ShowcaseBook>;
 };
 
 const showcaseQueryKey = ["showcase"] as const;
@@ -56,7 +56,7 @@ export function ShowcasePanel() {
     usernameDraft !== null ? usernameDraft : (data?.showcase.username ?? "");
 
   async function toggleBook(book: ShowcaseBook, visible: boolean) {
-    if (busyBookId) return;
+    if (busyBookId) {return;}
     setBusyBookId(book.id);
     try {
       await api(`/books/${book.id}/showcase`, {
@@ -64,19 +64,19 @@ export function ShowcasePanel() {
         body: { visible },
       });
       void queryClient.invalidateQueries({ queryKey: showcaseQueryKey });
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Couldn't update book.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Couldn't update book.");
     } finally {
       setBusyBookId(null);
     }
   }
 
   function publicUrl(username: string) {
-    if (typeof window === "undefined") return `/u/${username}`;
+    if (typeof window === "undefined") {return `/u/${username}`;}
     return `${window.location.origin}/u/${username}`;
   }
 
-  if (list.isPending) return <Skeleton className="h-40 w-full" />;
+  if (list.isPending) {return <Skeleton className="h-40 w-full" />;}
   if (list.isError) {
     return (
       <p className="text-sm text-destructive">
@@ -84,7 +84,7 @@ export function ShowcasePanel() {
       </p>
     );
   }
-  if (!data) return null;
+  if (!data) {return null;}
 
   const { showcase, books } = data;
   const link = showcase.username ? publicUrl(showcase.username) : null;

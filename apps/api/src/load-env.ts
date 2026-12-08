@@ -1,6 +1,5 @@
 import { existsSync } from "node:fs";
-import { dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { resolve } from "node:path";
 import { config } from "dotenv";
 
 /**
@@ -19,9 +18,9 @@ import { config } from "dotenv";
  */
 /** apps/api — found by walking up to its package.json, so it works from src/ (tsx) and dist/src/ (build). */
 function findApiRoot(): string {
-  let dir = dirname(fileURLToPath(import.meta.url));
+  let dir = import.meta.dirname;
   for (let i = 0; i < 5; i++) {
-    if (existsSync(resolve(dir, "package.json")) && existsSync(resolve(dir, "prisma"))) return dir;
+    if (existsSync(resolve(dir, "package.json")) && existsSync(resolve(dir, "prisma"))) {return dir;}
     dir = resolve(dir, "..");
   }
   return process.cwd();
@@ -33,7 +32,7 @@ const repoRoot = resolve(apiRoot, "..", "..");
 const files = [resolve(apiRoot, ".env"), resolve(repoRoot, ".env.local"), resolve(repoRoot, ".env")].filter(
   (file) => existsSync(file),
 );
-if (files.length > 0) config({ path: files, quiet: true });
+if (files.length > 0) {config({ path: files, quiet: true });}
 
 const aliases: Array<[ours: string, neon: string]> = [
   ["DIRECT_URL", "DATABASE_URL_UNPOOLED"],
@@ -43,5 +42,5 @@ const aliases: Array<[ours: string, neon: string]> = [
   ["S3_SECRET_ACCESS_KEY", "AWS_SECRET_ACCESS_KEY"],
 ];
 for (const [ours, neon] of aliases) {
-  if (!process.env[ours] && process.env[neon]) process.env[ours] = process.env[neon];
+  if (!process.env[ours] && process.env[neon]) {process.env[ours] = process.env[neon];}
 }

@@ -15,7 +15,7 @@ type PublicBook = {
 
 type PublicShowcasePayload = {
   profile: { username: string; displayName: string };
-  books: PublicBook[];
+  books: Array<PublicBook>;
 };
 
 export function PublicShowcase({ username }: { username: string }) {

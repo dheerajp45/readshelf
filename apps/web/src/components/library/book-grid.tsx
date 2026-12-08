@@ -20,7 +20,7 @@ import type { Book } from "@/lib/api";
 import { formatBytes, formatDate } from "@/lib/format";
 import { getDownloadUrl } from "@/lib/queries";
 
-type Props = { books: Book[]; onUpload: () => void; canUpload: boolean };
+type Props = { books: Array<Book>; onUpload: () => void; canUpload: boolean };
 
 export function BookGrid({ books, onUpload, canUpload }: Props) {
   const [editing, setEditing] = useState<Book | null>(null);

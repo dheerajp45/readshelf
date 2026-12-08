@@ -16,8 +16,8 @@ export const { useSession, signIn, signUp, signOut } = authClient;
 
 /** Turn Better Auth error codes into plain sentences (ui-design skill: say what to do next). */
 export function authErrorMessage(error: { code?: string; message?: string; status?: number } | null): string {
-  if (!error) return "Something went wrong. Try again.";
-  if (error.status === 429) return "Too many attempts. Wait a minute and try again.";
+  if (!error) {return "Something went wrong. Try again.";}
+  if (error.status === 429) {return "Too many attempts. Wait a minute and try again.";}
   switch (error.code) {
     case "INVALID_EMAIL_OR_PASSWORD":
       return "That email and password don't match.";

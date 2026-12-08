@@ -30,7 +30,7 @@ const EVENT_TYPES = [
 type WebhookEndpoint = {
   id: string;
   url: string;
-  subscribedTypes: string[];
+  subscribedTypes: Array<string>;
   enabled: boolean;
   createdAt: string;
   secret?: string;
@@ -43,10 +43,10 @@ export function IntegrationsPanel() {
   const queryClient = useQueryClient();
   const list = useQuery({
     queryKey: hooksQueryKey,
-    queryFn: async () => (await api<{ endpoints: WebhookEndpoint[] }>("/webhooks")).endpoints,
+    queryFn: async () => (await api<{ endpoints: Array<WebhookEndpoint> }>("/webhooks")).endpoints,
   });
   const [url, setUrl] = useState("");
-  const [types, setTypes] = useState<string[]>(["progress.updated"]);
+  const [types, setTypes] = useState<Array<string>>(["progress.updated"]);
   const [revealedSecret, setRevealedSecret] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
@@ -66,30 +66,30 @@ export function IntegrationsPanel() {
   });
 
   async function remove(id: string) {
-    if (busyId) return;
+    if (busyId) {return;}
     setBusyId(id);
     try {
       await api(`/webhooks/${id}`, { method: "DELETE" });
       toast.success("Webhook removed.");
       void queryClient.invalidateQueries({ queryKey: hooksQueryKey });
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Couldn't remove webhook.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Couldn't remove webhook.");
     } finally {
       setBusyId(null);
     }
   }
 
   async function sendTest(id: string) {
-    if (busyId) return;
+    if (busyId) {return;}
     setBusyId(id);
     try {
       const { delivery } = await api<{
         delivery: { ok: boolean; statusCode: number | null; error: string | null };
       }>(`/webhooks/${id}/test`, { method: "POST", body: {} });
-      if (delivery.ok) toast.success(`Test delivered (HTTP ${delivery.statusCode}).`);
-      else toast.error(delivery.error ?? "Test delivery failed.");
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Couldn't send test.");
+      if (delivery.ok) {toast.success(`Test delivered (HTTP ${delivery.statusCode}).`);}
+      else {toast.error(delivery.error ?? "Test delivery failed.");}
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Couldn't send test.");
     } finally {
       setBusyId(null);
     }
@@ -142,7 +142,7 @@ export function IntegrationsPanel() {
         className="mb-6 grid max-w-lg gap-3"
         onSubmit={(e) => {
           e.preventDefault();
-          if (!url.trim() || types.length === 0 || create.isPending) return;
+          if (!url.trim() || types.length === 0 || create.isPending) {return;}
           create.mutate();
         }}
       >

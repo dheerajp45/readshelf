@@ -1,7 +1,7 @@
 const STORAGE_KEY = "readshelf.deviceId";
 
 export function readStoredDeviceId(): string | null {
-  if (typeof window === "undefined") return null;
+  if (typeof window === "undefined") {return null;}
   try {
     return localStorage.getItem(STORAGE_KEY);
   } catch {

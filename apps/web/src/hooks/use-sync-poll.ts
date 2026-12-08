@@ -3,11 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
 import { SYNC_POLL_MS, ensureDeviceRegistered, readStoredDeviceId } from "@/lib/device";
-import {
-  formatPlaceLabel,
-  positionFromUnknown,
-  type ProgressPosition,
-} from "@/lib/progress";
+import { formatPlaceLabel, positionFromUnknown } from '@/lib/progress';
+import type { ProgressPosition } from '@/lib/progress';
 import type { Bookmark, Highlight, Note } from "@/lib/api";
 
 export type SyncProgressRow = {
@@ -30,7 +27,7 @@ export type OtherDeviceBanner = {
 
 type SyncPayload = {
   cursor: number;
-  progress: SyncProgressRow[];
+  progress: Array<SyncProgressRow>;
   highlights: Array<Highlight & { deletedAt: string | null; bookId: string }>;
   bookmarks: Array<Bookmark & { deletedAt: string | null; bookId: string }>;
   notes: Array<Note & { deletedAt: string | null; bookId: string }>;
@@ -61,12 +58,12 @@ type Args = {
   /** Live position on this device — used to decide if a banner is needed (D092). */
   livePosition: ProgressPosition | null;
   onAnnotations?: (args: {
-    highlightsUpsert: Highlight[];
-    highlightDeletedIds: string[];
-    bookmarksUpsert: Bookmark[];
-    bookmarkDeletedIds: string[];
-    notesUpsert: Note[];
-    noteDeletedIds: string[];
+    highlightsUpsert: Array<Highlight>;
+    highlightDeletedIds: Array<string>;
+    bookmarksUpsert: Array<Bookmark>;
+    bookmarkDeletedIds: Array<string>;
+    notesUpsert: Array<Note>;
+    noteDeletedIds: Array<string>;
   }) => void;
 };
 
@@ -97,14 +94,14 @@ export function useSyncPoll({ bookId, livePosition, onAnnotations }: Args) {
     void (async () => {
       try {
         const device = await ensureDeviceRegistered();
-        if (cancelled) return;
+        if (cancelled) {return;}
         selfDeviceId.current = device.id;
       } catch {
         // offline / auth — poll will retry after register works
       }
 
       const tick = async () => {
-        if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+        if (typeof document !== "undefined" && document.visibilityState === "hidden") {return;}
         try {
           if (!readStoredDeviceId()) {
             const device = await ensureDeviceRegistered();
@@ -117,12 +114,12 @@ export function useSyncPoll({ bookId, livePosition, onAnnotations }: Args) {
           const openBookId = bookRef.current;
           if (openBookId) {
             for (const row of payload.progress) {
-              if (row.bookId !== openBookId) continue;
-              if (row.lastDeviceId && row.lastDeviceId === selfDeviceId.current) continue;
+              if (row.bookId !== openBookId) {continue;}
+              if (row.lastDeviceId && row.lastDeviceId === selfDeviceId.current) {continue;}
               const remote = positionFromUnknown(row.currentPosition);
               const local = liveRef.current;
-              if (!remote || !local) continue;
-              if (JSON.stringify(remote) === JSON.stringify(local)) continue;
+              if (!remote || !local) {continue;}
+              if (JSON.stringify(remote) === JSON.stringify(local)) {continue;}
               setBanner({
                 bookId: openBookId,
                 position: remote,
@@ -156,7 +153,7 @@ export function useSyncPoll({ bookId, livePosition, onAnnotations }: Args) {
 
     return () => {
       cancelled = true;
-      if (timer) clearInterval(timer);
+      if (timer) {clearInterval(timer);}
     };
   }, []);
 

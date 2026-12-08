@@ -42,7 +42,7 @@ export async function withIdempotency(req: Request, res: Response, next: NextFun
         fingerprint,
         status,
         body: (body ?? null) as never,
-      }).catch((err) => console.error("[idempotency] save failed", err));
+      }).catch((error) => console.error("[idempotency] save failed", error));
       return originalJson(body);
     }) as typeof res.json;
 

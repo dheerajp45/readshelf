@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import ePub, { type Book, type NavItem, type Rendition } from "epubjs";
+import ePub from 'epubjs';
+import type { Book, NavItem, Rendition } from 'epubjs';
 import { ALargeSmall, ChevronLeft, ChevronRight } from "lucide-react";
 import { EpubDisplayOptions } from "@/components/reader/epub-display-options";
 import type {
@@ -24,14 +25,8 @@ import {
   waitForElementSize,
   waitForEpubLayout,
 } from "@/components/reader/epub-open";
-import {
-  FONT_STACKS,
-  THEME_STYLES,
-  paintThemeIntoContents,
-  safeDestroyEpubBook,
-  themeCss,
-  type EpubContentsLike,
-} from "@/components/reader/epub-theme";
+import { FONT_STACKS, THEME_STYLES, paintThemeIntoContents, safeDestroyEpubBook, themeCss } from '@/components/reader/epub-theme';
+import type { EpubContentsLike } from '@/components/reader/epub-theme';
 import { Button } from "@/components/ui/button";
 import type { Highlight, HighlightColor } from "@/lib/api";
 import { HIGHLIGHT_FILL } from "@/lib/highlight-colors";
@@ -49,8 +44,8 @@ type Props = {
   data: ArrayBuffer;
   initial: EpubPosition | null;
   /** Server spine character counts (D084) — needed for in-chapter save/compare. */
-  spineCharCounts?: number[];
-  highlights: EpubHighlight[];
+  spineCharCounts?: Array<number>;
+  highlights: Array<EpubHighlight>;
   onPosition: (position: EpubPosition) => void;
   tocOpen: boolean;
   onTocOpenChange: (open: boolean) => void;
@@ -96,10 +91,10 @@ function applyReaderChrome(rendition: Rendition, settings: EpubDisplaySettings) 
   rendition.themes.fontSize(`${fontPct}%`);
 
   const contentsList = (
-    rendition as Rendition & { getContents?: () => EpubContentsLike[] }
+    rendition as Rendition & { getContents?: () => Array<EpubContentsLike> }
   ).getContents?.();
   if (Array.isArray(contentsList)) {
-    for (const c of contentsList) paintThemeIntoContents(c, settings);
+    for (const c of contentsList) {paintThemeIntoContents(c, settings);}
   }
 }
 
@@ -120,7 +115,7 @@ export function EpubReader({
   const paintedRef = useRef<Map<string, string>>(new Map());
   const lastCfiRef = useRef<string | null>(initial?.cfi ?? null);
   const spineCountsRef = useRef(spineCharCounts);
-  const [toc, setToc] = useState<NavItem[]>([]);
+  const [toc, setToc] = useState<Array<NavItem>>([]);
   const [error, setError] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
   const [displayOpen, setDisplayOpen] = useState(false);
@@ -171,7 +166,7 @@ export function EpubReader({
 
   useEffect(() => {
     const host = hostRef.current;
-    if (!host) return;
+    if (!host) {return;}
     let cancelled = false;
     openingRef.current = true;
     setReady(false);
@@ -186,10 +181,10 @@ export function EpubReader({
     void (async () => {
       try {
         await book.ready;
-        if (cancelled) return;
+        if (cancelled) {return;}
 
         const size = await waitForElementSize(host, { cancelled: () => cancelled });
-        if (cancelled) return;
+        if (cancelled) {return;}
 
         const rendition = book.renderTo(host, {
           width: size.width,
@@ -236,14 +231,14 @@ export function EpubReader({
           lastCfiRef.current = location.start.cfi;
           // Opening/restore relocated events must not auto-save — they often fire at
           // chapter top and would clobber a mid-chapter continue-here (D050).
-          if (openingRef.current) return;
+          if (openingRef.current) {return;}
 
           const spineIndex = location.start.index;
           const counted = spineCountsRef.current[spineIndex];
           const chapterLen = typeof counted === "number" && counted > 0 ? counted : 10_000;
           const contentsList = (
             rendition as Rendition & {
-              getContents?: () => EpubContentsPos[] | EpubContentsPos;
+              getContents?: () => Array<EpubContentsPos> | EpubContentsPos;
             }
           ).getContents?.();
           const first = Array.isArray(contentsList) ? contentsList[0] : contentsList;
@@ -284,13 +279,13 @@ export function EpubReader({
                 atEnd?: boolean;
               }
             | null;
-          if (loc?.start?.cfi) reportPosition(loc as never);
+          if (loc?.start?.cfi) {reportPosition(loc as never);}
         };
 
         let scrollTick = false;
         const onStageScroll = () => {
-          if (openingRef.current) return;
-          if (scrollTick) return;
+          if (openingRef.current) {return;}
+          if (scrollTick) {return;}
           scrollTick = true;
           requestAnimationFrame(() => {
             scrollTick = false;
@@ -300,7 +295,7 @@ export function EpubReader({
 
         const bindStageScroll = () => {
           const container = managerContainer() ?? host.querySelector(".epub-container");
-          if (!container || (container as HTMLElement).dataset.rsScrollBound === "1") return;
+          if (!container || (container as HTMLElement).dataset.rsScrollBound === "1") {return;}
           (container as HTMLElement).dataset.rsScrollBound = "1";
           container.addEventListener("scroll", onStageScroll, { passive: true });
         };
@@ -311,7 +306,7 @@ export function EpubReader({
           paintThemeIntoContents(contents, displayRef.current);
           bindStageScroll();
           const win = contents.window;
-          if (win) win.addEventListener("scroll", onStageScroll, { passive: true });
+          if (win) {win.addEventListener("scroll", onStageScroll, { passive: true });}
           // McGraw-style chapters scroll an inner overflow:auto node, not the stage
           const inner = findScrollableElement(contents.document ?? win?.document);
           if (inner && inner.dataset.rsScrollBound !== "1") {
@@ -324,14 +319,14 @@ export function EpubReader({
 
         rendition.on("selected", (cfiRange: string, contents: { window?: Window }) => {
           const text = contents.window?.getSelection()?.toString().trim() ?? "";
-          if (!text) return;
+          if (!text) {return;}
           const loc = rendition.currentLocation() as { start?: { index?: number } } | null;
           const spineIndex = loc?.start?.index ?? 0;
           onTextSelectedRef.current?.({ text, cfiRange, spineIndex });
         });
 
         const nav = await book.loaded.navigation;
-        if (cancelled) return;
+        if (cancelled) {return;}
         setToc(nav.toc ?? []);
 
         const resume = lastCfiRef.current ?? initial?.cfi;
@@ -343,7 +338,7 @@ export function EpubReader({
           spineIndex: initial?.spineIndex,
         });
 
-        if (cancelled) return;
+        if (cancelled) {return;}
 
         // Do NOT resize here — that clears views before location sticks (epub.js #1384).
         if (!hostHasEpubContent(host)) {
@@ -353,7 +348,7 @@ export function EpubReader({
         // scrolled-doc often paints at chapter top even when display(cfi) "succeeded".
         // Wait for iframe expand, re-apply CFI, then force scroll from charOffset.
         await waitForEpubLayout({ cancelled: () => cancelled });
-        if (cancelled) return;
+        if (cancelled) {return;}
 
         if (resume) {
           try {
@@ -378,7 +373,7 @@ export function EpubReader({
           for (let i = 0; i < 8 && !cancelled; i++) {
             const contentsList = (
               rendition as Rendition & {
-                getContents?: () => EpubContentsPos[] | EpubContentsPos;
+                getContents?: () => Array<EpubContentsPos> | EpubContentsPos;
               }
             ).getContents?.();
             const first = Array.isArray(contentsList) ? contentsList[0] : contentsList;
@@ -394,7 +389,7 @@ export function EpubReader({
                 charOffset: initial.charOffset,
                 chapterLen,
               });
-            if (applied) break;
+            if (applied) {break;}
             await waitForEpubLayout({ cancelled: () => cancelled, attempts: 1 });
           }
         }
@@ -409,7 +404,7 @@ export function EpubReader({
         }
       } catch {
         openingRef.current = false;
-        if (!cancelled) setError("Couldn't open this EPUB.");
+        if (!cancelled) {setError("Couldn't open this EPUB.");}
       }
     })();
 
@@ -435,16 +430,16 @@ export function EpubReader({
 
   useEffect(() => {
     const rendition = renditionRef.current;
-    if (!ready || !rendition || openingRef.current) return;
+    if (!ready || !rendition || openingRef.current) {return;}
     applyReaderChrome(rendition, displayRef.current);
   }, [bookTheme, fontPct, fontFace, lineHeightPct, letterSpacing, align, ready]);
 
   useEffect(() => {
     const host = hostRef.current;
-    if (!ready || !host) return;
+    if (!ready || !host) {return;}
 
     const recoverIfBlank = (rendition: Rendition) => {
-      if (hostHasEpubContent(host)) return;
+      if (hostHasEpubContent(host)) {return;}
       const cfi = lastCfiRef.current;
       void rendition.display(cfi || undefined).catch(() => {
         void rendition.display();
@@ -452,12 +447,12 @@ export function EpubReader({
     };
 
     const resize = () => {
-      if (openingRef.current) return;
+      if (openingRef.current) {return;}
       const rendition = renditionRef.current;
-      if (!rendition || typeof rendition.resize !== "function") return;
+      if (!rendition || typeof rendition.resize !== "function") {return;}
       const w = host.clientWidth;
       const h = host.clientHeight;
-      if (w < 80 || h < 120) return;
+      if (w < 80 || h < 120) {return;}
       try {
         rendition.resize(w, h);
         // #1384: resize can wipe views — put the chapter back if the container is empty
@@ -469,7 +464,7 @@ export function EpubReader({
 
     let debounceTimer: ReturnType<typeof setTimeout> | null = null;
     const scheduleResize = () => {
-      if (debounceTimer) clearTimeout(debounceTimer);
+      if (debounceTimer) {clearTimeout(debounceTimer);}
       debounceTimer = setTimeout(resize, 80);
     };
 
@@ -480,17 +475,17 @@ export function EpubReader({
     window.addEventListener("resize", scheduleResize);
     return () => {
       clearTimeout(boot);
-      if (debounceTimer) clearTimeout(debounceTimer);
+      if (debounceTimer) {clearTimeout(debounceTimer);}
       ro.disconnect();
       window.removeEventListener("resize", scheduleResize);
     };
   }, [ready, mode]);
 
   useEffect(() => {
-    if (!jumpTo || !ready) return;
+    if (!jumpTo || !ready) {return;}
     const rendition = renditionRef.current;
     const book = bookRef.current;
-    if (!rendition || !book) return;
+    if (!rendition || !book) {return;}
     void (async () => {
       try {
         if (jumpTo.position.cfi) {
@@ -507,7 +502,7 @@ export function EpubReader({
 
   useEffect(() => {
     const rendition = renditionRef.current;
-    if (!ready || !rendition) return;
+    if (!ready || !rendition) {return;}
 
     const nextIds = new Set(highlights.map((h) => h.id));
     for (const [id, cfi] of paintedRef.current) {
@@ -523,8 +518,8 @@ export function EpubReader({
 
     for (const h of highlights) {
       const cfi = h.position.cfi;
-      if (!cfi) continue;
-      if (paintedRef.current.get(h.id) === cfi) continue;
+      if (!cfi) {continue;}
+      if (paintedRef.current.get(h.id) === cfi) {continue;}
       if (paintedRef.current.has(h.id)) {
         try {
           rendition.annotations.remove(paintedRef.current.get(h.id)!, "highlight");
@@ -552,10 +547,10 @@ export function EpubReader({
   }, [highlights, ready]);
 
   useEffect(() => {
-    if (mode !== "pages") return;
+    if (mode !== "pages") {return;}
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "ArrowRight") void renditionRef.current?.next();
-      if (e.key === "ArrowLeft") void renditionRef.current?.prev();
+      if (e.key === "ArrowRight") {void renditionRef.current?.next();}
+      if (e.key === "ArrowLeft") {void renditionRef.current?.prev();}
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -668,7 +663,7 @@ function TocList({
   onSelect,
   depth = 0,
 }: {
-  items: NavItem[];
+  items: Array<NavItem>;
   onSelect: (href: string) => void;
   depth?: number;
 }) {

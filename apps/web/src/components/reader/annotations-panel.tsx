@@ -12,12 +12,14 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { api, type Bookmark, type Highlight, type HighlightColor, type Note } from "@/lib/api";
+import { api } from '@/lib/api';
+import type { Bookmark, Highlight, HighlightColor, Note } from '@/lib/api';
 import { newIdempotencyKey } from "@/lib/idempotency";
-import { formatPlaceLabel, positionFromUnknown, type ProgressPosition } from "@/lib/progress";
+import { formatPlaceLabel, positionFromUnknown } from '@/lib/progress';
+import type { ProgressPosition } from '@/lib/progress';
 import { cn } from "@/lib/utils";
 
-const COLORS: { id: HighlightColor; className: string; label: string }[] = [
+const COLORS: Array<{ id: HighlightColor; className: string; label: string }> = [
   { id: "yellow", className: "bg-amber-300", label: "Yellow" },
   { id: "green", className: "bg-emerald-300", label: "Green" },
   { id: "blue", className: "bg-sky-300", label: "Blue" },
@@ -54,9 +56,9 @@ export function AnnotationsPanel({
     enabled: open,
     queryFn: async () => {
       const [h, b, n] = await Promise.all([
-        api<{ highlights: Highlight[] }>(`/books/${bookId}/highlights`),
-        api<{ bookmarks: Bookmark[] }>(`/books/${bookId}/bookmarks`),
-        api<{ notes: Note[] }>(`/books/${bookId}/notes`),
+        api<{ highlights: Array<Highlight> }>(`/books/${bookId}/highlights`),
+        api<{ bookmarks: Array<Bookmark> }>(`/books/${bookId}/bookmarks`),
+        api<{ notes: Array<Note> }>(`/books/${bookId}/notes`),
       ]);
       return { highlights: h.highlights, bookmarks: b.bookmarks, notes: n.notes };
     },
@@ -75,8 +77,8 @@ export function AnnotationsPanel({
     try {
       await api(`/highlights/${id}`, { method: "DELETE", idempotencyKey: newIdempotencyKey() });
       await invalidate();
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Couldn't delete.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Couldn't delete.");
     }
   }
 
@@ -88,8 +90,8 @@ export function AnnotationsPanel({
         idempotencyKey: newIdempotencyKey(),
       });
       await invalidate();
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Couldn't update color.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Couldn't update color.");
     }
   }
 
@@ -98,8 +100,8 @@ export function AnnotationsPanel({
       await api(`/bookmarks/${id}`, { method: "DELETE", idempotencyKey: newIdempotencyKey() });
       toast.success("Bookmark removed");
       await invalidate();
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Couldn't delete.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Couldn't delete.");
     }
   }
 
@@ -111,8 +113,8 @@ export function AnnotationsPanel({
         idempotencyKey: newIdempotencyKey(),
       });
       await invalidate();
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Couldn't rename.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Couldn't rename.");
     }
   }
 
@@ -120,8 +122,8 @@ export function AnnotationsPanel({
     try {
       await api(`/notes/${id}`, { method: "DELETE", idempotencyKey: newIdempotencyKey() });
       await invalidate();
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Couldn't delete.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Couldn't delete.");
     }
   }
 
@@ -248,7 +250,7 @@ export function AnnotationsPanel({
                             }
                           }}
                           onKeyDown={(e) => {
-                            if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+                            if (e.key === "Enter") {(e.target as HTMLInputElement).blur();}
                           }}
                         />
                         <Button

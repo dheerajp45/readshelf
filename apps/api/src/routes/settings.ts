@@ -65,7 +65,7 @@ settingsRouter.put("/reading", mutationLimiter, async (req, res) => {
 export const bookSettingsRouter = Router({ mergeParams: true });
 bookSettingsRouter.use(requireSession);
 
-function param(req: { params: Record<string, string | string[] | undefined> }, name: string) {
+function param(req: { params: Record<string, string | Array<string> | undefined> }, name: string) {
   const v = req.params[name];
   return Array.isArray(v) ? v[0] : v;
 }
@@ -78,7 +78,7 @@ bookSettingsRouter.get("/settings", async (req, res) => {
     where: { id: bookId, userId: user.id },
     select: { id: true },
   });
-  if (!book) throw new AppError(404, "BOOK_NOT_FOUND", "This book isn't in your library.");
+  if (!book) {throw new AppError(404, "BOOK_NOT_FOUND", "This book isn't in your library.");}
 
   const row = await prisma.readingSettings.findFirst({
     where: { userId: user.id, bookId, deletedAt: null },
@@ -98,7 +98,7 @@ bookSettingsRouter.put("/settings", mutationLimiter, async (req, res) => {
     where: { id: bookId, userId: user.id },
     select: { id: true },
   });
-  if (!book) throw new AppError(404, "BOOK_NOT_FOUND", "This book isn't in your library.");
+  if (!book) {throw new AppError(404, "BOOK_NOT_FOUND", "This book isn't in your library.");}
 
   const settings = await prisma.$transaction(async (tx) => {
     const syncVersion = await nextSyncVersion(tx, user.id);

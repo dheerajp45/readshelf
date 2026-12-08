@@ -39,12 +39,12 @@ export function encryptSecret(plaintext: string): string {
 
 export function decryptSecret(payload: string): string {
   const parts = payload.split(".");
-  if (parts.length !== 3) throw new Error("Invalid encrypted secret format.");
+  if (parts.length !== 3) {throw new Error("Invalid encrypted secret format.");}
   const [ivB64, tagB64, dataB64] = parts;
   const iv = Buffer.from(ivB64!, "base64url");
   const tag = Buffer.from(tagB64!, "base64url");
   const data = Buffer.from(dataB64!, "base64url");
-  if (iv.length !== IV_LEN || tag.length !== TAG_LEN) throw new Error("Invalid encrypted secret parts.");
+  if (iv.length !== IV_LEN || tag.length !== TAG_LEN) {throw new Error("Invalid encrypted secret parts.");}
   const decipher = createDecipheriv(ALGO, webhookEncryptionKey(), iv);
   decipher.setAuthTag(tag);
   return Buffer.concat([decipher.update(data), decipher.final()]).toString("utf8");

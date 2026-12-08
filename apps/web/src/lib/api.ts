@@ -43,7 +43,7 @@ export async function api<T>(path: string, { body, headers, idempotencyKey, ...i
     throw new ApiError(0, "NETWORK_ERROR", "Can't reach the server. Check your connection and try again.");
   }
 
-  if (response.status === 204) return undefined as T;
+  if (response.status === 204) {return undefined as T;}
 
   const data = await response.json().catch(() => null);
   if (!response.ok) {
@@ -58,9 +58,9 @@ export async function api<T>(path: string, { body, headers, idempotencyKey, ...i
 }
 
 function defaultMessage(status: number): string {
-  if (status === 401) return "Please sign in again.";
-  if (status === 429) return "Too many requests. Wait a moment and try again.";
-  if (status >= 500) return "Something went wrong on our side. Try again in a moment.";
+  if (status === 401) {return "Please sign in again.";}
+  if (status === 429) {return "Too many requests. Wait a moment and try again.";}
+  if (status >= 500) {return "Something went wrong on our side. Try again in a moment.";}
   return "That didn't work. Try again.";
 }
 
@@ -76,7 +76,7 @@ export type Book = {
   totalChars: number | null;
   /** 0–100 from furthest progress; 0 when never opened */
   percentComplete?: number;
-  spineCharCounts?: number[];
+  spineCharCounts?: Array<number>;
   createdAt: string;
   updatedAt: string;
 };

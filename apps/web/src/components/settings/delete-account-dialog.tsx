@@ -28,7 +28,7 @@ export function DeleteAccountDialog() {
 
   async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pending) return;
+    if (pending) {return;}
     const password = String(new FormData(event.currentTarget).get("password"));
     setPending(true);
     setError(null);
@@ -38,8 +38,8 @@ export function DeleteAccountDialog() {
       toast.success("Your account and all its books were deleted.");
       router.replace("/");
       router.refresh();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Couldn't delete the account. Try again.");
+    } catch (error_) {
+      setError(error_ instanceof Error ? error_.message : "Couldn't delete the account. Try again.");
       setPending(false);
     }
   }

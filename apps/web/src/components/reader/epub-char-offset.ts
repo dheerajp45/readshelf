@@ -21,7 +21,7 @@ export type ScrollMetrics = {
 
 /** Steps 3–4 of the shared char-count rule (apps/api extract/text.ts). */
 export function normalizeReaderText(text: string): string {
-  return text.replace(/\s+/g, " ").trim();
+  return text.replaceAll(/\s+/g, " ").trim();
 }
 
 export function countReaderChars(text: string): number {
@@ -45,9 +45,9 @@ export function charOffsetFromContents(args: {
   chapterLen: number;
 }): number | null {
   const { contents, cfi, chapterLen } = args;
-  if (!contents?.document || !cfi || chapterLen <= 0) return null;
+  if (!contents?.document || !cfi || chapterLen <= 0) {return null;}
   const body = contents.content ?? contents.document.body;
-  if (!body || typeof contents.range !== "function") return null;
+  if (!body || typeof contents.range !== "function") {return null;}
 
   let range: Range;
   try {
@@ -55,7 +55,7 @@ export function charOffsetFromContents(args: {
   } catch {
     return null;
   }
-  if (!range) return null;
+  if (!range) {return null;}
 
   try {
     const pre = contents.document.createRange();
@@ -73,7 +73,7 @@ function offsetFromScroll(chapterLen: number, scroll: ScrollMetrics): number | n
     const ratio = Math.min(1, Math.max(0, scroll.scrollTop / maxScroll));
     return Math.min(chapterLen, Math.floor(ratio * chapterLen));
   }
-  if (scroll.atEnd) return chapterLen;
+  if (scroll.atEnd) {return chapterLen;}
   return null;
 }
 
@@ -81,7 +81,7 @@ function offsetFromDisplayed(
   chapterLen: number,
   displayed: { page: number; total: number } | undefined,
 ): number | null {
-  if (!displayed || displayed.total <= 1 || displayed.page < 1) return null;
+  if (!displayed || displayed.total <= 1 || displayed.page < 1) {return null;}
   const ratio = Math.min(1, Math.max(0, (displayed.page - 1) / displayed.total));
   return Math.min(chapterLen, Math.floor(ratio * chapterLen));
 }
@@ -96,19 +96,19 @@ export function charOffsetWithinChapter(args: {
   fromCfi?: number | null;
 }): number {
   const { chapterLen, location, scroll, atEnd, fromCfi } = args;
-  if (chapterLen <= 0) return 0;
+  if (chapterLen <= 0) {return 0;}
 
-  const candidates: number[] = [];
-  if (typeof fromCfi === "number" && fromCfi >= 0) candidates.push(Math.min(chapterLen, fromCfi));
+  const candidates: Array<number> = [];
+  if (typeof fromCfi === "number" && fromCfi >= 0) {candidates.push(Math.min(chapterLen, fromCfi));}
   if (scroll) {
     const fromScroll = offsetFromScroll(chapterLen, scroll);
-    if (fromScroll != null) candidates.push(fromScroll);
+    if (fromScroll !== null && fromScroll !== undefined) {candidates.push(fromScroll);}
   }
   const fromDisplayed = offsetFromDisplayed(chapterLen, location.displayed);
-  if (fromDisplayed != null) candidates.push(fromDisplayed);
+  if (fromDisplayed !== null && fromDisplayed !== undefined) {candidates.push(fromDisplayed);}
 
-  if (candidates.length > 0) return Math.max(...candidates);
-  if (atEnd) return chapterLen;
+  if (candidates.length > 0) {return Math.max(...candidates);}
+  if (atEnd) {return chapterLen;}
   return 0;
 }
 
@@ -120,12 +120,12 @@ function maxScroll(m: ScrollMetrics): number {
 export function readScrollMetrics(
   target: Window | Element | null | undefined,
 ): ScrollMetrics | null {
-  if (!target) return null;
+  if (!target) {return null;}
 
   if (typeof Window !== "undefined" && target instanceof Window) {
     const doc = target.document;
     const el = doc.scrollingElement ?? doc.documentElement;
-    if (!el) return null;
+    if (!el) {return null;}
     return {
       scrollTop: target.scrollY || el.scrollTop || 0,
       scrollHeight: el.scrollHeight || 0,
@@ -151,11 +151,11 @@ export function readScrollMetrics(
 export function findScrollableElement(
   root: Document | Element | null | undefined,
 ): HTMLElement | null {
-  if (!root) return null;
+  if (!root) {return null;}
   const doc = root instanceof Document ? root : root.ownerDocument;
   const scope: Element = root instanceof Document ? root.documentElement : root;
-  const nodes: Element[] = [scope];
-  if (doc?.body && doc.body !== scope) nodes.push(doc.body);
+  const nodes: Array<Element> = [scope];
+  if (doc?.body && doc.body !== scope) {nodes.push(doc.body);}
   try {
     nodes.push(...Array.from(scope.querySelectorAll("*")));
   } catch {
@@ -165,16 +165,16 @@ export function findScrollableElement(
   let best: HTMLElement | null = null;
   let bestRange = 0;
   for (const node of nodes) {
-    if (!(node instanceof HTMLElement)) continue;
+    if (!(node instanceof HTMLElement)) {continue;}
     const range = node.scrollHeight - node.clientHeight;
-    if (range <= bestRange + 1) continue;
-    let overflowY = "";
+    if (range <= bestRange + 1) {continue;}
+    let overflowY: string;
     try {
       overflowY = getComputedStyle(node).overflowY;
     } catch {
       overflowY = (node.style?.overflowY as string) || "";
     }
-    if (overflowY !== "auto" && overflowY !== "scroll" && overflowY !== "overlay") continue;
+    if (overflowY !== "auto" && overflowY !== "scroll" && overflowY !== "overlay") {continue;}
     best = node;
     bestRange = range;
   }
@@ -189,40 +189,40 @@ export function readEpubScrollMetrics(
   iframeWindow?: Window | null,
   managerContainer?: HTMLElement | null,
 ): ScrollMetrics | null {
-  const candidates: ScrollMetrics[] = [];
+  const candidates: Array<ScrollMetrics> = [];
 
   const fromManager = readScrollMetrics(managerContainer ?? null);
-  if (fromManager) candidates.push(fromManager);
+  if (fromManager) {candidates.push(fromManager);}
 
   const container = host?.querySelector(".epub-container") as HTMLElement | null;
   if (container && container !== managerContainer) {
     const fromContainer = readScrollMetrics(container);
-    if (fromContainer) candidates.push(fromContainer);
+    if (fromContainer) {candidates.push(fromContainer);}
   }
 
   const doc = iframeWindow?.document;
   const inner = findScrollableElement(doc);
   if (inner) {
     const fromInner = readScrollMetrics(inner);
-    if (fromInner) candidates.push(fromInner);
+    if (fromInner) {candidates.push(fromInner);}
   }
 
   const fromIframe = readScrollMetrics(iframeWindow ?? null);
-  if (fromIframe) candidates.push(fromIframe);
+  if (fromIframe) {candidates.push(fromIframe);}
 
-  if (candidates.length === 0) return null;
+  if (candidates.length === 0) {return null;}
 
   return candidates.reduce((best, cur) => {
     const bestRange = maxScroll(best);
     const curRange = maxScroll(cur);
-    if (curRange > bestRange + 1) return cur;
-    if (Math.abs(curRange - bestRange) <= 1 && cur.scrollTop > best.scrollTop) return cur;
+    if (curRange > bestRange + 1) {return cur;}
+    if (Math.abs(curRange - bestRange) <= 1 && cur.scrollTop > best.scrollTop) {return cur;}
     return best;
   });
 }
 
 /** After spine-only restore, scroll the stage to an approximate charOffset. */
 export function scrollRatioForCharOffset(charOffset: number, chapterLen: number): number {
-  if (chapterLen <= 0) return 0;
+  if (chapterLen <= 0) {return 0;}
   return Math.min(1, Math.max(0, charOffset / chapterLen));
 }

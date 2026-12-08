@@ -13,7 +13,7 @@ export function useReadingSession(bookId: string, ready: boolean) {
   const idleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    if (!ready) return;
+    if (!ready) {return;}
     let cancelled = false;
 
     const start = async () => {
@@ -23,7 +23,7 @@ export function useReadingSession(bookId: string, ready: boolean) {
           body: {},
           idempotencyKey: newIdempotencyKey(),
         });
-        if (!cancelled) sessionIdRef.current = session.id;
+        if (!cancelled) {sessionIdRef.current = session.id;}
       } catch {
         // Non-fatal — reading still works without the session row
       }
@@ -31,7 +31,7 @@ export function useReadingSession(bookId: string, ready: boolean) {
 
     const end = async () => {
       const id = sessionIdRef.current;
-      if (!id) return;
+      if (!id) {return;}
       sessionIdRef.current = null;
       try {
         await api(`/books/${bookId}/sessions/${id}/end`, {
@@ -45,7 +45,7 @@ export function useReadingSession(bookId: string, ready: boolean) {
     };
 
     const resetIdle = () => {
-      if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
+      if (idleTimerRef.current) {clearTimeout(idleTimerRef.current);}
       idleTimerRef.current = setTimeout(() => {
         void end();
       }, IDLE_MS);
@@ -69,7 +69,7 @@ export function useReadingSession(bookId: string, ready: boolean) {
 
     return () => {
       cancelled = true;
-      if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
+      if (idleTimerRef.current) {clearTimeout(idleTimerRef.current);}
       document.removeEventListener("visibilitychange", onVisibility);
       void end();
     };

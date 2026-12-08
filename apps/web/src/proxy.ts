@@ -1,4 +1,5 @@
-import { NextResponse, type NextRequest } from "next/server";
+import { NextResponse } from 'next/server';
+import type { NextRequest } from 'next/server';
 import { getSessionCookie } from "better-auth/cookies";
 
 /**
@@ -14,7 +15,7 @@ import { getSessionCookie } from "better-auth/cookies";
  */
 export function proxy(request: NextRequest) {
   if (request.nextUrl.pathname.startsWith("/api/")) {
-    if (process.env.VERCEL === "1") return NextResponse.next();
+    if (process.env.VERCEL === "1") {return NextResponse.next();}
     const headers = new Headers(request.headers);
     headers.delete("x-forwarded-for");
     headers.delete("x-real-ip");

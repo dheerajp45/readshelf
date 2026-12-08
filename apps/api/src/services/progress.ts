@@ -17,9 +17,9 @@ export function isEpubPosition(p: ProgressPosition): p is EpubPosition {
 
 /** Compare two positions of the same format. Negative = a behind b; 0 = equal; positive = a ahead. */
 export function comparePositions(a: ProgressPosition, b: ProgressPosition): number {
-  if (isPdfPosition(a) && isPdfPosition(b)) return a.page - b.page;
+  if (isPdfPosition(a) && isPdfPosition(b)) {return a.page - b.page;}
   if (isEpubPosition(a) && isEpubPosition(b)) {
-    if (a.spineIndex !== b.spineIndex) return a.spineIndex - b.spineIndex;
+    if (a.spineIndex !== b.spineIndex) {return a.spineIndex - b.spineIndex;}
     return a.charOffset - b.charOffset;
   }
   throw new Error("Cannot compare PDF and EPUB positions.");
@@ -45,16 +45,16 @@ export function maxPosition(a: ProgressPosition, b: ProgressPosition): ProgressP
 export function percentFromFurthest(args: {
   furthest: ProgressPosition;
   totalPages: number | null;
-  spineCharCounts: number[];
+  spineCharCounts: Array<number>;
   totalChars: number | null;
 }): number {
   const { furthest, totalPages, spineCharCounts, totalChars } = args;
   if (isPdfPosition(furthest)) {
-    if (!totalPages || totalPages < 1) return 0;
+    if (!totalPages || totalPages < 1) {return 0;}
     const page = Math.min(Math.max(furthest.page, 0), totalPages);
     return round1((page / totalPages) * 100);
   }
-  if (!totalChars || totalChars < 1) return 0;
+  if (!totalChars || totalChars < 1) {return 0;}
   let before = 0;
   for (let i = 0; i < furthest.spineIndex && i < spineCharCounts.length; i++) {
     before += spineCharCounts[i] ?? 0;

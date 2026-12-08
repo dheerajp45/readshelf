@@ -14,7 +14,8 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { api, type Book } from "@/lib/api";
+import { api } from '@/lib/api';
+import type { Book } from '@/lib/api';
 import { newIdempotencyKey } from "@/lib/idempotency";
 import type { ProgressPayload, ProgressPosition } from "@/lib/progress";
 import { isPdfPosition } from "@/lib/progress";
@@ -59,7 +60,7 @@ export function LogReadingDialog({ book, open, onOpenChange, currentPosition, on
   }
 
   const loggedBehind = (() => {
-    if (!currentPosition) return false;
+    if (!currentPosition) {return false;}
     if (book.format === "pdf" && isPdfPosition(currentPosition)) {
       const n = Number(page);
       return Number.isFinite(n) && n < currentPosition.page;
@@ -99,8 +100,8 @@ export function LogReadingDialog({ book, open, onOpenChange, currentPosition, on
         result.movedCurrent ? "Logged and updated your place" : "Logged (reading place unchanged)",
       );
       onOpenChange(false);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Couldn't save the log.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Couldn't save the log.");
     } finally {
       setSaving(false);
     }
