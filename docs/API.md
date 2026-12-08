@@ -19,14 +19,14 @@ All REST paths below sit under **`/v1`** (public URL `<web origin>/api/v1/…`).
 ## Auth (Better Auth mounted on Express)
 
 - Sign up / sign in / sign out / session
-- Email verify link + password reset — console link in local dev; real email via Gmail SMTP in production (D086)
+- Google-only `POST /api/auth/sign-in/social` → `GET /api/auth/callback/google` (D103). Explicit registration and terms acceptance; password and verification-email endpoints disabled.
 - Sign in refused for disabled accounts (`ACCOUNT_DISABLED`, D097)
 
 ## Account
 
 | Method | Path | Notes |
 |---|---|---|
-| DELETE | `/account` | **Session only.** Self-serve deletion (D094): body has the current password (rate limited like login); deletes storage objects, then the User row (cascade, incl. API keys), then all sessions. May be Better Auth's built-in delete-user endpoint with a hook that deletes storage first |
+| DELETE | `/account` | **Session only.** Body `{ "confirmEmail": "user@example.com" }`; same-origin request and session younger than five minutes required (`REAUTH_REQUIRED` otherwise). Fresh Google flow is bound to the original account. Deletes files/retries failures, cascades user data and revokes sessions (D103). Direct public Better Auth delete endpoint is disabled. |
 
 ## API keys (D098) — **deferred post-V1**
 

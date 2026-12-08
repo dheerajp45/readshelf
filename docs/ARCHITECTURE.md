@@ -45,7 +45,7 @@ High-level system shape from approved decisions (Phase 12 consolidation).
 └─────────────────────────┘
 ```
 
-**Email:** Nodemailer → dedicated project Gmail over SMTP in production; console links in local dev; vendor with own domain later (D086, P013).
+**Authentication (D103):** Google OAuth through Better Auth; no app passwords or SMTP. Owner handles support/abuse email manually. Setup and free-tier job/environment guidance: [DEPLOYMENT.md](DEPLOYMENT.md).
 
 **Moderation:** owner-only CLI scripts in `apps/api/scripts` (remove book, disable user) talk to the same Postgres + storage and write `ModerationAction` records — no admin UI in V1 (D097).
 

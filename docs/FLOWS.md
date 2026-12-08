@@ -176,22 +176,15 @@ Browser → Next.js (/api rewrite) → Express REST → Prisma/Postgres
 
 ## Flow: Sign up / login / session (Better Auth)
 
-**Phase:** 4 · **Decision:** D039
+**Phase:** 4 · **Decision:** D039 → D103
 
-1. User signs up on Next.js UI (email + password).
-2. Browser calls Better Auth endpoints mounted on **Express**, through the Next.js `/api` proxy (D080).
-3. User + session rows stored in **our Postgres** via Better Auth/Prisma tables.
-4. Browser receives an **HTTP-only session cookie** — first-party, because the browser only talks to the web app's origin (D042, D080).
-5. Later API calls to Express include that cookie; Express resolves `currentUser`.
-6. Logout clears session.
-
-**Email verification / password reset:**
-
-1. Better Auth creates a one-time token/link.
-2. **Local dev (D040):** print the link in the server console.
-3. **Production, no domain yet (D086):** send the link by email from a dedicated project Gmail over SMTP (Nodemailer). **Never** show verify/reset links in the production UI.
-4. **Later with domain:** switch sending to a transactional email vendor (P013).
-5. User opens link → `emailVerified` (or password reset completes).
+1. User chooses Google on Sign in, or accepts the terms on Create account.
+2. Browser calls Better Auth on Express through the Next.js `/api` proxy (D080).
+3. Better Auth generates state/PKCE and redirects to Google with basic identity scopes.
+4. Google returns to the web origin's `/api/auth/callback/google`. Better Auth checks state and exchanges the code.
+5. The server requires Google's verified-email claim. New users require terms acceptance recorded in server-controlled OAuth state. Verified existing emails may link without changing the user ID.
+6. User/account/session rows live in Postgres; the browser receives an HTTP-only first-party session cookie.
+7. Logout clears the session. Password, reset and verification-email endpoints are disabled; no SMTP is used.
 
 **Upload gate (D041 Soft):** Express rejects upload/presign if `emailVerified !== true`, with clear error code/message.
 
@@ -204,7 +197,7 @@ Browser → Next.js (/api rewrite) → Express REST → Prisma/Postgres
 **Phase:** 12 · **Decision:** D094 · **Step:** 1b
 
 1. User opens Settings → **Delete account**; the dialog explains that all books, annotations, and history are removed and cannot be recovered.
-2. User re-enters their password (rate limited like login) and confirms.
+2. User signs in again with the same Google account, returns to Settings, and explicitly types the account email to confirm. The server requires a session younger than five minutes and the correct Origin (D103). A Google redirect alone never deletes the account.
 3. Server deletes every storage object the user owns (books, covers, pending uploads). A failed object delete goes to the cleanup retry path (D088).
 4. Server deletes the User row; all user-owned rows go with it (cascade).
 5. All sessions are deleted → every device is signed out.

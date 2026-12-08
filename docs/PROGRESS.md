@@ -4,7 +4,7 @@ Where we are and the exact next step. **Detailed tracker: [STATUS.md](STATUS.md)
 
 ## Current
 
-- **Phase:** Coding. **Final pass written** — no lawyer stage (product legal pages are the launch copy)
+- **Phase:** Google-only auth change (D103) implemented and verified; PR raised for review. Final legal review remains pending.
 - **Status:** Milestones 1–7 approved; P007 waived for launch (human 2026-12-08)
 - **Blocked:** Nothing
 - **Last updated:** 2026-12-08
@@ -14,6 +14,7 @@ Where we are and the exact next step. **Detailed tracker: [STATUS.md](STATUS.md)
 - [x] Phases 1–12 design
 - [x] Milestone 1–7 coding (all approved)
 - [x] Final pass legal pages + security checklist (written 2026-12-08; no counsel gate)
+- [x] Google-only auth (D103) implementation + automated verification; PR opened (no merge/deploy)
 
 ## Final pass — modules
 
@@ -24,15 +25,15 @@ Where we are and the exact next step. **Detailed tracker: [STATUS.md](STATUS.md)
 
 ## Next exact step
 
-1. Human reviews `/terms`, `/privacy`, `/report` (and sets `NEXT_PUBLIC_ABUSE_EMAIL` when going public)
-2. After OK → mark final pass approved
-3. Deploy / catalog / API keys only if human asks
-4. Commit / push only if human asks
+1. Review/merge the Google-only auth PR when ready (no merge unless asked).
+2. Owner configures Google OAuth client credentials and exact web callback URLs; verify the real Google flow.
+3. Review legal pages and set `NEXT_PUBLIC_ABUSE_EMAIL` before public use.
+4. Choose hosting/background scheduling and isolate dev/beta resources using DEPLOYMENT.md. Guidance only so far.
 
 ## Do not do yet
 
 - Catalog / API keys / production deploy unless asked
-- Commit unless asked
+- Merge or deploy the auth PR unless asked
 
 ## Agent handoff checklist
 

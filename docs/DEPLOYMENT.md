@@ -1,0 +1,119 @@
+# Google sign-in and a free public beta
+
+Google-only auth is approved in D103. This guide distinguishes required setup from hosting proposals.
+No infrastructure is provisioned by the auth PR. No secret belongs in this document or a PR.
+
+## Google setup (required before login works)
+
+1. In Google Cloud / Google Auth Platform, create or select the project and configure the app's branding,
+   audience, support contact, terms and privacy links. Use only OpenID, email and profile scopes; no Gmail access.
+2. Create an OAuth client of type **Web application**. Prefer separate clients for local development and the beta.
+3. Local authorized JavaScript origin: `http://localhost:3000`. Authorized redirect URI:
+   `http://localhost:3000/api/auth/callback/google`. Use this exact host in your browser, not `127.0.0.1`.
+4. For the deployed beta, add `https://YOUR-WEB-HOST` as the origin and
+   `https://YOUR-WEB-HOST/api/auth/callback/google` as the redirect URI. The callback is on Next.js,
+   which forwards it to Express. Do not register the private Express address as the browser callback.
+5. Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `apps/api/.env` locally and in the API host's secret
+   environment settings for the beta. The owner enters these directly; do not paste secrets into chat or git.
+6. Set API `WEB_ORIGIN`, web `NEXT_PUBLIC_APP_URL`, and web build-time `API_URL` to the matching deployment.
+   Restart the API after environment changes; rebuild Next.js if `API_URL` changes.
+7. Configure the Google audience/publishing state for the intended users. Basic-profile-only OAuth has special
+   Google testing exceptions; do not assume Google's test-user list is an application access-control list.
+   Readshelf still permits public registration. A server-side tester allowlist needs a separate decision.
+8. Test Create account with terms checked, returning sign-in, denied consent, sign-out, reload, uploads,
+   and account deletion. A missing configuration produces a readable sign-in error; no password fallback exists.
+
+Account linking preserves a verified local user's ID when the verified Google email matches. Unverified local
+accounts cannot be silently claimed. The owner reports deleting the sole test account; the 2026-12-08 read-only
+inspection confirmed zero users/books/pending rows and zero bucket objects. No data migration or wipe was run.
+The optional `Account.password` column stays because it is part of Better Auth's standard schema, not an enabled
+login method. Existing credentials, if any in another environment, cannot be used through the disabled endpoints.
+
+Deletion requires a session younger than five minutes plus the current account email. The UI starts another
+Google flow, bound server-side to the original user, and then asks for explicit confirmation. Google may reuse
+its own signed-in session: this is fresh OAuth authentication, not a promise that Google will ask for a password.
+Account deletion removes files (or records failed deletions for retry) and cascades user data. Redirecting back
+from Google never performs deletion automatically.
+
+Set `NEXT_PUBLIC_ABUSE_EMAIL` on the web host to the owner's chosen contact address. It is public.
+Replies are manual through the owner's mail app. No SMTP or automated email service is needed for login.
+
+## What Cloudflare can and cannot do here
+
+| Service | Role | Fit |
+|---|---|---|
+| Cloudflare R2 Standard | Private PDFs/EPUBs | Good candidate: S3-compatible, no internet egress fee, monthly free allowance |
+| Cloudflare Workers + Cron Triggers | Periodically run a small job or invoke a protected job endpoint | Candidate for a later scheduling change; does not run the current Express process unchanged |
+| Cloudflare Workers + Next adapter | Host the web app | Requires testing our Next.js 16 feature support; Vercel is the simpler first deployment |
+| Render Free | Run the existing Express app | Simple beta option; sleeps after 15 minutes without inbound traffic, delays jobs |
+| Neon Free | PostgreSQL | Keep it; avoid unnecessary queries that prevent scale-to-zero |
+
+Proposed beta combination: Vercel + Render Free + Neon + R2. This is a recommendation, not a locked vendor
+decision. R2 currently includes 10 GB-month Standard storage and operation allowances; excess usage is billable.
+Keep the bucket private and use existing presigned URLs. Configure CORS for the exact web origin, GET/PUT/HEAD
+and required headers. Verify 50 MB uploads, range reads, deletion and quota enforcement on the selected vendor.
+Do not route book bytes through a Worker or public bucket just to use Cloudflare.
+
+## Background jobs: why free hosting needs care
+
+Current code: `src/jobs/webhook-worker.ts` queries every 15 seconds, and cleanup queries every five minutes.
+Both run inside Express when `JOBS_ENABLED=true`. The outbox saves pending webhook work in PostgreSQL.
+
+- On Render Free, jobs stop when the API sleeps and resume when it wakes. This delay is accepted by D089.
+  Low activity can fit free limits, but a busy beta can keep the API and database awake.
+- On an always-running host, empty polling can keep Neon active all month. At an illustrative 0.25 CU,
+  30 continuously active days use 180 CU-hours, above the current 100 CU-hour Free allowance.
+- A ping every few minutes is not a free fix: it can defeat sleeping and consume both hosts' allowances.
+- Turning `JOBS_ENABLED=false` without a replacement stops webhook deliveries, abandoned-upload cleanup,
+  and failed-delete retries. Do not use that as a production cost shortcut.
+
+Two reasonable choices to discuss before implementation:
+
+1. **Small beta, simplest:** keep the in-process worker and accept sleeping/delays. Monitor Neon compute and
+   API usage. No always-on pinger. This does not guarantee $0 under arbitrary traffic.
+2. **Scheduled work:** turn off the loops only after a scheduled replacement is deployed. A Cloudflare cron
+   Worker could invoke a dedicated authenticated API endpoint every 15–30 minutes. The API processes a bounded
+   batch; secrets stay server-side; overlapping runs need an atomic lease; queued retries survive failures.
+   Test Render cold starts against Worker/request time limits—one failed wake-up must not lose work. Reuse the
+   existing `runWebhookWorkerOnce` / `runCleanupOnce` functions. Do not expose an unauthenticated cleanup URL.
+
+A cron request still wakes Neon, which stays awake for about five idle minutes afterward. A fifteen-minute
+schedule can consume roughly 60 CU-hours/month at 0.25 CU even before reader traffic and longer jobs. Thirty
+minutes reduces baseline wake-ups but increases webhook/cleanup delays. Scheduling needs measurement, not a
+promise of unlimited free compute. Moving jobs fully into Workers/Queues is another option, but requires an
+adaptation of database access, delivery code and retry ownership; it is not part of Google auth.
+
+## Keep development separate from real readers
+
+The current linked default branch named `production` has been used for development and is now empty. Keep
+production credentials only in the deployment; point local work at a separate `dev` branch before accepting users.
+
+1. Inspect the project's branch settings in Neon. Use an empty/schema-only development branch once production
+   has real users, unless copying personal data is explicitly needed and approved.
+2. **Before creating a persistent dev branch, fix its expiry policy:** the current `neon.ts` assigns a seven-day
+   TTL to every new non-default branch. A permanent `dev` branch must not inherit that expiry. Short-lived
+   feature/test branches may still expire. Review the policy change separately; this PR does not apply it.
+3. Once that policy is ready, create/select `dev` with Neon CLI/Console, then pull its environment into the local
+   gitignored environment file. Check for older `DATABASE_URL`/`S3_*` entries in `apps/api/.env`: those take
+   precedence over the root `.env.local` and can accidentally keep local code pointed at production.
+4. Neon Object Storage branches with the database. **External R2 does not:** create private `readshelf-dev`
+   and `readshelf-beta` buckets, with credentials restricted to the correct bucket. Never give previews beta keys.
+5. Apply committed migrations with `prisma migrate deploy` to the intended deployment only after checking its
+   target. Keep development migrations/tests on dev or a disposable branch. Do not run reset commands on beta.
+6. Check both database and bucket targets before trying uploads or deletion. Rotate accidentally shared keys;
+   changing a Git branch alone does not change cloud resources.
+
+No live branches, buckets, CORS rules or credentials are changed by this PR.
+
+## Other launch checks
+
+- Configure the real proxy chain and stop direct Express callers forging client IP headers (SECURITY.md).
+- Check database restore retention, file recovery and a code rollback procedure.
+- Test Google sign-in through the deployed web origin, then upload → read → save → reopen; test two-device
+  progress, private-data isolation, deletion retries and webhook wake-up behavior.
+- Start small, watch compute/storage/egress, and decide whether an application tester allowlist is desired.
+
+Provider references checked 2026-12-08: [Render Free](https://render.com/docs/free),
+[Neon pricing](https://neon.com/pricing), [Neon scale-to-zero](https://neon.com/docs/introduction/scale-to-zero),
+[R2 pricing](https://developers.cloudflare.com/r2/pricing/),
+[Worker Cron Triggers](https://developers.cloudflare.com/workers/configuration/cron-triggers/).

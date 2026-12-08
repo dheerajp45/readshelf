@@ -1,0 +1,184 @@
+import { expect, test } from "@playwright/test";
+
+test("Google signup sends consent and rejects unsafe return URLs", async ({ page, context }) => {
+  let submitted: Record<string, unknown> | undefined;
+  await context.route(/\/api\/auth\/sign-in\/social$/, async (route) => {
+    submitted = route.request().postDataJSON() as Record<string, unknown>;
+    await route.fulfill({
+      status: 503,
+      contentType: "application/json",
+      body: JSON.stringify({
+        code: "GOOGLE_NOT_CONFIGURED",
+        message: "Google sign-in is not available yet. Try again later.",
+      }),
+    });
+  });
+  await page.goto("/sign-up?next=//attacker.example");
+  await expect(page.getByRole("button", { name: "Continue with Google" })).toBeDisabled();
+  await page.getByRole("checkbox").check();
+  await page.getByRole("button", { name: "Continue with Google" }).click();
+  await expect(
+    page.getByText("Google sign-in is not available yet. Try again later."),
+  ).toBeVisible();
+  expect(submitted).toMatchObject({
+    provider: "google",
+    callbackURL: "/library",
+    requestSignUp: true,
+    additionalData: { termsAccepted: true },
+  });
+  await expect(page.getByRole("button", { name: "Continue with Google" })).toBeEnabled();
+  await expect(page.locator('input[type="password"]')).toHaveCount(0);
+});
+
+test("Google errors and failed network requests are recoverable", async ({ page, context }) => {
+  await page.goto("/sign-in?error=access_denied&next=/settings");
+  await expect(
+    page.getByText("Google sign-in was cancelled. Try again when you're ready."),
+  ).toBeVisible();
+  await context.route(/\/api\/auth\/sign-in\/social$/, (route) => route.abort("failed"));
+  await page.getByRole("button", { name: "Continue with Google" }).click();
+  await expect(
+    page.getByText("Couldn't reach Google sign-in. Check your connection and try again."),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Continue with Google" })).toBeEnabled();
+  await expect(page.getByRole("link", { name: "Create an account" })).toHaveAttribute(
+    "href",
+    "/sign-up?next=%2Fsettings",
+  );
+});
+
+test("old password pages are removed", async ({ page }) => {
+  for (const path of ["/forgot-password", "/reset-password"]) {
+    const response = await page.goto(path);
+    expect(response?.status()).toBe(404);
+  }
+});
+
+for (const theme of ["light", "dark"] as const) {
+  test(`Google signup fits mobile and desktop in ${theme} mode`, async ({ page }, testInfo) => {
+    await page.addInitScript((value) => localStorage.setItem("theme", value), theme);
+    for (const width of [375, 1280]) {
+      await page.setViewportSize({ width, height: 850 });
+      await page.goto("/sign-up");
+      await expect(page.getByRole("button", { name: "Continue with Google" })).toBeVisible();
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+      ).toBe(true);
+      await page.screenshot({
+        path: testInfo.outputPath(`signup-${theme}-${width}.png`),
+        fullPage: true,
+      });
+    }
+  });
+}
+
+test("returning from Google never deletes an account without confirmation", async ({
+  page,
+  context,
+}, testInfo) => {
+  const user = {
+    id: "test-user",
+    name: "Reader",
+    email: "reader@example.com",
+    emailVerified: true,
+    createdAt: "2026-12-08T10:00:00Z",
+    updatedAt: "2026-12-08T10:00:00Z",
+  };
+  await context.addCookies([
+    {
+      name: "better-auth.session_token",
+      value: "test-session",
+      url: "http://localhost:3000/",
+      httpOnly: true,
+      sameSite: "Lax",
+    },
+  ]);
+  let deletions = 0;
+  // Intercept before navigation so AppShell's useSession never hits Express.
+  await context.route(/\/api\//, async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === "/api/auth/get-session") {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          user,
+          session: {
+            id: "test-session",
+            userId: user.id,
+            expiresAt: "2099-01-01T00:00:00Z",
+            createdAt: user.createdAt,
+            updatedAt: user.updatedAt,
+          },
+        }),
+      });
+      return;
+    }
+    if (path === "/api/v1/me") {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          user,
+          library: { usedBytes: 0, quotaBytes: 250_000_000, bookCount: 0, uploadsEnabled: true },
+        }),
+      });
+      return;
+    }
+    if (path === "/api/v1/showcase") {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ showcase: { enabled: false, username: null }, books: [] }),
+      });
+      return;
+    }
+    if (path === "/api/v1/webhooks") {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ endpoints: [] }),
+      });
+      return;
+    }
+    if (path === "/api/v1/devices") {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ devices: [], device: { id: "test-device" } }),
+      });
+      return;
+    }
+    if (path === "/api/v1/account") {
+      deletions++;
+      expect(route.request().postDataJSON()).toEqual({ confirmEmail: user.email });
+      await route.fulfill({
+        status: 403,
+        contentType: "application/json",
+        body: JSON.stringify({
+          error: {
+            code: "REAUTH_REQUIRED",
+            message: "Sign in with Google again before deleting your account.",
+          },
+        }),
+      });
+      return;
+    }
+    await route.fulfill({ status: 404, contentType: "application/json", body: "{}" });
+  });
+  await page.setViewportSize({ width: 375, height: 850 });
+  await page.goto("/settings?deleteAccount=1");
+  await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  expect(deletions).toBe(0);
+  await expect(page.getByText(`Account: ${user.email}`)).toBeVisible();
+  await page.screenshot({
+    path: testInfo.outputPath("delete-confirmation-mobile.png"),
+    fullPage: true,
+  });
+  await page.getByLabel("Type your account email to confirm").fill(user.email);
+  await page.getByRole("button", { name: "Delete everything" }).click();
+  await expect(page.getByRole("button", { name: "Continue with Google" })).toBeVisible();
+  expect(deletions).toBe(1);
+  await expect(page.getByRole("button", { name: "Delete everything" })).toHaveCount(0);
+});

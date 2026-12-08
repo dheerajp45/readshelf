@@ -69,7 +69,7 @@ Exact legal wording = P007. Required operable steps:
 
 ## Account deletion (D094)
 
-- Self-serve in Settings; requires re-entering the password (rate limited like login)
+- Self-serve in Settings; requires fresh Google sign-in (five-minute session window), same-origin request and account-email confirmation (D103)
 - Deletes storage objects first, then the User row (cascade), then all sessions
 - Every new user-owned table must cascade from User — check this when adding tables
 - Showcase is off by default and books are opt-in one by one (D095), so nothing becomes public without a choice  
@@ -80,13 +80,16 @@ Exact legal wording = P007. Required operable steps:
 - No secrets in `docs/` or client bundles  
 - Webhook secrets stored **encrypted** (AES-256-GCM, key in env) — we need the original to sign (D081)  
 - Credentials we only verify (public API keys, D098) stored **hashed** when that feature ships; full key shown once, never logged  
-- Gmail SMTP app password lives in env only; agents never handle it (D086)  
+- Google OAuth client secret lives only in server environment settings; no SMTP credentials are needed (D103)  
 
-## Email verification / reset (D086)
+## Google-only authentication (D103)
 
-- Local dev: links printed to the server console  
-- Production: real emails via a dedicated project Gmail (SMTP) until a domain exists  
-- Verify/reset links are **never shown in the production UI** — otherwise anyone could verify any email or reset someone else’s password  
+- Only Google authorization-code sign-in with identity/email/profile scopes; no inbox access.
+- Explicit signup and terms acceptance; returning sign-in cannot silently create users.
+- Provider email must be verified. Implicit account linking also requires the existing local email to be verified.
+- OAuth state/PKCE and same-origin initiation protect callbacks; deletion reauthentication is bound to the original user.
+- Password/reset/verification-email and direct public delete endpoints are disabled. No auth emails or SMTP.
+- Google credentials and callback URLs must be configured; see [DEPLOYMENT.md](DEPLOYMENT.md).
 
 ## Checklist for implementers (reviewed 2026-12-08)
 
@@ -96,13 +99,13 @@ Exact legal wording = P007. Required operable steps:
 - [x] Buttons disable in-flight; idempotency on mutates  
 - [x] Webhook URL validation (https, no private IPs — checked at send time, no redirects)  
 - [x] Webhook secrets encrypted at rest, encryption key only in env  
-- [x] No verify/reset links in the production UI (console/SMTP only)  
+- [x] No password or verification-email endpoints (Google-only, D103)  
 - [x] Abandoned uploads cleaned up; oversized objects deleted at finalize (D088)  
 - [x] Delivery timeouts  
 - [x] Report/takedown path documented (`/report`, [LEGAL.md](LEGAL.md), SECURITY) — set `NEXT_PUBLIC_ABUSE_EMAIL` when you go public  
 
 - [x] Disabled accounts can't sign in; disabling deletes all sessions (D097)  
-- [x] Account deletion needs password re-entry and removes storage objects + all user rows (D094)  
+- [x] Account deletion needs fresh Google authentication + explicit confirmation and removes storage objects + all user rows (D094/D103)  
 - [x] Moderation scripts write a `ModerationAction` record and are never run by agents against production (D097)  
 - [~] API keys (D098) — **deferred**; N/A until shipped  
 - [x] Public showcase exposes no storage keys / files / highlight quotes (D095 / D006)  
@@ -114,6 +117,6 @@ Exact legal wording = P007. Required operable steps:
 |---|---|
 | Abuse inbox | `NEXT_PUBLIC_ABUSE_EMAIL` on `/report` |
 | TRUST_PROXY + API exposure | D080 / D064 |
-| Production SMTP | D086 |
+| Google OAuth credentials + callback | D103; live Google round trip pending |
 | Hosting vendors | P001 |
 | Counsel (optional) | P007 waived for launch; revisit only if you want |
