@@ -28,7 +28,8 @@ _Last updated: 2026-12-08 (Google-only auth D103; checks green, PR raised)_
 - Retained Better Auth schema and verified-email upload guard; no migration or user data deletion.
 - Read-only cloud inspection (2026-12-08): users 0, books 0, pending uploads 0, pending object deletes 0; bucket objects 0 / bytes 0. Nothing to clean up; no writes performed.
 - Added DEPLOYMENT.md: Google setup, Cloudflare R2 vs Workers, background-worker compute tradeoffs, dev/beta isolation and seven-day branch TTL caveat.
-- Automated verification green (2026-12-08): typecheck, lint, api 66 + web 56 unit tests, Playwright 11/11 (smoke + Google auth with substituted OAuth). Real Google credentials still pending.
+- Automated verification green (2026-12-08): typecheck, lint, api 66 + web 56 unit tests, Playwright 11/11 (smoke + Google auth with substituted OAuth).
+- Real Google OAuth wiring verified locally (2026-12-08): owner's client credentials in `apps/api/.env`; API returns a live `accounts.google.com` consent URL for scopes `email profile openid` with redirect `http://localhost:3000/api/auth/callback/google`, through both Express and the Next rewrite; Google serves the consent page without `redirect_uri_mismatch`/`invalid_client`. Human consent + signed-in session still to be completed in a browser.
 
 ---
 
@@ -99,9 +100,10 @@ Status keys: ✅ done · 🟡 written, awaiting human review · ⬜ not started
 | 2026-12-08 | Group A cleanup (deslop + thermo review on reader / extract / books route): shared progress select, annotation mutation helper, typed highlight guards, dead branches removed | ✅ typecheck + lint; api 46 + web 39 tests green |
 | 2026-12-08 | Group B cleanup (reader): scroll-owner cache in EPUB reader, one PDF scroll driver, one owned-book helper, annotations panel split per tab, shared chapter-length helper | ✅ typecheck + lint; api 46 + web 39 tests green |
 | 2026-12-08 | Group C cleanup (reader): EPUB rendition adapter + restore pipeline extracted, PDF scroll virtualization, shared annotations hook, char-count parity test | ✅ typecheck + lint; api 46 + web 45 tests green |
-| 2026-12-08 | Google-only auth (D103): typecheck + lint; api 66 + web 56 unit; Playwright smoke + google-auth 11/11 | ✅ green; real Google OAuth round trip still pending credentials |
+| 2026-12-08 | Google-only auth (D103): typecheck + lint; api 66 + web 56 unit; Playwright smoke + google-auth 11/11 | ✅ green |
+| 2026-12-08 | Real Google OAuth wiring: social sign-in returns live `accounts.google.com` URL (Express + Next rewrite); Google serves consent page | ✅ verified; human consent click still to be done |
 
-Not verified yet: real Google OAuth round trip (client credentials not configured by this change); full browser click-through of upload → open reader → save/restore; cleanup job on its 5-minute timer.
+Not verified yet: a human completing Google consent and landing signed in (needs a real Google account in the browser); full browser click-through of upload → open reader → save/restore; cleanup job on its 5-minute timer.
 
 ---
 
