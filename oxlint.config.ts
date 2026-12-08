@@ -33,7 +33,6 @@ export default defineConfig({
     // Re-enable one rule per subsequent commit (migrate-oxlint-config skill).
     "no-console": "off",
     "no-promise-executor-return": "off",
-    "no-useless-assignment": "off",
     "@nkzw/no-instanceof": "off",
     "@typescript-eslint/no-misused-promises": "off",
     "@typescript-eslint/no-misused-spread": "off",

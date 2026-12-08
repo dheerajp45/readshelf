@@ -168,7 +168,7 @@ export function findScrollableElement(
     if (!(node instanceof HTMLElement)) {continue;}
     const range = node.scrollHeight - node.clientHeight;
     if (range <= bestRange + 1) {continue;}
-    let overflowY = "";
+    let overflowY: string;
     try {
       overflowY = getComputedStyle(node).overflowY;
     } catch {
