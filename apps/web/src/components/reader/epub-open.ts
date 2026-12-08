@@ -128,8 +128,14 @@ export async function waitForEpubLayout(opts?: {
   const delayMs = opts?.delayMs ?? 40;
   for (let i = 0; i < attempts; i++) {
     if (opts?.cancelled?.()) {return;}
-    await new Promise<void>((r) => requestAnimationFrame(() => r()));
-    await new Promise<void>((r) => setTimeout(r, delayMs));
+    await new Promise<void>((resolve) => {
+      requestAnimationFrame(() => {
+        resolve();
+      });
+    });
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, delayMs);
+    });
   }
 }
 

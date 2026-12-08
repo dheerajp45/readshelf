@@ -32,7 +32,6 @@ export default defineConfig({
     // Temporary disables for a passing @cloudflare/oxlint-config baseline.
     // Re-enable one rule per subsequent commit (migrate-oxlint-config skill).
     "no-console": "off",
-    "no-promise-executor-return": "off",
     "@nkzw/no-instanceof": "off",
     "@typescript-eslint/no-misused-promises": "off",
     "@typescript-eslint/no-misused-spread": "off",
