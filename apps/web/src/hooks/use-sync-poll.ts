@@ -3,11 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
 import { SYNC_POLL_MS, ensureDeviceRegistered, readStoredDeviceId } from "@/lib/device";
-import {
-  formatPlaceLabel,
-  positionFromUnknown,
-  type ProgressPosition,
-} from "@/lib/progress";
+import { formatPlaceLabel, positionFromUnknown } from '@/lib/progress';
+import type { ProgressPosition } from '@/lib/progress';
 import type { Bookmark, Highlight, Note } from "@/lib/api";
 
 export type SyncProgressRow = {

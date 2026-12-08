@@ -12,9 +12,11 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { api, type Bookmark, type Highlight, type HighlightColor, type Note } from "@/lib/api";
+import { api } from '@/lib/api';
+import type { Bookmark, Highlight, HighlightColor, Note } from '@/lib/api';
 import { newIdempotencyKey } from "@/lib/idempotency";
-import { formatPlaceLabel, positionFromUnknown, type ProgressPosition } from "@/lib/progress";
+import { formatPlaceLabel, positionFromUnknown } from '@/lib/progress';
+import type { ProgressPosition } from '@/lib/progress';
 import { cn } from "@/lib/utils";
 
 const COLORS: Array<{ id: HighlightColor; className: string; label: string }> = [

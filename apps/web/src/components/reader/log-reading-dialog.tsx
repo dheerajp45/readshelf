@@ -14,7 +14,8 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { api, type Book } from "@/lib/api";
+import { api } from '@/lib/api';
+import type { Book } from '@/lib/api';
 import { newIdempotencyKey } from "@/lib/idempotency";
 import type { ProgressPayload, ProgressPosition } from "@/lib/progress";
 import { isPdfPosition } from "@/lib/progress";

@@ -18,10 +18,8 @@ import {
   StickyNote,
 } from "lucide-react";
 import { toast } from "sonner";
-import {
-  AnnotationsPanel,
-  type AnnotationsTab,
-} from "@/components/reader/annotations-panel";
+import { AnnotationsPanel } from '@/components/reader/annotations-panel';
+import type { AnnotationsTab } from '@/components/reader/annotations-panel';
 import { EpubReader } from "@/components/reader/epub-reader";
 import { LogReadingDialog } from "@/components/reader/log-reading-dialog";
 import { PdfReader } from "@/components/reader/pdf-reader";
@@ -43,22 +41,16 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useProgressSaver, type ReadingIntent } from "@/hooks/use-progress-saver";
+import { useProgressSaver } from '@/hooks/use-progress-saver';
+import type { ReadingIntent } from '@/hooks/use-progress-saver';
 import { useReadingSession } from "@/hooks/use-reading-session";
 import { useSyncPoll } from "@/hooks/use-sync-poll";
-import { api, type Book, type Bookmark, type Highlight } from "@/lib/api";
+import { api } from '@/lib/api';
+import type { Book, Bookmark, Highlight } from '@/lib/api';
 import { downloadBookFile } from "@/lib/download-book";
 import { newIdempotencyKey } from "@/lib/idempotency";
-import {
-  formatPlaceLabel,
-  formatProgressLabel,
-  isPdfPosition,
-  percentFromPosition,
-  type EpubPosition,
-  type ProgressPayload,
-  type ProgressPosition,
-  type SaveStatus,
-} from "@/lib/progress";
+import { formatPlaceLabel, formatProgressLabel, isPdfPosition, percentFromPosition } from '@/lib/progress';
+import type { EpubPosition, ProgressPayload, ProgressPosition, SaveStatus } from '@/lib/progress';
 import { cn } from "@/lib/utils";
 
 type ReaderBook = Book & { spineCharCounts?: Array<number> };

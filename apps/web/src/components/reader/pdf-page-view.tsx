@@ -1,18 +1,11 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import {
-  TextLayer,
-  setLayerDimensions,
-  type PDFDocumentProxy,
-  type PDFPageProxy,
-} from "pdfjs-dist";
+import { TextLayer, setLayerDimensions } from 'pdfjs-dist';
+import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist';
 import type { Highlight, HighlightColor } from "@/lib/api";
-import {
-  HIGHLIGHT_FILL,
-  selectionRectsFromTextLayer,
-  type PdfHighlightRect,
-} from "@/lib/highlight-colors";
+import { HIGHLIGHT_FILL, selectionRectsFromTextLayer } from '@/lib/highlight-colors';
+import type { PdfHighlightRect } from '@/lib/highlight-colors';
 import "./pdf-text-layer.css";
 
 type PdfHighlight = Pick<Highlight, "id" | "color"> & {

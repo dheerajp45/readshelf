@@ -25,16 +25,8 @@ import {
   titleFromFileName,
 } from "../services/limits.js";
 import { touchDevice } from "../services/devices.js";
-import {
-  applyProgressWrite,
-  isEpubPosition,
-  isPdfPosition,
-  maxPosition,
-  percentFromFurthest,
-  type EpubPosition,
-  type PdfPosition,
-  type ProgressPosition,
-} from "../services/progress.js";
+import { applyProgressWrite, isEpubPosition, isPdfPosition, maxPosition, percentFromFurthest } from '../services/progress.js';
+import type { EpubPosition, PdfPosition, ProgressPosition } from '../services/progress.js';
 import { nextSyncVersion } from "../services/sync.js";
 import {
   getObjectBytes,

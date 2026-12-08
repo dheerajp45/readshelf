@@ -38,7 +38,6 @@ export default defineConfig({
     "@nkzw/no-instanceof": "off",
     "@typescript-eslint/no-misused-promises": "off",
     "@typescript-eslint/no-misused-spread": "off",
-    "import/consistent-type-specifier-style": "off",
     "import/no-namespace": "off",
     "import-x/no-namespace": "off",
     "quality/no-conditional-empty-object-spread": "off",

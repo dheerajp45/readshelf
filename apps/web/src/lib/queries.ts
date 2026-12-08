@@ -1,8 +1,10 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, type Book, type Me } from "@/lib/api";
-import { ensureDeviceRegistered, type Device } from "@/lib/device";
+import { api } from '@/lib/api';
+import type { Book, Me } from '@/lib/api';
+import { ensureDeviceRegistered } from '@/lib/device';
+import type { Device } from '@/lib/device';
 
 export const queryKeys = {
   me: ["me"] as const,

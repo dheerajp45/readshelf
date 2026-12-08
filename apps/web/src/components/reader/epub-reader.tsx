@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import ePub, { type Book, type NavItem, type Rendition } from "epubjs";
+import ePub from 'epubjs';
+import type { Book, NavItem, Rendition } from 'epubjs';
 import { ALargeSmall, ChevronLeft, ChevronRight } from "lucide-react";
 import { EpubDisplayOptions } from "@/components/reader/epub-display-options";
 import type {
@@ -24,14 +25,8 @@ import {
   waitForElementSize,
   waitForEpubLayout,
 } from "@/components/reader/epub-open";
-import {
-  FONT_STACKS,
-  THEME_STYLES,
-  paintThemeIntoContents,
-  safeDestroyEpubBook,
-  themeCss,
-  type EpubContentsLike,
-} from "@/components/reader/epub-theme";
+import { FONT_STACKS, THEME_STYLES, paintThemeIntoContents, safeDestroyEpubBook, themeCss } from '@/components/reader/epub-theme';
+import type { EpubContentsLike } from '@/components/reader/epub-theme';
 import { Button } from "@/components/ui/button";
 import type { Highlight, HighlightColor } from "@/lib/api";
 import { HIGHLIGHT_FILL } from "@/lib/highlight-colors";

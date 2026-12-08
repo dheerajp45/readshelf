@@ -18,7 +18,8 @@ import { Progress } from "@/components/ui/progress";
 import type { Me } from "@/lib/api";
 import { formatBytes } from "@/lib/format";
 import { queryKeys } from "@/lib/queries";
-import { uploadBook, type UploadStage } from "@/lib/upload";
+import { uploadBook } from '@/lib/upload';
+import type { UploadStage } from '@/lib/upload';
 import { cn } from "@/lib/utils";
 
 type Item = {

@@ -2,12 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
-import {
-  PROGRESS_DEBOUNCE_MS,
-  type ProgressPayload,
-  type ProgressPosition,
-  type SaveStatus,
-} from "@/lib/progress";
+import { PROGRESS_DEBOUNCE_MS } from '@/lib/progress';
+import type { ProgressPayload, ProgressPosition, SaveStatus } from '@/lib/progress';
 
 export type ReadingIntent = "read" | "skim";
 
