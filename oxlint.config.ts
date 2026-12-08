@@ -53,6 +53,7 @@ export default defineConfig({
     "typescript/no-non-null-assertion": "off",
     // Some assertions document intent at loosely typed library edges; clean up with typings later.
     "typescript/no-unnecessary-type-assertion": "off",
+    // epub.js/pdfjs callbacks still pass any-typed values; needs wrapper types first.
     "typescript/no-unsafe-argument": "off",
     "typescript/no-unsafe-assignment": "off",
     "typescript/no-unsafe-member-access": "off",
