@@ -57,6 +57,7 @@ export default defineConfig({
     "typescript/no-unsafe-argument": "off",
     // XML/epub.js/pdfjs parsing assigns any-typed library values; needs typed adapters first.
     "typescript/no-unsafe-assignment": "off",
+    // Dynamic EPUB/PDF library objects are still any-shaped at the reader boundary.
     "typescript/no-unsafe-member-access": "off",
     "typescript/no-unsafe-type-assertion": "off",
     "typescript/use-unknown-in-catch-callback-variable": "off",
