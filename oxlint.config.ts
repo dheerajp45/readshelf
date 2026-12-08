@@ -43,6 +43,7 @@ export default defineConfig({
     "quality/no-conditional-empty-object-spread": "off",
     // Literal widening at serializer boundaries is intentional for Zod/JSON payloads.
     "quality/no-known-value-widening": "off",
+    // Options-object parameters stay for multi-arg helpers; refactor is a larger style change.
     "quality/no-object-parameters": "off",
     "quality/no-unknown-returns": "off",
     "quality/no-unsafe-dictionary-type": "off",
