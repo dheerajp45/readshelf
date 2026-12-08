@@ -17,8 +17,8 @@ Follow RULES.md: milestone-sized code OK; human learns by reading; explain after
 | Dev services | No Docker (D099): **Neon** free Postgres (dev branch + test branch); cloud S3-compatible dev bucket from step 1b; CI uses a temporary Postgres on GitHub's machines |
 | Web ↔ API | Browser → `/api` on web origin → Next.js rewrite → Express (D080); REST under `/v1` (D098) |
 | Public API auth | **Deferred** — browser session cookie for `/api/v1` in V1; personal API keys designed in D098, ship later if needed |
-| Auth | Better Auth (console links in local dev) |
-| Email | Nodemailer → dedicated project Gmail SMTP in prod until a domain exists (D086) |
+| Auth | Better Auth with Google OAuth only (D103) |
+| Email | No automated auth email; owner handles support/abuse manually (D103) |
 | Readers | PDF.js + epub.js |
 | Storage | S3-compatible cloud bucket in dev and prod (vendor at step 1b / P001; D099) |
 | Tests | Pyramid (D074): Vitest (unit + integration), Playwright (few E2E) (D096) |
@@ -32,7 +32,7 @@ Coding steps below follow the 7 approved milestones in D013 / ROADMAP.md. Step 0
 | Step | D013 milestone | What |
 |---|---|---|
 | 0 | — (setup) | **Scaffold** (D096): project already moved out of OneDrive; `git init`; npm workspaces `apps/web` + `apps/api`; `.nvmrc`; `.env.example`; Prisma → Neon dev database (D099); Next.js `/api` rewrite → Express 5; Tailwind/shadcn baseline; health; ESLint + Prettier; Vitest + Playwright wired; CI stub |
-| 1a | 1 | **Auth** — Better Auth, soft verify gate, email via console (dev) / Gmail SMTP (prod); login/signup rate limits; disabled accounts refused at sign-in (D097) |
+| 1a | 1 | **Auth** — Better Auth Google-only (D103), verified-email upload guard; OAuth rate limits; disabled accounts refused at sign-in (D097) |
 | 1b | 1 | **Library + upload/delete** — pick the storage bucket vendor first (P001, D099; human creates the bucket + keys); PendingUpload + presign, finalize, extract totals (EPUB char counts, D084), quotas, cleanup job; presign rate limits; button disable; **delete account** (D094); **owner moderation scripts** + `ModerationAction` (D097) |
 | 2 | 2 | **Readers** — `/read/[id]`, PDF (whole-file download, D085) + EPUB UX, FAB, restore progress |
 | 3 | 3 | **Annotations + progress + sessions + paper log** — IdempotencyRecord (D087), save status, D050/D083 rules; paper-log "move back" checkbox (D091); editable bookmark labels (D093); mutation rate limits; double-submit UI |

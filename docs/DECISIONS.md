@@ -478,6 +478,8 @@ Format:
 
 ## D039 — Auth provider (B5)
 
+> Current auth behavior is amended by **D103** (2026-12-08): Google-only; earlier password/email details below are historical.
+
 - **Status:** approved
 - **Date:** 2026-11-25
 - **Choice:** **Better Auth** on the Express + Postgres stack (users/sessions in our DB)
@@ -491,6 +493,8 @@ Format:
 
 ## D040 — Auth email sending (direction)
 
+> Current auth behavior is amended by **D103** (2026-12-08): Google-only; earlier password/email details below are historical.
+
 - **Status:** approved (direction; exact vendor P013) — **production sending amended by D086** (dedicated Gmail SMTP; links never shown in prod UI)
 - **Date:** 2026-11-25
 - **Choice:**
@@ -503,6 +507,8 @@ Format:
 ---
 
 ## D041 — Email verification policy (P011)
+
+> Current auth behavior is amended by **D103** (2026-12-08): Google-only; earlier password/email details below are historical.
 
 - **Status:** approved
 - **Date:** 2026-11-25
@@ -1010,6 +1016,8 @@ Format:
 
 ## D086 — Email before a domain = dedicated project Gmail over SMTP (amends D040)
 
+> Current auth behavior is amended by **D103** (2026-12-08): Google-only; earlier password/email details below are historical.
+
 - **Status:** approved
 - **Date:** 2026-11-25
 - **Context:** Showing verify links in the app makes verification meaningless (anyone can verify any address). Password reset can't safely work without real email
@@ -1139,6 +1147,8 @@ Format:
 ---
 
 ## D094 — Self-serve account deletion in V1; data export later
+
+> Current auth behavior is amended by **D103** (2026-12-08): Google-only; earlier password/email details below are historical.
 
 - **Status:** approved
 - **Date:** 2026-11-25
@@ -1299,6 +1309,18 @@ Format:
 
 ---
 
+## D103 — Google-only authentication (supersedes password/email parts of D039–D041, D086, D094)
+
+- **Status:** approved by human, 2026-12-08
+- **Choice:** Google OAuth through the existing self-managed Better Auth + Prisma setup. No password login, reset/change-password UI, verification emails, or SMTP dependency. Request only OpenID identity, email, and profile.
+- **Registration:** explicit Create account flow with terms acceptance carried in OAuth state and checked by the server. Returning users use Sign in. Only Google's verified-email identities are admitted; uploads retain the verified-email guard.
+- **Existing accounts:** retain stable user IDs through Better Auth's verified-email linking; both local and provider emails must be verified. Never delete user data as part of the auth migration. Human reports the sole test account already deleted; inspect leftover storage read-only before any cleanup.
+- **Deletion:** Google sign-in again when the session is older than five minutes, then explicit confirmation of the current account email. Reauthentication is bound to the original user; choosing a different Google account cannot authorize deletion. File deletion/retry and cascading rows remain as D094.
+- **Operations:** support/abuse mail is received and answered manually by the owner. Automatic email delivery is deferred. Google OAuth credentials and public callback configuration are required before login works.
+- **Scope:** implement and raise a PR; no production deployment or storage wipe. Free background scheduling and environment separation are guidance pending hosting choice. Public signup remains the existing product policy; a closed-beta allowlist is a separate decision.
+
+---
+
 ## Pending decisions (not locked)
 
 | ID | Topic | When |
@@ -1308,7 +1330,7 @@ Format:
 | P007 | ~~Counsel-reviewed ToS / privacy~~ → **waived for this launch** (human 2026-12-08): ship product pages `/terms` `/privacy` `/report`; optional counsel later | Launch (waived) |
 | P008 | ~~Exact debounce ms~~ → **3s**; localStorage safety net still open | Partial (2026-11-27) |
 | P009 | EPUB highlight pointer format details (CFI vs offsets) + shared character-count rule for D084 | Implement |
-| P013 | Exact transactional email vendor (after domain available; until then D086 Gmail SMTP) | Deploy / when domain purchased |
+| P013 | Automated email vendor, only if future notifications require one; Google-only auth needs no SMTP (D103) | Deferred |
 | P014 | ~~Exact idle timeout~~ → **30 minutes** without visibility ends the reading session | Decided at implement (2026-11-27) |
 | P015 | ~~Sync poll interval~~ → **15s** while app/reader open | Decided at implement (2026-11-28) |
 | P016 | Exact webhook worker / queue vendor (V1 build: worker inside Express, D089) | Deploy |

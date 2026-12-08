@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
@@ -16,66 +16,141 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { api } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
+import { authClient, authErrorMessage } from "@/lib/auth-client";
 
-/** Self-serve deletion (D094): re-enter password → everything is removed → signed out everywhere. */
-export function DeleteAccountDialog() {
+/** D103: return from Google, explicitly confirm the account, then delete. Never delete on redirect. */
+export function DeleteAccountDialog({ email }: { email: string }) {
   const router = useRouter();
+  const params = useSearchParams();
+  const returnedFromGoogle = params.get("deleteAccount") === "1";
   const queryClient = useQueryClient();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(returnedFromGoogle);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [needsSignIn, setNeedsSignIn] = useState(!returnedFromGoogle);
 
-  async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (pending) {return;}
-    const password = String(new FormData(event.currentTarget).get("password"));
+  async function signInAgain() {
+    if (pending) {
+      return;
+    }
     setPending(true);
     setError(null);
     try {
-      await api<void>("/account", { method: "DELETE", body: { password } });
+      const result = await authClient.signIn.social({
+        provider: "google",
+        callbackURL: "/settings?deleteAccount=1",
+        errorCallbackURL: "/settings?deleteAccount=1",
+        loginHint: email,
+        additionalData: { purpose: "delete-account" },
+      });
+      if (result.error) {
+        setError(authErrorMessage(result.error));
+        setPending(false);
+      }
+    } catch {
+      setError("Couldn't start Google sign-in. Check your connection and try again.");
+      setPending(false);
+    }
+  }
+
+  function close() {
+    setOpen(false);
+    setNeedsSignIn(true);
+    setError(null);
+    router.replace("/settings", { scroll: false });
+  }
+
+  async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (pending) {
+      return;
+    }
+    const confirmEmail = String(new FormData(event.currentTarget).get("confirmEmail")).trim();
+    setPending(true);
+    setError(null);
+    try {
+      await api<void>("/account", { method: "DELETE", body: { confirmEmail } });
       queryClient.clear();
       toast.success("Your account and all its books were deleted.");
       router.replace("/");
       router.refresh();
     } catch (error_) {
-      setError(error_ instanceof Error ? error_.message : "Couldn't delete the account. Try again.");
+      if (error_ instanceof ApiError && error_.code === "REAUTH_REQUIRED") {
+        setNeedsSignIn(true);
+      }
+      setError(
+        error_ instanceof Error ? error_.message : "Couldn't delete the account. Try again.",
+      );
       setPending(false);
     }
   }
 
   return (
-    <Dialog open={open} onOpenChange={(next) => !pending && setOpen(next)}>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!pending) {
+          if (next) {
+            setOpen(true);
+          } else {
+            close();
+          }
+        }
+      }}
+    >
       <DialogTrigger asChild>
         <Button variant="destructive">Delete my account</Button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-md">
         <form onSubmit={onSubmit} className="grid gap-5">
           <DialogHeader>
-            <DialogTitle className="font-serif text-xl font-medium">Delete your account?</DialogTitle>
+            <DialogTitle className="font-serif text-xl font-medium">
+              Delete your account?
+            </DialogTitle>
             <DialogDescription>
-              Every book file, your reading progress, highlights and notes will be permanently deleted, and
-              you&apos;ll be signed out on all devices.
+              Every book file, your reading progress, highlights and notes will be permanently
+              deleted, and you&apos;ll be signed out on all devices.
             </DialogDescription>
           </DialogHeader>
-          <Field
-            id="delete-password"
-            name="password"
-            type="password"
-            label="Enter your password to confirm"
-            autoComplete="current-password"
-            required
-            autoFocus
+          <p className="text-sm break-all">Account: {email}</p>
+          {needsSignIn || params.get("error") ? (
+            <p className="text-muted-foreground text-sm">
+              Continue with the same Google account, then confirm deletion here. Signing in does not
+              delete anything.
+            </p>
+          ) : (
+            <Field
+              id="confirm-email"
+              name="confirmEmail"
+              type="email"
+              label="Type your account email to confirm"
+              autoComplete="off"
+              required
+              autoFocus
+            />
+          )}
+          <FormError
+            message={
+              error ??
+              (params.get("error") ? authErrorMessage({ code: params.get("error")! }) : null)
+            }
           />
-          <FormError message={error} />
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setOpen(false)} disabled={pending}>
+            <Button type="button" variant="outline" onClick={close} disabled={pending}>
               Keep my account
             </Button>
-            <Button type="submit" variant="destructive" disabled={pending}>
-              {pending ? <Loader2 className="animate-spin" /> : null}
-              Delete everything
-            </Button>
+            {needsSignIn || params.get("error") ? (
+              <Button type="button" onClick={() => void signInAgain()} disabled={pending}>
+                {pending ? <Loader2 className="animate-spin" /> : null}
+                Continue with Google
+              </Button>
+            ) : (
+              <Button type="submit" variant="destructive" disabled={pending}>
+                {pending ? <Loader2 className="animate-spin" /> : null}
+                Delete everything
+              </Button>
+            )}
           </DialogFooter>
         </form>
       </DialogContent>

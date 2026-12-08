@@ -1,19 +1,31 @@
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
-import { APIError } from "better-auth/api";
+import {
+  APIError,
+  addOAuthServerContext,
+  createAuthMiddleware,
+  getOAuthState,
+  getSessionFromCtx,
+} from "better-auth/api";
 import { prisma } from "./db.js";
-import { sendLinkEmail } from "./email.js";
 import { env, isProduction } from "./env.js";
 import { deleteAllUserObjects } from "./services/books.js";
 
-/** Bump when the Terms of Service text changes (D011, D068). */
-export const TOS_VERSION = "2026-11-25";
+import {
+  FRESH_SESSION_SECONDS,
+  validateGoogleIdentity,
+  requireSameGoogleUser,
+  requireTermsAcceptance,
+  TOS_VERSION,
+} from "./auth-policy.js";
 
 /** Internal header carrying the client IP that Express resolved. Set in app.ts; clients can't spoof it. */
 export const CLIENT_IP_HEADER = "x-client-ip";
 
 if (!env.BETTER_AUTH_SECRET || env.BETTER_AUTH_SECRET.length < 32) {
-  console.error("BETTER_AUTH_SECRET must be set to 32+ random characters (see apps/api/.env.example).");
+  console.error(
+    "BETTER_AUTH_SECRET must be set to 32+ random characters (see apps/api/.env.example).",
+  );
   process.exit(1);
 }
 
@@ -24,7 +36,7 @@ if (!env.BETTER_AUTH_SECRET || env.BETTER_AUTH_SECRET.length < 32) {
 export const auth = betterAuth({
   appName: "Readshelf",
   secret: env.BETTER_AUTH_SECRET,
-  // Public URLs (verify/reset links, cookie origin) live on the web app, not on Express (D080)
+  // Public URLs (Google callback, cookie origin) live on the web app, not on Express (D080)
   baseURL: env.WEB_ORIGIN,
   basePath: "/api/auth",
   trustedOrigins: [env.WEB_ORIGIN],
@@ -40,41 +52,88 @@ export const auth = betterAuth({
     useSecureCookies: isProduction,
   },
 
-  emailAndPassword: {
-    enabled: true,
-    minPasswordLength: 8,
-    maxPasswordLength: 128,
-    // Soft gate (D041): people can sign in unverified; uploading needs a verified email
-    requireEmailVerification: false,
-    revokeSessionsOnPasswordReset: true,
-    sendResetPassword: async ({ user, url }) => {
-      await sendLinkEmail({
-        to: user.email,
-        subject: "Reset your password",
-        intro: "Someone (hopefully you) asked to reset the password for your library account.",
-        actionLabel: "Choose a new password",
-        url,
-        outro: "If you didn't ask for this, you can ignore this email. The link expires in 1 hour.",
-      });
+  socialProviders: {
+    google: {
+      clientId: env.GOOGLE_CLIENT_ID ?? "",
+      clientSecret: env.GOOGLE_CLIENT_SECRET ?? "",
+      disableImplicitSignUp: true,
+      prompt: "select_account",
+      accessType: "online",
     },
   },
-
-  emailVerification: {
-    sendOnSignUp: true,
-    autoSignInAfterVerification: true,
-    sendVerificationEmail: async ({ user, url }) => {
-      await sendLinkEmail({
-        to: user.email,
-        subject: "Confirm your email",
-        intro: "Confirm this email address to start uploading books to your library.",
-        actionLabel: "Confirm email",
-        url,
-        outro: "If you didn't create an account, you can ignore this email.",
-      });
-    },
+  session: { freshAge: FRESH_SESSION_SECONDS },
+  account: {
+    encryptOAuthTokens: true,
+    accountLinking: { enabled: true, trustedProviders: [], requireLocalEmailVerified: true },
+  },
+  disabledPaths: [
+    "/sign-in/email",
+    "/sign-up/email",
+    "/request-password-reset",
+    "/forget-password",
+    "/reset-password",
+    "/change-password",
+    "/set-password",
+    "/verify-password",
+    "/send-verification-email",
+    "/verify-email",
+    "/change-email",
+    "/link-social",
+    "/unlink-account",
+    "/delete-user",
+    "/delete-user/callback",
+  ],
+  onAPIError: { errorURL: `${env.WEB_ORIGIN}/sign-in` },
+  hooks: {
+    before: createAuthMiddleware(async (ctx) => {
+      if (ctx.path !== "/sign-in/social") {
+        return;
+      }
+      if (ctx.headers?.get("origin") !== env.WEB_ORIGIN) {
+        throw new APIError("FORBIDDEN", {
+          code: "INVALID_ORIGIN",
+          message: "Start Google sign-in from Readshelf.",
+        });
+      }
+      if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET) {
+        throw new APIError("SERVICE_UNAVAILABLE", {
+          code: "GOOGLE_NOT_CONFIGURED",
+          message: "Google sign-in is not available yet. Try again later.",
+        });
+      }
+      // Only the authorization-code flow with the fixed identity scopes is supported.
+      if (
+        ctx.body.provider !== "google" ||
+        ctx.body.idToken ||
+        ctx.body.scopes ||
+        ctx.body.additionalParams
+      ) {
+        throw new APIError("BAD_REQUEST", {
+          code: "INVALID_SIGN_IN",
+          message: "Use Continue with Google to sign in.",
+        });
+      }
+      if (ctx.body.requestSignUp) {
+        requireTermsAcceptance(ctx.body.additionalData?.termsAccepted);
+        await addOAuthServerContext({ termsAccepted: true });
+      }
+      if (ctx.body.additionalData?.purpose === "delete-account") {
+        const session = await getSessionFromCtx(ctx);
+        if (!session) {
+          throw new APIError("UNAUTHORIZED", { message: "Please sign in again." });
+        }
+        await addOAuthServerContext({ reauthUserId: session.user.id });
+      }
+    }),
   },
 
   user: {
+    validateUserInfo: ({ user, source }) => {
+      return validateGoogleIdentity(
+        source.method === "oauth" ? source.oauth?.providerId : undefined,
+        user.emailVerified,
+      );
+    },
     additionalFields: {
       // Set by the server only (input: false) — see databaseHooks below
       tosAcceptedAt: { type: "date", required: false, input: false },
@@ -89,17 +148,14 @@ export const auth = betterAuth({
     },
   },
 
-  // Login / signup / reset rate limits (D064, D090)
+  // Google initiation and callback limits (D064, D090).
   rateLimit: {
     enabled: true,
     window: 60,
     max: 100,
     customRules: {
-      "/sign-in/email": { window: 60, max: 5 },
-      "/sign-up/email": { window: 60, max: 3 },
-      "/request-password-reset": { window: 60, max: 3 },
-      "/forget-password": { window: 60, max: 3 },
-      "/send-verification-email": { window: 60, max: 3 },
+      "/sign-in/social": { window: 60, max: 5 },
+      "/callback/google": { window: 60, max: 10 },
       "/delete-user": { window: 60, max: 5 },
     },
   },
@@ -107,16 +163,19 @@ export const auth = betterAuth({
   databaseHooks: {
     user: {
       create: {
-        // The signup form requires the ToS checkbox; we record when and which version (D011)
-        before: async (user) => ({
-          data: { ...user, tosAcceptedAt: new Date(), tosVersion: TOS_VERSION },
-        }),
+        before: async (user) => {
+          const state = await getOAuthState();
+          requireTermsAcceptance(state?.serverContext?.termsAccepted);
+          return { data: { ...user, tosAcceptedAt: new Date(), tosVersion: TOS_VERSION } };
+        },
       },
     },
     session: {
       create: {
         // Disabled accounts can't sign in (D097)
         before: async (session) => {
+          const state = await getOAuthState();
+          requireSameGoogleUser(state?.serverContext?.reauthUserId, session.userId);
           const user = await prisma.user.findUnique({
             where: { id: session.userId },
             select: { disabledAt: true },
@@ -124,7 +183,8 @@ export const auth = betterAuth({
           if (user?.disabledAt) {
             throw new APIError("FORBIDDEN", {
               code: "ACCOUNT_DISABLED",
-              message: "This account has been disabled. Contact support if you think this is a mistake.",
+              message:
+                "This account has been disabled. Contact support if you think this is a mistake.",
             });
           }
         },

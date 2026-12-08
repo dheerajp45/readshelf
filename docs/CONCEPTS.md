@@ -271,7 +271,7 @@ When a phase introduces new terms, add them here after discussion.
 | Term | Meaning |
 |---|---|
 | **Cascade delete** | Deleting a parent row (User) automatically deletes the rows that belong to it (books, annotations, …) (D094) |
-| **Re-authentication** | Asking for the password again before a dangerous action, even when already signed in (D094) |
+| **Re-authentication** | Authenticating again before a dangerous action; Readshelf uses a fresh Google flow before deletion (D103) |
 | **Right to erasure** | A user's legal right to have their personal data deleted — India's DPDP Act gives one (D094) |
 | **DPDP Act** | India's Digital Personal Data Protection Act — the privacy law that applies to our India-facing launch |
 | **Opt-in** | Off until the user deliberately turns it on (showcase books, D095) |

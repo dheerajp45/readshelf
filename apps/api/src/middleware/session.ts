@@ -1,7 +1,7 @@
 import type { Request, RequestHandler } from "express";
 import { fromNodeHeaders } from "better-auth/node";
-import { auth } from '../auth.js';
-import type { AuthSession } from '../auth.js';
+import { auth } from "../auth.js";
+import type { AuthSession } from "../auth.js";
 import { prisma } from "../db.js";
 import { AppError } from "../errors.js";
 
@@ -43,7 +43,13 @@ export const requireSession: RequestHandler = async (req, _res, next) => {
 /** Soft verify gate (D041): uploads need a verified email. Use after requireSession. */
 export const requireVerifiedEmail: RequestHandler = (req, _res, next) => {
   if (!req.auth?.user.emailVerified) {
-    next(new AppError(403, "EMAIL_NOT_VERIFIED", "Verify your email to upload."));
+    next(
+      new AppError(
+        403,
+        "EMAIL_NOT_VERIFIED",
+        "Sign in with a Google account that has a verified email address to upload.",
+      ),
+    );
     return;
   }
   next();
@@ -51,6 +57,8 @@ export const requireVerifiedEmail: RequestHandler = (req, _res, next) => {
 
 /** Typed accessor for handlers that run after requireSession. */
 export function currentUser(req: Request): AuthSession["user"] {
-  if (!req.auth) {throw new AppError(401, "UNAUTHENTICATED", "Please sign in.");}
+  if (!req.auth) {
+    throw new AppError(401, "UNAUTHENTICATED", "Please sign in.");
+  }
   return req.auth.user;
 }

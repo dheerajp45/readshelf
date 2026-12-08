@@ -34,7 +34,7 @@ _Last updated: 2026-11-27 (M2 readers: PDF.js + epub.js)_
 | Next.js | https://nextjs.org | MIT | Web framework, `/api` rewrite proxy |
 | React / React DOM | https://react.dev | MIT | UI |
 | TanStack Query | https://tanstack.com/query | MIT | Data fetching, loading/error states |
-| Better Auth (client) | https://better-auth.com | MIT | Sign up / sign in / password reset in the browser |
+| Better Auth (client) | https://better-auth.com | MIT | Google sign-up / sign-in and sessions in the browser |
 | PDF.js (`pdfjs-dist`) | https://mozilla.github.io/pdf.js | Apache-2.0 | In-browser PDF reader (`/read/[id]`) |
 | epub.js | https://github.com/futurepress/epub.js | BSD-2-Clause | In-browser EPUB reader (`/read/[id]`) |
 
@@ -43,7 +43,7 @@ _Last updated: 2026-11-27 (M2 readers: PDF.js + epub.js)_
 | Library | Link | License | Used for |
 |---|---|---|---|
 | Express | https://expressjs.com | MIT | HTTP server |
-| Better Auth | https://better-auth.com | MIT | Accounts, sessions, email verification, account deletion |
+| Better Auth | https://better-auth.com | MIT | Google OAuth, accounts, sessions, account deletion |
 | Prisma ORM + `@prisma/adapter-pg` | https://www.prisma.io | Apache-2.0 | Database schema, migrations, queries |
 | node-postgres (`pg`) | https://github.com/brianc/node-postgres | MIT | Postgres driver (Neon) |
 | AWS SDK for JavaScript v3 (S3 client + presigner) | https://github.com/aws/aws-sdk-js-v3 | Apache-2.0 | S3-compatible storage, signed upload/download URLs |
@@ -53,7 +53,6 @@ _Last updated: 2026-11-27 (M2 readers: PDF.js + epub.js)_
 | Zod | https://zod.dev | MIT | Input validation |
 | express-rate-limit | https://github.com/express-rate-limit/express-rate-limit | MIT | Rate limits |
 | Helmet | https://helmet.js.org | MIT | Security headers |
-| Nodemailer | https://nodemailer.com | MIT-0 | Sending verify/reset emails over SMTP |
 | dotenv | https://github.com/motdotla/dotenv | BSD-2-Clause | Loading `.env` |
 
 ## Infrastructure

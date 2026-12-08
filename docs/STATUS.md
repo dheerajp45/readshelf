@@ -5,7 +5,7 @@
 values here (passwords, keys, connection strings) — names and locations only.
 **Related:** `PROGRESS.md` = the exact next step · `DECISIONS.md` = why things are the way they are · `CREDITS.md` = open-source we use.
 
-_Last updated: 2026-12-08 (final pass — product legal pages; no lawyer stage)_
+_Last updated: 2026-12-08 (Google-only auth D103; checks green, PR raised)_
 
 ---
 
@@ -13,13 +13,22 @@ _Last updated: 2026-12-08 (final pass — product legal pages; no lawyer stage)_
 
 | Item | State |
 |---|---|
-| Design (12 phases) | Done — decisions D001–D101 |
+| Design (12 phases) | Done — decisions through D103 |
 | Product name | **Readshelf** (D101); repo/Neon project id may stay `book-reading` |
 | Current milestone | **Final pass** 🟡 written — `/terms` `/privacy` `/report` + SECURITY (P007 waived) |
 | Milestone 1–7 code | ✅ all approved |
 | Final pass | 🟡 written 2026-12-08 — awaiting human review |
 | Deferred | Catalog; personal API keys (D098); production deploy |
-| Next | Human OK on final pass; then P007 / deploy only if asked |
+| Next | Owner Google OAuth credentials + real login; legal review; hosting/environment decisions |
+
+### Google-only auth change (D103)
+
+- Google sign-in/signup, server-enforced terms acceptance, verified-email policy and safe linking implemented.
+- Removed password/reset/change forms, mail sender and Nodemailer dependencies; Google reauthentication replaces deletion password.
+- Retained Better Auth schema and verified-email upload guard; no migration or user data deletion.
+- Read-only cloud inspection (2026-12-08): users 0, books 0, pending uploads 0, pending object deletes 0; bucket objects 0 / bytes 0. Nothing to clean up; no writes performed.
+- Added DEPLOYMENT.md: Google setup, Cloudflare R2 vs Workers, background-worker compute tradeoffs, dev/beta isolation and seven-day branch TTL caveat.
+- Automated verification green (2026-12-08): typecheck, lint, api 66 + web 56 unit tests, Playwright 11/11 (smoke + Google auth with substituted OAuth). Real Google credentials still pending.
 
 ---
 
@@ -90,8 +99,9 @@ Status keys: ✅ done · 🟡 written, awaiting human review · ⬜ not started
 | 2026-12-08 | Group A cleanup (deslop + thermo review on reader / extract / books route): shared progress select, annotation mutation helper, typed highlight guards, dead branches removed | ✅ typecheck + lint; api 46 + web 39 tests green |
 | 2026-12-08 | Group B cleanup (reader): scroll-owner cache in EPUB reader, one PDF scroll driver, one owned-book helper, annotations panel split per tab, shared chapter-length helper | ✅ typecheck + lint; api 46 + web 39 tests green |
 | 2026-12-08 | Group C cleanup (reader): EPUB rendition adapter + restore pipeline extracted, PDF scroll virtualization, shared annotations hook, char-count parity test | ✅ typecheck + lint; api 46 + web 45 tests green |
+| 2026-12-08 | Google-only auth (D103): typecheck + lint; api 66 + web 56 unit; Playwright smoke + google-auth 11/11 | ✅ green; real Google OAuth round trip still pending credentials |
 
-Not verified yet: Gmail SMTP; full browser click-through of upload → open reader → save/restore; cleanup job on its 5-minute timer.
+Not verified yet: real Google OAuth round trip (client credentials not configured by this change); full browser click-through of upload → open reader → save/restore; cleanup job on its 5-minute timer.
 
 ---
 
@@ -104,7 +114,7 @@ Not verified yet: Gmail SMTP; full browser click-through of upload → open read
 | Postgres | database `neondb`; app uses the **pooled** URL, migrations use the direct URL |
 | Object storage | bucket **`books`**, **private**, declared in `neon.ts`; CORS allows `http://localhost:3000` |
 | `neon.ts` | declares Postgres + bucket `books`; Neon Auth **off** (we use Better Auth, D039); new non-default branches get a 7-day TTL |
-| Email | Dev: links printed in the API console. Production Gmail SMTP not set up yet (D086) |
+| Authentication/email | Google-only via Better Auth (D103); OAuth credentials/callback setup pending; no SMTP. Support/abuse contact handled manually |
 | Hosting | Not deployed yet (D076, P001) |
 
 ### Env files (names only — all gitignored)

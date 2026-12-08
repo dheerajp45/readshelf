@@ -14,6 +14,8 @@ const schema = z.object({
   DATABASE_URL: z.string().min(1, "DATABASE_URL is required (Neon pooled connection string)"),
 
   BETTER_AUTH_SECRET: z.string().optional(),
+  GOOGLE_CLIENT_ID: z.string().optional(),
+  GOOGLE_CLIENT_SECRET: z.string().optional(),
 
   /** 32-byte key, base64 — encrypts webhook secrets at rest (D081). Required in production. */
   WEBHOOK_ENCRYPTION_KEY: z.string().optional(),
@@ -27,12 +29,6 @@ const schema = z.object({
     .enum(["true", "false"])
     .default("false")
     .transform((v) => v === "true"),
-
-  SMTP_HOST: z.string().optional(),
-  SMTP_PORT: z.coerce.number().int().positive().default(465),
-  SMTP_USER: z.string().optional(),
-  SMTP_PASS: z.string().optional(),
-  EMAIL_FROM: z.string().optional(),
 
   JOBS_ENABLED: z
     .enum(["true", "false"])

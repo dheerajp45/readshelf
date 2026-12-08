@@ -32,7 +32,7 @@ Needs Node 24 (see `.nvmrc`), the Neon CLI (`npm i -g neon`) and a Neon project 
 5. `npm run db:deploy -w api` — creates the tables; `npm run storage:cors -w api` — lets the browser upload to the bucket
 6. `npm run dev` — API on http://localhost:4000, web on http://localhost:3000
 
-Email links (verify / reset) print in the API terminal during development.
+Google is the only sign-in method. Configure `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` before testing login; see [Google setup and free beta guidance](docs/DEPLOYMENT.md). No SMTP is required.
 
 Checks: `npm run typecheck`, `npm run lint`, `npm test`.
 

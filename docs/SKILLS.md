@@ -48,9 +48,9 @@ UI libraries below are **intended V1 front-end toolkit** unless DECISIONS overri
 | **REST + JSON** | API design, status codes, error shape |
 | **PostgreSQL** | Relational data |
 | **Prisma** | Schema, migrations, queries |
-| **Better Auth** | Sessions, email/password, verify links |
+| **Better Auth** | Google OAuth, sessions, verified identities, safe account linking |
 | **Cookies + Next.js rewrites (proxy)** | Next ↔ Express auth with first-party cookies (D080) |
-| **SMTP email (Nodemailer)** | Verify/reset mails via Gmail SMTP until a domain exists (D086) |
+| **OAuth / OpenID Connect** | Google identity scopes, callback URLs, state/PKCE, recent authentication (D103) |
 | **Encryption at rest (AES-GCM)** | Webhook secrets we must reuse (D081) |
 | **Presigned S3 uploads** | Large files on $0 hosts |
 | **File validation** | Magic bytes, quotas, encrypted-file reject |
