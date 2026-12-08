@@ -29,11 +29,13 @@ export default defineConfig({
       },
     ],
 
-    // Temporary disables for a passing @cloudflare/oxlint-config baseline.
-    // Re-enable one rule per subsequent commit (migrate-oxlint-config skill).
+    // Remaining disables from @cloudflare/oxlint-config migration.
+    // DOM/epub.js boundary code needs instanceof HTMLElement/Document/Error checks.
     "@nkzw/no-instanceof": "off",
+    // React event handlers and form actions are async; void-return attribute checks are too noisy here.
     "@typescript-eslint/no-misused-promises": "off",
     "@typescript-eslint/no-misused-spread": "off",
+    // shadcn/ui components use `import * as React` / `import * as *Primitive`.
     "import/no-namespace": "off",
     "import-x/no-namespace": "off",
     "quality/no-conditional-empty-object-spread": "off",
