@@ -5,7 +5,7 @@
 values here (passwords, keys, connection strings) — names and locations only.
 **Related:** `PROGRESS.md` = the exact next step · `DECISIONS.md` = why things are the way they are · `CREDITS.md` = open-source we use.
 
-_Last updated: 2026-12-08 (oxlint migration baseline — `@cloudflare/oxlint-config`)_
+_Last updated: 2026-12-08 (oxlint migration — `@cloudflare/oxlint-config`)_
 
 ---
 
@@ -88,6 +88,7 @@ Status keys: ✅ done · 🟡 written, awaiting human review · ⬜ not started
 | 2026-12-08 | M6 audit (verifier): code OK; fixed stale highlight-checkbox docs; human OK → M7 | ✅ approved; M7 started |
 | 2026-12-08 | M7 PWA: manifest, icons 192/512, network-only SW, Settings install copy | ✅ web typecheck + lint clean |
 | 2026-12-08 | Pre-push CI mirror: `typecheck` + `lint` + `npm test` (api 46 + web 39) | ✅ all green; agent will not push |
+| 2026-12-08 | Oxlint migration: enabled autofixable rules; kept reader/shadcn/type-boundary rules off with reasons |
 | 2026-12-08 | Oxlint baseline: `@cloudflare/oxlint-config` + temporary rule disables; `npm run lint` | ✅ passing |
 
 Not verified yet: Gmail SMTP; full browser click-through of upload → open reader → save/restore; cleanup job on its 5-minute timer.
