@@ -48,6 +48,7 @@ import { useSyncPoll } from "@/hooks/use-sync-poll";
 import { api } from '@/lib/api';
 import type { Book, Bookmark, Highlight } from '@/lib/api';
 import { downloadBookFile } from "@/lib/download-book";
+import type { PdfHighlightRect } from '@/lib/highlight-colors';
 import { newIdempotencyKey } from "@/lib/idempotency";
 import { formatPlaceLabel, formatProgressLabel, isPdfPosition, percentFromPosition } from '@/lib/progress';
 import type { EpubPosition, ProgressPayload, ProgressPosition, SaveStatus } from '@/lib/progress';
@@ -55,7 +56,36 @@ import { cn } from "@/lib/utils";
 
 type ReaderBook = Book & { spineCharCounts?: Array<number> };
 
-type TextSelection = { text: string; position: Record<string, unknown> };
+type SelectionPosition =
+  | { page: number; rects: Array<PdfHighlightRect> }
+  | { cfi: string; spineIndex: number };
+
+type TextSelection = { text: string; position: SelectionPosition };
+
+type PdfHighlightView = Highlight & {
+  position: { page: number; rects?: Array<PdfHighlightRect> };
+};
+type EpubHighlightView = Highlight & {
+  position: { cfi: string; spineIndex?: number };
+};
+
+function isPdfHighlight(h: Highlight): h is PdfHighlightView {
+  return (
+    typeof h.position === "object" &&
+    h.position !== null &&
+    "page" in h.position &&
+    typeof (h.position as { page: unknown }).page === "number"
+  );
+}
+
+function isEpubHighlight(h: Highlight): h is EpubHighlightView {
+  return (
+    typeof h.position === "object" &&
+    h.position !== null &&
+    "cfi" in h.position &&
+    typeof (h.position as { cfi?: unknown }).cfi === "string"
+  );
+}
 
 export function ReaderShell({ bookId }: { bookId: string }) {
   const router = useRouter();
@@ -432,12 +462,7 @@ export function ReaderShell({ bookId }: { bookId: string }) {
                 ? { page: jumpTo.position.page, token: jumpTo.token }
                 : null
             }
-            highlights={highlights.filter(
-              (h): h is Highlight & { position: { page: number; rects?: Array<{ x: number; y: number; w: number; h: number }> } } =>
-                typeof h.position === "object" &&
-                h.position !== null &&
-                "page" in h.position,
-            )}
+            highlights={highlights.filter(isPdfHighlight)}
             onPosition={onPosition}
             onTextSelected={({ text, page, rects }) =>
               setLastSelection({ text, position: { page, rects } })
@@ -453,13 +478,7 @@ export function ReaderShell({ bookId }: { bookId: string }) {
                 ? { position: jumpTo.position, token: jumpTo.token }
                 : null
             }
-            highlights={highlights.filter(
-              (h): h is Highlight & { position: { cfi: string; spineIndex?: number } } =>
-                typeof h.position === "object" &&
-                h.position !== null &&
-                "cfi" in h.position &&
-                typeof (h.position as { cfi?: unknown }).cfi === "string",
-            )}
+            highlights={highlights.filter(isEpubHighlight)}
             onPosition={onPosition}
             tocOpen={tocOpen}
             onTocOpenChange={setTocOpen}

@@ -58,6 +58,16 @@ const bookReaderSelect = {
   spineCharCounts: true,
 } as const;
 
+/** The progress shape every progress response returns. */
+const progressSelect = {
+  currentPosition: true,
+  furthestPosition: true,
+  percentComplete: true,
+  lastDeviceId: true,
+  syncVersion: true,
+  updatedAt: true,
+} as const;
+
 // ---------- GET /books — the library ----------
 
 booksRouter.get("/", async (req, res) => {
@@ -206,7 +216,7 @@ booksRouter.post("/finalize", uploadLimiter, requireVerifiedEmail, async (req, r
     extracted = pending.format === "pdf" ? await extractPdf(bytes) : extractEpub(bytes);
   } catch (error) {
     if (error instanceof ExtractError) {
-      const status = error.reason === "FILE_ENCRYPTED" ? 422 : error.reason === "UNSUPPORTED_FORMAT" ? 415 : 422;
+      const status = error.reason === "UNSUPPORTED_FORMAT" ? 415 : 422;
       return reject(status, error.reason, error.message);
     }
     throw error;
@@ -223,7 +233,7 @@ booksRouter.post("/finalize", uploadLimiter, requireVerifiedEmail, async (req, r
         userId: user.id,
         format: pending.format,
         storageKey: pending.storageKey,
-        byteSize: size ?? pending.declaredSize,
+        byteSize: size,
         mimeType: FORMAT_MIME[pending.format],
         title: extracted.title ?? titleFromFileName(pending.fileName),
         author: extracted.author,
@@ -334,28 +344,10 @@ booksRouter.get("/:id/progress", async (req, res) => {
 
   const row = await prisma.readingProgress.findUnique({
     where: { userId_bookId: { userId: user.id, bookId } },
-    select: {
-      currentPosition: true,
-      furthestPosition: true,
-      percentComplete: true,
-      lastDeviceId: true,
-      syncVersion: true,
-      updatedAt: true,
-    },
+    select: progressSelect,
   });
 
-  res.json({
-    progress: row
-      ? {
-          currentPosition: row.currentPosition,
-          furthestPosition: row.furthestPosition,
-          percentComplete: row.percentComplete,
-          lastDeviceId: row.lastDeviceId,
-          syncVersion: row.syncVersion,
-          updatedAt: row.updatedAt,
-        }
-      : null,
-  });
+  res.json({ progress: row });
 });
 
 // ---------- PUT /books/:id/progress — auto or intentional (D022, D050) ----------
@@ -440,14 +432,7 @@ booksRouter.put("/:id/progress", mutationLimiter, async (req, res) => {
         lastDeviceId: deviceId,
         syncVersion,
       },
-      select: {
-        currentPosition: true,
-        furthestPosition: true,
-        percentComplete: true,
-        lastDeviceId: true,
-        syncVersion: true,
-        updatedAt: true,
-      },
+      select: progressSelect,
     });
     // Meaningful saves only (D044) — Save button / flush with intentional, not every page tick
     if (body.intentional) {
@@ -466,14 +451,7 @@ booksRouter.put("/:id/progress", mutationLimiter, async (req, res) => {
   });
 
   res.json({
-    progress: {
-      currentPosition: row.currentPosition,
-      furthestPosition: row.furthestPosition,
-      percentComplete: row.percentComplete,
-      lastDeviceId: row.lastDeviceId,
-      syncVersion: row.syncVersion,
-      updatedAt: row.updatedAt,
-    },
+    progress: row,
     /** true = auto-save was behind/equal so continue-here did not move (D050) */
     skippedCurrent,
   });
@@ -554,9 +532,7 @@ booksRouter.post("/:id/offline-log", mutationLimiter, withIdempotency, async (re
     });
 
     const furthest = existingFurthest ? maxPosition(existingFurthest, loggedPosition) : loggedPosition;
-    let current = existingCurrent ?? loggedPosition;
-    if (moveCurrent) {current = loggedPosition;}
-    else if (!existingCurrent) {current = loggedPosition;}
+    const current = moveCurrent ? loggedPosition : (existingCurrent ?? loggedPosition);
 
     const percentComplete = percentFromFurthest({
       furthest,
@@ -585,14 +561,7 @@ booksRouter.post("/:id/offline-log", mutationLimiter, withIdempotency, async (re
         ...(moveCurrent ? { lastDeviceId: deviceId } : {}),
         syncVersion,
       },
-      select: {
-        currentPosition: true,
-        furthestPosition: true,
-        percentComplete: true,
-        lastDeviceId: true,
-        syncVersion: true,
-        updatedAt: true,
-      },
+      select: progressSelect,
     });
 
     await recordEvent(
@@ -666,7 +635,10 @@ booksRouter.post("/:id/sessions", mutationLimiter, withIdempotency, async (req, 
 booksRouter.post("/:id/sessions/:sessionId/end", mutationLimiter, withIdempotency, async (req, res) => {
   const user = currentUser(req);
   const bookId = idParam(req.params.id);
-  const sessionId = idParam(req.params.sessionId);
+  const sessionId = idParam(req.params.sessionId, {
+    code: "SESSION_NOT_FOUND",
+    message: "That reading session wasn't found or already ended.",
+  });
   await findOwnedBook(user.id, bookId);
 
   const existing = await prisma.readingSession.findFirst({
@@ -704,9 +676,15 @@ booksRouter.post("/:id/sessions/:sessionId/end", mutationLimiter, withIdempotenc
 // ---------- helpers ----------
 
 /** Route params must be a single UUID; anything else is simply "not found". */
-function idParam(value: string | Array<string> | undefined): string {
+function idParam(
+  value: string | Array<string> | undefined,
+  notFound: { code: string; message: string } = {
+    code: "BOOK_NOT_FOUND",
+    message: "This book isn't in your library.",
+  },
+): string {
   if (typeof value !== "string" || !z.uuid().safeParse(value).success) {
-    throw new AppError(404, "BOOK_NOT_FOUND", "This book isn't in your library.");
+    throw new AppError(404, notFound.code, notFound.message);
   }
   return value;
 }

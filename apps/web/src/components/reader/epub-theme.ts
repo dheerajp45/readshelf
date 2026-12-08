@@ -33,7 +33,6 @@ export function themeCss(settings: EpubDisplaySettings): string {
   const { bg, fg, desk } = THEME_STYLES[theme];
   const stack = FONT_STACKS[fontFace];
   const fontRule = stack ? `font-family: ${stack} !important;` : "";
-  const fontOnText = stack ? `font-family: ${stack} !important;` : "";
   const lineHeight = (BASE_LINE_HEIGHT * (lineHeightPct / 100)).toFixed(3);
   const tracking = `${letterSpacing}px`;
   const paper =
@@ -75,7 +74,7 @@ export function themeCss(settings: EpubDisplaySettings): string {
     }
     *, *::before, *::after { box-sizing: border-box !important; }
     body p, body li, body td, body th, body h1, body h2, body h3, body h4, body h5, body h6 {
-      ${fontOnText}
+      ${fontRule}
       max-width: 100% !important;
       white-space: normal !important;
       word-wrap: break-word !important;
@@ -171,11 +170,12 @@ export function paintThemeIntoContents(contents: EpubContentsLike, settings: Epu
       retintNeutralInk(doc, THEME_STYLES[settings.theme].fg);
     }
   }
-  try {
-    void contents.addStylesheetCss?.(css, THEME_STYLE_ID);
-  } catch {
+  const addStylesheet = async () => {
+    await contents.addStylesheetCss?.(css, THEME_STYLE_ID);
+  };
+  void addStylesheet().catch(() => {
     // contents may already be torn down (mode switch / unmount)
-  }
+  });
 }
 
 /**
