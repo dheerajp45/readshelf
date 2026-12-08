@@ -21,7 +21,7 @@ export type ScrollMetrics = {
 
 /** Steps 3–4 of the shared char-count rule (apps/api extract/text.ts). */
 export function normalizeReaderText(text: string): string {
-  return text.replace(/\s+/g, " ").trim();
+  return text.replaceAll(/\s+/g, " ").trim();
 }
 
 export function countReaderChars(text: string): number {

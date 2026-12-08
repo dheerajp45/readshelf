@@ -57,7 +57,6 @@ export default defineConfig({
     "unicorn/prefer-dom-node-append": "off",
     "unicorn/prefer-import-meta-properties": "off",
     "unicorn/prefer-number-properties": "off",
-    "unicorn/prefer-string-replace-all": "off",
   },
   overrides: [
     {

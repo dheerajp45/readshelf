@@ -22,7 +22,7 @@ export function formatFromFileName(fileName: string): BookFormat | null {
 
 /** "My Book (2nd ed).pdf" → "My Book (2nd ed)" — used when the file has no title metadata. */
 export function titleFromFileName(fileName: string): string {
-  const base = fileName.replace(/\.[^.]+$/, "").replace(/[_]+/g, " ").trim();
+  const base = fileName.replace(/\.[^.]+$/, "").replaceAll(/[_]+/g, " ").trim();
   return base.length > 0 ? base.slice(0, 300) : "Untitled";
 }
 

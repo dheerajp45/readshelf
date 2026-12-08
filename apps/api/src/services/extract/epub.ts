@@ -130,7 +130,7 @@ function firstText(value: unknown): string | null {
       : typeof first === "object" && first !== null && "#text" in first
         ? String((first as { "#text": unknown })["#text"])
         : null;
-  const trimmed = text?.replace(/\s+/g, " ").trim();
+  const trimmed = text?.replaceAll(/\s+/g, " ").trim();
   return trimmed ? trimmed.slice(0, 300) : null;
 }
 

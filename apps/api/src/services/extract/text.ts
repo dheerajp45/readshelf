@@ -33,7 +33,7 @@ const NAMED_ENTITIES: Record<string, string> = {
 };
 
 export function decodeEntities(text: string): string {
-  return text.replace(/&(#x[0-9a-f]+|#[0-9]+|[a-z][a-z0-9]*);/gi, (match, body: string) => {
+  return text.replaceAll(/&(#x[0-9a-f]+|#[0-9]+|[a-z][a-z0-9]*);/gi, (match, body: string) => {
     if (body[0] === "#") {
       const code = body[1] === "x" || body[1] === "X" ? parseInt(body.slice(2), 16) : parseInt(body.slice(1), 10);
       if (Number.isFinite(code) && code >= 0 && code <= 0x10ffff) {
@@ -52,18 +52,18 @@ export function decodeEntities(text: string): string {
 /** Steps 3–4 of the rule — shared by server and browser. */
 export function normalizeAndCount(text: string): number {
   // In JavaScript, \s already includes the non-breaking space (U+00A0) and other Unicode spaces.
-  const normalized = text.replace(/\s+/g, " ").trim();
+  const normalized = text.replaceAll(/\s+/g, " ").trim();
   return Array.from(normalized).length; // code points, not UTF-16 units
 }
 
 /** Steps 1–4 for an XHTML chapter string. */
 export function countXhtmlChars(xhtml: string): number {
   const body = xhtml
-    .replace(/<head[\s\S]*?<\/head>/gi, " ")
-    .replace(/<script[\s\S]*?<\/script>/gi, " ")
-    .replace(/<style[\s\S]*?<\/style>/gi, " ")
-    .replace(/<!--[\s\S]*?-->/g, " ")
-    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
-    .replace(/<[^>]+>/g, " ");
+    .replaceAll(/<head[\s\S]*?<\/head>/gi, " ")
+    .replaceAll(/<script[\s\S]*?<\/script>/gi, " ")
+    .replaceAll(/<style[\s\S]*?<\/style>/gi, " ")
+    .replaceAll(/<!--[\s\S]*?-->/g, " ")
+    .replaceAll(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
+    .replaceAll(/<[^>]+>/g, " ");
   return normalizeAndCount(decodeEntities(body));
 }

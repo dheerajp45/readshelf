@@ -64,7 +64,7 @@ export async function extractPdf(bytes: Uint8Array): Promise<PdfInfo> {
 
 function cleanMeta(value: unknown): string | null {
   if (typeof value !== "string") {return null;}
-  const text = value.replace(/\s+/g, " ").trim();
+  const text = value.replaceAll(/\s+/g, " ").trim();
   // Many tools write junk like "untitled" or "Microsoft Word - doc1.docx"
   if (!text || /^untitled$/i.test(text)) {return null;}
   return text.slice(0, 300);

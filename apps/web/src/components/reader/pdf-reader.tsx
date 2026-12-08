@@ -331,7 +331,7 @@ export function PdfReader({
               value={pageDraft ?? String(page)}
               disabled={!pageCount}
               onFocus={() => setPageDraft(String(page))}
-              onChange={(e) => setPageDraft(e.target.value.replace(/\D/g, ""))}
+              onChange={(e) => setPageDraft(e.target.value.replaceAll(/\D/g, ""))}
               onBlur={commitPageDraft}
               onKeyDown={onPageKeyDown}
               className="h-7 w-12 px-1 text-center text-sm tabular-nums"
