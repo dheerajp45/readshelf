@@ -231,7 +231,7 @@ export function PdfReader({
       observer.observe(el);
     }
     return () => observer.disconnect();
-  }, [pdf, mode, pageCount, pageHeight]);
+  }, [pdf, mode, pageCount, pageHeight, page]);
 
   // Measure a rendered page to size scroll placeholders
   useEffect(() => {
@@ -246,6 +246,12 @@ export function PdfReader({
 
   const from = Math.max(1, page - SCROLL_WINDOW);
   const to = Math.min(pageCount, page + SCROLL_WINDOW);
+
+  // Only keep a slice of pages in the DOM; spacers stand in for the rest.
+  const renderFrom = Math.max(1, page - SCROLL_WINDOW - 2);
+  const renderTo = Math.min(pageCount, page + SCROLL_WINDOW + 2);
+  const beforeHeight = (renderFrom - 1) * pageHeight;
+  const afterHeight = (pageCount - renderTo) * pageHeight;
 
   function isMountedPage(n: number): boolean {
     if (n >= from && n <= to) {return true;}
@@ -274,8 +280,11 @@ export function PdfReader({
           </div>
         ) : (
           <div className="mx-auto flex w-full max-w-[960px] flex-col items-center gap-6 px-4 py-6">
+            {beforeHeight > 0 ? (
+              <div aria-hidden className="w-full shrink-0" style={{ height: beforeHeight }} />
+            ) : null}
             {pdf &&
-              Array.from({ length: pageCount }, (_, i) => i + 1).map((n) => {
+              Array.from({ length: renderTo - renderFrom + 1 }, (_, i) => renderFrom + i).map((n) => {
                 const active = isMountedPage(n);
                 return (
                   <div
@@ -308,6 +317,9 @@ export function PdfReader({
                   </div>
                 );
               })}
+            {afterHeight > 0 ? (
+              <div aria-hidden className="w-full shrink-0" style={{ height: afterHeight }} />
+            ) : null}
           </div>
         )}
       </div>
