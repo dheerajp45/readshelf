@@ -30,7 +30,7 @@ const EVENT_TYPES = [
 type WebhookEndpoint = {
   id: string;
   url: string;
-  subscribedTypes: string[];
+  subscribedTypes: Array<string>;
   enabled: boolean;
   createdAt: string;
   secret?: string;
@@ -43,10 +43,10 @@ export function IntegrationsPanel() {
   const queryClient = useQueryClient();
   const list = useQuery({
     queryKey: hooksQueryKey,
-    queryFn: async () => (await api<{ endpoints: WebhookEndpoint[] }>("/webhooks")).endpoints,
+    queryFn: async () => (await api<{ endpoints: Array<WebhookEndpoint> }>("/webhooks")).endpoints,
   });
   const [url, setUrl] = useState("");
-  const [types, setTypes] = useState<string[]>(["progress.updated"]);
+  const [types, setTypes] = useState<Array<string>>(["progress.updated"]);
   const [revealedSecret, setRevealedSecret] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 

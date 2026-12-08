@@ -16,19 +16,19 @@ import {
 import "./pdf-text-layer.css";
 
 type PdfHighlight = Pick<Highlight, "id" | "color"> & {
-  position: { page: number; rects?: PdfHighlightRect[] };
+  position: { page: number; rects?: Array<PdfHighlightRect> };
 };
 
 type Props = {
   pdf: PDFDocumentProxy;
   pageNumber: number;
   scale: number;
-  highlights: PdfHighlight[];
+  highlights: Array<PdfHighlight>;
   bookmarked?: boolean;
   onTextSelected?: (selection: {
     text: string;
     page: number;
-    rects: PdfHighlightRect[];
+    rects: Array<PdfHighlightRect>;
   }) => void;
   /** Called when this page is the one most visible (scroll mode). */
   onVisible?: (pageNumber: number) => void;

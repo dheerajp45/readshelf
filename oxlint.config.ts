@@ -36,7 +36,6 @@ export default defineConfig({
     "no-promise-executor-return": "off",
     "no-useless-assignment": "off",
     "@nkzw/no-instanceof": "off",
-    "@typescript-eslint/array-type": "off",
     "@typescript-eslint/no-misused-promises": "off",
     "@typescript-eslint/no-misused-spread": "off",
     "import/consistent-type-specifier-style": "off",

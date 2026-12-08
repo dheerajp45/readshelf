@@ -61,7 +61,7 @@ import {
 } from "@/lib/progress";
 import { cn } from "@/lib/utils";
 
-type ReaderBook = Book & { spineCharCounts?: number[] };
+type ReaderBook = Book & { spineCharCounts?: Array<number> };
 
 type TextSelection = { text: string; position: Record<string, unknown> };
 
@@ -74,8 +74,8 @@ export function ReaderShell({ bookId }: { bookId: string }) {
   const [downloadPct, setDownloadPct] = useState(0);
   const [initialProgress, setInitialProgress] = useState<ProgressPayload | null>(null);
   const [livePosition, setLivePosition] = useState<ProgressPosition | null>(null);
-  const [highlights, setHighlights] = useState<Highlight[]>([]);
-  const [bookmarks, setBookmarks] = useState<Bookmark[]>([]);
+  const [highlights, setHighlights] = useState<Array<Highlight>>([]);
+  const [bookmarks, setBookmarks] = useState<Array<Bookmark>>([]);
   const [tocOpen, setTocOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [annotationsOpen, setAnnotationsOpen] = useState(false);
@@ -98,12 +98,12 @@ export function ReaderShell({ bookId }: { bookId: string }) {
 
   const mergeAnnotations = useCallback(
     (args: {
-      highlightsUpsert: Highlight[];
-      highlightDeletedIds: string[];
-      bookmarksUpsert: Bookmark[];
-      bookmarkDeletedIds: string[];
-      notesUpsert: unknown[];
-      noteDeletedIds: string[];
+      highlightsUpsert: Array<Highlight>;
+      highlightDeletedIds: Array<string>;
+      bookmarksUpsert: Array<Bookmark>;
+      bookmarkDeletedIds: Array<string>;
+      notesUpsert: Array<unknown>;
+      noteDeletedIds: Array<string>;
     }) => {
       if (args.highlightsUpsert.length || args.highlightDeletedIds.length) {
         setHighlights((prev) => {
@@ -160,8 +160,8 @@ export function ReaderShell({ bookId }: { bookId: string }) {
 
   const refreshAnnotations = useCallback(async () => {
     const [{ highlights: hl }, { bookmarks: bm }] = await Promise.all([
-      api<{ highlights: Highlight[] }>(`/books/${bookId}/highlights`),
-      api<{ bookmarks: Bookmark[] }>(`/books/${bookId}/bookmarks`),
+      api<{ highlights: Array<Highlight> }>(`/books/${bookId}/highlights`),
+      api<{ bookmarks: Array<Bookmark> }>(`/books/${bookId}/bookmarks`),
     ]);
     setHighlights(hl);
     setBookmarks(bm);
@@ -194,8 +194,8 @@ export function ReaderShell({ bookId }: { bookId: string }) {
         }
         setBytes(file.bytes);
         const [{ highlights: hl }, { bookmarks: bm }] = await Promise.all([
-          api<{ highlights: Highlight[] }>(`/books/${bookId}/highlights`),
-          api<{ bookmarks: Bookmark[] }>(`/books/${bookId}/bookmarks`),
+          api<{ highlights: Array<Highlight> }>(`/books/${bookId}/highlights`),
+          api<{ bookmarks: Array<Bookmark> }>(`/books/${bookId}/bookmarks`),
         ]);
         if (!cancelled) {
           setHighlights(hl);
@@ -441,7 +441,7 @@ export function ReaderShell({ bookId }: { bookId: string }) {
                 : null
             }
             highlights={highlights.filter(
-              (h): h is Highlight & { position: { page: number; rects?: { x: number; y: number; w: number; h: number }[] } } =>
+              (h): h is Highlight & { position: { page: number; rects?: Array<{ x: number; y: number; w: number; h: number }> } } =>
                 typeof h.position === "object" &&
                 h.position !== null &&
                 "page" in h.position,

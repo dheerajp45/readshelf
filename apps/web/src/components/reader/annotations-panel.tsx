@@ -17,7 +17,7 @@ import { newIdempotencyKey } from "@/lib/idempotency";
 import { formatPlaceLabel, positionFromUnknown, type ProgressPosition } from "@/lib/progress";
 import { cn } from "@/lib/utils";
 
-const COLORS: { id: HighlightColor; className: string; label: string }[] = [
+const COLORS: Array<{ id: HighlightColor; className: string; label: string }> = [
   { id: "yellow", className: "bg-amber-300", label: "Yellow" },
   { id: "green", className: "bg-emerald-300", label: "Green" },
   { id: "blue", className: "bg-sky-300", label: "Blue" },
@@ -54,9 +54,9 @@ export function AnnotationsPanel({
     enabled: open,
     queryFn: async () => {
       const [h, b, n] = await Promise.all([
-        api<{ highlights: Highlight[] }>(`/books/${bookId}/highlights`),
-        api<{ bookmarks: Bookmark[] }>(`/books/${bookId}/bookmarks`),
-        api<{ notes: Note[] }>(`/books/${bookId}/notes`),
+        api<{ highlights: Array<Highlight> }>(`/books/${bookId}/highlights`),
+        api<{ bookmarks: Array<Bookmark> }>(`/books/${bookId}/bookmarks`),
+        api<{ notes: Array<Note> }>(`/books/${bookId}/notes`),
       ]);
       return { highlights: h.highlights, bookmarks: b.bookmarks, notes: n.notes };
     },

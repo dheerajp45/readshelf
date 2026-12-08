@@ -28,13 +28,13 @@ GlobalWorkerOptions.workerSrc = new URL(
 export type PdfReadMode = "pages" | "scroll";
 
 type PdfHighlight = Pick<Highlight, "id" | "color"> & {
-  position: { page: number; rects?: PdfHighlightRect[] };
+  position: { page: number; rects?: Array<PdfHighlightRect> };
 };
 
 type Props = {
   data: ArrayBuffer;
   initialPage: number;
-  highlights: PdfHighlight[];
+  highlights: Array<PdfHighlight>;
   /** Page numbers that have a bookmark (ribbon marker). */
   bookmarkedPages?: ReadonlySet<number>;
   onPosition: (position: PdfPosition) => void;
@@ -43,7 +43,7 @@ type Props = {
   onTextSelected?: (selection: {
     text: string;
     page: number;
-    rects: PdfHighlightRect[];
+    rects: Array<PdfHighlightRect>;
   }) => void;
 };
 

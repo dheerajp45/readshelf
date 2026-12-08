@@ -15,14 +15,14 @@ export type PdfHighlightRect = { x: number; y: number; w: number; h: number };
  * That way a partial word pick does not expand to the full span, and table
  * gutters are not filled in by aggressive same-line merging.
  */
-export function selectionRectsFromTextLayer(textLayer: HTMLElement): PdfHighlightRect[] {
+export function selectionRectsFromTextLayer(textLayer: HTMLElement): Array<PdfHighlightRect> {
   const sel = window.getSelection();
   if (!sel || sel.isCollapsed || sel.rangeCount === 0) {return [];}
   const range = sel.getRangeAt(0);
   const box = textLayer.getBoundingClientRect();
   if (box.width < 1 || box.height < 1) {return [];}
 
-  const raw: PdfHighlightRect[] = [];
+  const raw: Array<PdfHighlightRect> = [];
   for (const rect of Array.from(range.getClientRects())) {
     if (rect.width < 0.5 || rect.height < 0.5) {continue;}
 
@@ -50,14 +50,14 @@ export function selectionRectsFromTextLayer(textLayer: HTMLElement): PdfHighligh
  * Merge only rects that almost touch (letter spacing).
  * Do NOT bridge table column gutters or other wide gaps.
  */
-function mergeNearRects(rects: PdfHighlightRect[]): PdfHighlightRect[] {
+function mergeNearRects(rects: Array<PdfHighlightRect>): Array<PdfHighlightRect> {
   if (rects.length <= 1) {return rects;}
   // ~0.35% of page width ≈ a couple of pixels at typical zoom — letter gap, not column gap
   const maxGapX = 0.0035;
   const maxLineDelta = 0.005;
 
   const sorted = [...rects].sort((a, b) => a.y - b.y || a.x - b.x);
-  const out: PdfHighlightRect[] = [];
+  const out: Array<PdfHighlightRect> = [];
   let cur = { ...sorted[0]! };
 
   for (let i = 1; i < sorted.length; i++) {

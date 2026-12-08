@@ -440,7 +440,7 @@ function param(req: { params: Record<string, unknown> }, name: string): string |
   return typeof value === "string" ? value : undefined;
 }
 
-async function ownedBookId(userId: string, raw: string | string[] | undefined): Promise<string> {
+async function ownedBookId(userId: string, raw: string | Array<string> | undefined): Promise<string> {
   if (typeof raw !== "string" || !z.uuid().safeParse(raw).success) {
     throw new AppError(404, "BOOK_NOT_FOUND", "This book isn't in your library.");
   }
@@ -449,7 +449,7 @@ async function ownedBookId(userId: string, raw: string | string[] | undefined): 
   return book.id;
 }
 
-function uuidParam(value: string | string[] | undefined, code: string, message: string): string {
+function uuidParam(value: string | Array<string> | undefined, code: string, message: string): string {
   if (typeof value !== "string" || !z.uuid().safeParse(value).success) {
     throw new AppError(404, code, message);
   }

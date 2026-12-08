@@ -26,7 +26,7 @@ export function isPdfPosition(p: ProgressPosition): p is PdfPosition {
 export function percentFromPosition(args: {
   position: ProgressPosition;
   totalPages: number | null;
-  spineCharCounts?: number[];
+  spineCharCounts?: Array<number>;
   totalChars?: number | null;
 }): number {
   const { position, totalPages, spineCharCounts = [], totalChars = null } = args;

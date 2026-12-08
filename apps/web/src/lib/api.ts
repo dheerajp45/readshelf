@@ -76,7 +76,7 @@ export type Book = {
   totalChars: number | null;
   /** 0–100 from furthest progress; 0 when never opened */
   percentComplete?: number;
-  spineCharCounts?: number[];
+  spineCharCounts?: Array<number>;
   createdAt: string;
   updatedAt: string;
 };

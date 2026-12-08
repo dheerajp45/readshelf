@@ -65,7 +65,7 @@ settingsRouter.put("/reading", mutationLimiter, async (req, res) => {
 export const bookSettingsRouter = Router({ mergeParams: true });
 bookSettingsRouter.use(requireSession);
 
-function param(req: { params: Record<string, string | string[] | undefined> }, name: string) {
+function param(req: { params: Record<string, string | Array<string> | undefined> }, name: string) {
   const v = req.params[name];
   return Array.isArray(v) ? v[0] : v;
 }

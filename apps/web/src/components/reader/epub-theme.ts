@@ -188,11 +188,11 @@ export function paintThemeIntoContents(contents: EpubContentsLike, settings: Epu
 export function safeDestroyEpubBook(book: object): void {
   const dead = () => Promise.reject(new Error("Book destroyed"));
   const b = book as {
-    load?: (...args: unknown[]) => unknown;
-    request?: (...args: unknown[]) => unknown;
+    load?: (...args: Array<unknown>) => unknown;
+    request?: (...args: Array<unknown>) => unknown;
     destroy?: () => void;
-    archive?: { request?: (...args: unknown[]) => unknown } | null;
-    resources?: { replaceCss?: (...args: unknown[]) => unknown } | null;
+    archive?: { request?: (...args: Array<unknown>) => unknown } | null;
+    resources?: { replaceCss?: (...args: Array<unknown>) => unknown } | null;
   };
   b.load = dead;
   b.request = dead;

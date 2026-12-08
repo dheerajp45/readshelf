@@ -12,7 +12,7 @@ import { countXhtmlChars } from "./text.js";
 export type EpubInfo = {
   title: string | null;
   author: string | null;
-  spineCharCounts: number[];
+  spineCharCounts: Array<number>;
   totalChars: number;
 };
 
@@ -138,7 +138,7 @@ function firstText(value: unknown): string | null {
 function resolvePath(baseDir: string, href: string): string {
   const clean = decodeURIComponentSafe(href.split("#")[0] ?? "");
   const parts = (baseDir + clean).split("/");
-  const out: string[] = [];
+  const out: Array<string> = [];
   for (const part of parts) {
     if (part === "" || part === ".") {continue;}
     if (part === "..") {out.pop();}

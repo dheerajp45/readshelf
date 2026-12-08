@@ -24,7 +24,7 @@ export async function downloadBookFile(
   }
 
   const reader = response.body.getReader();
-  const chunks: Uint8Array[] = [];
+  const chunks: Array<Uint8Array> = [];
   let loaded = 0;
   for (;;) {
     const { done, value } = await reader.read();

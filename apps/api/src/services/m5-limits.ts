@@ -41,7 +41,7 @@ export const ALL_WEBHOOK_EVENT_TYPES = [
 export type WebhookEventType = (typeof ALL_WEBHOOK_EVENT_TYPES)[number];
 
 export function isWebhookEventType(value: string): value is WebhookEventType {
-  return (ALL_WEBHOOK_EVENT_TYPES as readonly string[]).includes(value);
+  return (ALL_WEBHOOK_EVENT_TYPES as ReadonlyArray<string>).includes(value);
 }
 
 /** Backoff after attempt N failed (1-based). Caps at 1 hour. */

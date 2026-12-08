@@ -49,7 +49,7 @@ export function UploadDialog({
 }) {
   const queryClient = useQueryClient();
   const inputRef = useRef<HTMLInputElement>(null);
-  const [items, setItems] = useState<Item[]>([]);
+  const [items, setItems] = useState<Array<Item>>([]);
   const [acknowledged, setAcknowledged] = useState(false);
   const [running, setRunning] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -57,8 +57,8 @@ export function UploadDialog({
   const update = (id: string, patch: Partial<Item>) =>
     setItems((list) => list.map((item) => (item.id === id ? { ...item, ...patch } : item)));
 
-  function addFiles(files: FileList | File[]) {
-    const next: Item[] = Array.from(files).map((file) => {
+  function addFiles(files: FileList | Array<File>) {
+    const next: Array<Item> = Array.from(files).map((file) => {
       const lower = file.name.toLowerCase();
       const supported = lower.endsWith(".pdf") || lower.endsWith(".epub");
       const tooBig = file.size > library.maxFileBytes;

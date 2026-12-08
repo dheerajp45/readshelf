@@ -45,7 +45,7 @@ export function maxPosition(a: ProgressPosition, b: ProgressPosition): ProgressP
 export function percentFromFurthest(args: {
   furthest: ProgressPosition;
   totalPages: number | null;
-  spineCharCounts: number[];
+  spineCharCounts: Array<number>;
   totalChars: number | null;
 }): number {
   const { furthest, totalPages, spineCharCounts, totalChars } = args;

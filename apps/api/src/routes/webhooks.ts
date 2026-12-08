@@ -28,7 +28,7 @@ const patchBody = z.object({
   enabled: z.boolean().optional(),
 });
 
-function normalizeTypes(types: string[]) {
+function normalizeTypes(types: Array<string>) {
   const unique = [...new Set(types)];
   for (const t of unique) {
     if (!isWebhookEventType(t)) {
@@ -42,7 +42,7 @@ function publicEndpoint(
   row: {
     id: string;
     url: string;
-    subscribedTypes: string[];
+    subscribedTypes: Array<string>;
     enabled: boolean;
     createdAt: Date;
     updatedAt: Date;

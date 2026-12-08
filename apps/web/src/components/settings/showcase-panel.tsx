@@ -25,7 +25,7 @@ type ShowcasePayload = {
     username: string | null;
     displayName: string;
   };
-  books: ShowcaseBook[];
+  books: Array<ShowcaseBook>;
 };
 
 const showcaseQueryKey = ["showcase"] as const;

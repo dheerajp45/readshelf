@@ -61,7 +61,7 @@ export async function saveIdempotency(args: {
   });
 }
 
-export function requireIdempotencyKey(header: string | string[] | undefined): string {
+export function requireIdempotencyKey(header: string | Array<string> | undefined): string {
   const raw = Array.isArray(header) ? header[0] : header;
   if (!raw || typeof raw !== "string") {
     throw new AppError(

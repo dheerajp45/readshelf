@@ -207,7 +207,7 @@ booksRouter.post("/finalize", uploadLimiter, requireVerifiedEmail, async (req, r
     title: string | null;
     author: string | null;
     totalPages?: number;
-    spineCharCounts?: number[];
+    spineCharCounts?: Array<number>;
     totalChars?: number;
   };
   try {
@@ -712,7 +712,7 @@ booksRouter.post("/:id/sessions/:sessionId/end", mutationLimiter, withIdempotenc
 // ---------- helpers ----------
 
 /** Route params must be a single UUID; anything else is simply "not found". */
-function idParam(value: string | string[] | undefined): string {
+function idParam(value: string | Array<string> | undefined): string {
   if (typeof value !== "string" || !z.uuid().safeParse(value).success) {
     throw new AppError(404, "BOOK_NOT_FOUND", "This book isn't in your library.");
   }

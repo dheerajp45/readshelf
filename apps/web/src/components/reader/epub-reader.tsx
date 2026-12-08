@@ -49,8 +49,8 @@ type Props = {
   data: ArrayBuffer;
   initial: EpubPosition | null;
   /** Server spine character counts (D084) — needed for in-chapter save/compare. */
-  spineCharCounts?: number[];
-  highlights: EpubHighlight[];
+  spineCharCounts?: Array<number>;
+  highlights: Array<EpubHighlight>;
   onPosition: (position: EpubPosition) => void;
   tocOpen: boolean;
   onTocOpenChange: (open: boolean) => void;
@@ -96,7 +96,7 @@ function applyReaderChrome(rendition: Rendition, settings: EpubDisplaySettings) 
   rendition.themes.fontSize(`${fontPct}%`);
 
   const contentsList = (
-    rendition as Rendition & { getContents?: () => EpubContentsLike[] }
+    rendition as Rendition & { getContents?: () => Array<EpubContentsLike> }
   ).getContents?.();
   if (Array.isArray(contentsList)) {
     for (const c of contentsList) {paintThemeIntoContents(c, settings);}
@@ -120,7 +120,7 @@ export function EpubReader({
   const paintedRef = useRef<Map<string, string>>(new Map());
   const lastCfiRef = useRef<string | null>(initial?.cfi ?? null);
   const spineCountsRef = useRef(spineCharCounts);
-  const [toc, setToc] = useState<NavItem[]>([]);
+  const [toc, setToc] = useState<Array<NavItem>>([]);
   const [error, setError] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
   const [displayOpen, setDisplayOpen] = useState(false);
@@ -243,7 +243,7 @@ export function EpubReader({
           const chapterLen = typeof counted === "number" && counted > 0 ? counted : 10_000;
           const contentsList = (
             rendition as Rendition & {
-              getContents?: () => EpubContentsPos[] | EpubContentsPos;
+              getContents?: () => Array<EpubContentsPos> | EpubContentsPos;
             }
           ).getContents?.();
           const first = Array.isArray(contentsList) ? contentsList[0] : contentsList;
@@ -378,7 +378,7 @@ export function EpubReader({
           for (let i = 0; i < 8 && !cancelled; i++) {
             const contentsList = (
               rendition as Rendition & {
-                getContents?: () => EpubContentsPos[] | EpubContentsPos;
+                getContents?: () => Array<EpubContentsPos> | EpubContentsPos;
               }
             ).getContents?.();
             const first = Array.isArray(contentsList) ? contentsList[0] : contentsList;
@@ -668,7 +668,7 @@ function TocList({
   onSelect,
   depth = 0,
 }: {
-  items: NavItem[];
+  items: Array<NavItem>;
   onSelect: (href: string) => void;
   depth?: number;
 }) {

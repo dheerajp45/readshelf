@@ -98,7 +98,7 @@ export function charOffsetWithinChapter(args: {
   const { chapterLen, location, scroll, atEnd, fromCfi } = args;
   if (chapterLen <= 0) {return 0;}
 
-  const candidates: number[] = [];
+  const candidates: Array<number> = [];
   if (typeof fromCfi === "number" && fromCfi >= 0) {candidates.push(Math.min(chapterLen, fromCfi));}
   if (scroll) {
     const fromScroll = offsetFromScroll(chapterLen, scroll);
@@ -154,7 +154,7 @@ export function findScrollableElement(
   if (!root) {return null;}
   const doc = root instanceof Document ? root : root.ownerDocument;
   const scope: Element = root instanceof Document ? root.documentElement : root;
-  const nodes: Element[] = [scope];
+  const nodes: Array<Element> = [scope];
   if (doc?.body && doc.body !== scope) {nodes.push(doc.body);}
   try {
     nodes.push(...Array.from(scope.querySelectorAll("*")));
@@ -189,7 +189,7 @@ export function readEpubScrollMetrics(
   iframeWindow?: Window | null,
   managerContainer?: HTMLElement | null,
 ): ScrollMetrics | null {
-  const candidates: ScrollMetrics[] = [];
+  const candidates: Array<ScrollMetrics> = [];
 
   const fromManager = readScrollMetrics(managerContainer ?? null);
   if (fromManager) {candidates.push(fromManager);}

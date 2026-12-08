@@ -30,7 +30,7 @@ type SizedBook = { byteSize: number };
 type SizedPending = { declaredSize: number; expiresAt: Date };
 
 /** Quota usage = finalized books + unexpired pending uploads (D088). */
-export function computeUsedBytes(books: SizedBook[], pending: SizedPending[], now: Date): number {
+export function computeUsedBytes(books: Array<SizedBook>, pending: Array<SizedPending>, now: Date): number {
   const booksBytes = books.reduce((sum, b) => sum + b.byteSize, 0);
   const pendingBytes = pending
     .filter((p) => p.expiresAt.getTime() > now.getTime())

@@ -4,7 +4,7 @@ import type { EpubPosition, ProgressPosition } from "./progress.js";
  * Convert an overall EPUB percent (0–100) into spineIndex + charOffset (D084, D091).
  * Walks spineCharCounts until the cumulative character budget is spent.
  */
-export function epubPercentToPosition(percent: number, spineCharCounts: number[], totalChars: number | null): EpubPosition {
+export function epubPercentToPosition(percent: number, spineCharCounts: Array<number>, totalChars: number | null): EpubPosition {
   const total = totalChars && totalChars > 0 ? totalChars : spineCharCounts.reduce((a, b) => a + b, 0);
   if (total < 1 || spineCharCounts.length === 0) {
     return { spineIndex: 0, charOffset: 0 };

@@ -72,7 +72,7 @@ export async function assertWebhookUrlSafeToFetch(raw: string): Promise<URL> {
     }
     return url;
   }
-  let records: string[];
+  let records: Array<string>;
   try {
     const result = await lookup(host, { all: true, verbatim: true });
     records = result.map((r) => r.address);

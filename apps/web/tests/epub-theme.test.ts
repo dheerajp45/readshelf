@@ -140,8 +140,8 @@ describe("safeDestroyEpubBook", () => {
     const networkLoad = vi.fn(() => Promise.resolve("<container/>"));
     const book: {
       archived: boolean;
-      load: (...args: unknown[]) => unknown;
-      request: (...args: unknown[]) => unknown;
+      load: (...args: Array<unknown>) => unknown;
+      request: (...args: Array<unknown>) => unknown;
       archive: { request: ReturnType<typeof vi.fn> } | null;
       destroy: ReturnType<typeof vi.fn>;
     } = {
