@@ -39,6 +39,7 @@ export default defineConfig({
     // shadcn/ui components use `import * as React` / `import * as *Primitive`.
     "import/no-namespace": "off",
     "import-x/no-namespace": "off",
+    // Conditional option spreads are idiomatic in our API client and React props.
     "quality/no-conditional-empty-object-spread": "off",
     "quality/no-known-value-widening": "off",
     "quality/no-object-parameters": "off",
