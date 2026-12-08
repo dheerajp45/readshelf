@@ -8,7 +8,7 @@
 export const MAX_WEBHOOK_ENDPOINTS = 5;
 
 /** Per-attempt HTTP timeout for webhook delivery (D066). */
-export const WEBHOOK_DELIVERY_TIMEOUT_MS = 8_000;
+export const WEBHOOK_DELIVERY_TIMEOUT_MS = 8000;
 
 /** Cap retries with exponential backoff (D060). */
 export const WEBHOOK_MAX_ATTEMPTS = 8;

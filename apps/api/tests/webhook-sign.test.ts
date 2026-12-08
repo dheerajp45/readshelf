@@ -33,7 +33,7 @@ describe("webhook HMAC (D058 / P017)", () => {
       secret: "abc",
       deliveryId: "d1",
       eventId: "e1",
-      nowSeconds: 1700000000,
+      nowSeconds: 1_700_000_000,
     });
     expect(headers.Authorization).toBe("Bearer abc");
     expect(headers[WEBHOOK_TIMESTAMP_HEADER]).toBe("1700000000");
