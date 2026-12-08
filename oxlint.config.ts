@@ -55,6 +55,7 @@ export default defineConfig({
     "typescript/no-unnecessary-type-assertion": "off",
     // epub.js/pdfjs callbacks still pass any-typed values; needs wrapper types first.
     "typescript/no-unsafe-argument": "off",
+    // XML/epub.js/pdfjs parsing assigns any-typed library values; needs typed adapters first.
     "typescript/no-unsafe-assignment": "off",
     "typescript/no-unsafe-member-access": "off",
     "typescript/no-unsafe-type-assertion": "off",
