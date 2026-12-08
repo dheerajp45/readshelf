@@ -1,54 +1,60 @@
 import type { Metadata } from "next";
-import { Brand } from "@/components/brand";
+import { LegalSection, LegalShell } from "@/components/legal/legal-shell";
 
-export const metadata: Metadata = { title: "Terms (draft)" };
+export const metadata: Metadata = { title: "Terms of use" };
 
-/**
- * Draft summary of the product rules already decided (D011, D068, D094).
- * The final legal text is pending review (P007) and will replace this page before a public launch.
- */
+/** Product terms from locked decisions (D011, D068, D094, D095). */
 export default function TermsPage() {
   return (
-    <div className="mx-auto w-full max-w-2xl px-6 py-10">
-      <Brand />
-      <article className="mt-12">
-        <h1 className="font-serif text-[32px] leading-tight font-medium">Terms of use</h1>
-        <p className="mt-3 rounded-md border bg-card px-4 py-3 text-sm text-muted-foreground">
-          Draft. These are the rules the service is built around; the final legal wording is still being
-          reviewed and will replace this page before a public launch.
+    <LegalShell title="Terms of use">
+      <LegalSection title="Your library is private">
+        <p>
+          Files you upload are visible only to your account. There is no file sharing, no public download
+          links to your books, and no search across other people&apos;s uploads.
         </p>
-
-        <div className="mt-10 grid gap-8 leading-relaxed">
-          <Rule title="Your library is private">
-            Files you upload are visible only to your account. There is no sharing, no public links to files, and
-            no search across other people&apos;s uploads.
-          </Rule>
-          <Rule title="Only upload what you may store">
-            Upload only files you own or have the right to keep. Password-protected or DRM-locked files are not
-            accepted.
-          </Rule>
-          <Rule title="Limits">
-            PDF and EPUB only, up to 50 MB per file and 250 MB per account.
-          </Rule>
-          <Rule title="Complaints and takedowns">
-            If you believe a file infringes your rights, contact us via the report page. When a complaint looks
-            valid, we may remove the file from the account and email the account holder at the address they
-            signed up with. Accounts with repeated valid complaints may be disabled.
-          </Rule>
-          <Rule title="Deleting your account">
-            You can delete your account at any time from Settings. Your files and reading data are removed.
-          </Rule>
-        </div>
-      </article>
-    </div>
-  );
-}
-
-function Rule({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <section>
-      <h2 className="font-serif text-xl font-medium">{title}</h2>
-      <p className="mt-2 text-muted-foreground">{children}</p>
-    </section>
+      </LegalSection>
+      <LegalSection title="Only upload what you may store">
+        <p>
+          Upload only PDF or EPUB files you own or have the right to keep. Password-protected or DRM-locked
+          files are not accepted. You confirm this when you upload.
+        </p>
+      </LegalSection>
+      <LegalSection title="Limits">
+        <p>PDF and EPUB only, up to 50 MB per file and 250 MB per account (product quotas).</p>
+      </LegalSection>
+      <LegalSection title="Optional public showcase">
+        <p>
+          A public profile is off by default. If you turn it on and pick books, visitors can see those titles,
+          covers, and reading progress — not your files, highlights, or notes.
+        </p>
+      </LegalSection>
+      <LegalSection title="Integrations">
+        <p>
+          You may register HTTPS webhooks to receive activity notifications on a URL you control. You are
+          responsible for that endpoint and for keeping any signing secret private.
+        </p>
+      </LegalSection>
+      <LegalSection title="Complaints and takedowns">
+        <p>
+          If you believe content infringes your rights, use{" "}
+          <a className="text-primary hover:underline" href="/report">
+            Report content
+          </a>
+          . Valid complaints lead to removal; accounts with repeated valid complaints may be disabled.
+        </p>
+      </LegalSection>
+      <LegalSection title="Deleting your account">
+        <p>
+          You can delete your account from Settings (password required). Your files and reading data are
+          removed from the service.
+        </p>
+      </LegalSection>
+      <LegalSection title="Acceptable use">
+        <p>
+          Do not use the service to redistribute copyrighted books, attack other systems (including via
+          webhooks), or bypass security controls. We may disable accounts that abuse the service.
+        </p>
+      </LegalSection>
+    </LegalShell>
   );
 }

@@ -4,34 +4,35 @@ Where we are and the exact next step. **Detailed tracker: [STATUS.md](STATUS.md)
 
 ## Current
 
-- **Phase:** Coding. **Milestone 7 approved** — V1 coding milestones complete except final legal/security pass
-- **Status:** Milestone 7 human-approved 2026-12-08 (PWA install shell; no offline book cache)
+- **Phase:** Coding. **Final pass written** — no lawyer stage (product legal pages are the launch copy)
+- **Status:** Milestones 1–7 approved; P007 waived for launch (human 2026-12-08)
 - **Blocked:** Nothing
 - **Last updated:** 2026-12-08
 
 ## Completed
 
 - [x] Phases 1–12 design
-- [x] Milestone 1 (+ CI/smoke)
-- [x] Product name → Readshelf (D101)
-- [x] Milestone 2 readers + progress
-- [x] Milestone 3 annotations + sessions + paper log + idempotency (approved)
-- [x] Milestone 4 devices + sync poll (approved)
-- [x] Milestone 5 webhooks (approved 2026-12-06; personal API keys deferred post-V1)
-- [x] Milestone 6 showcase (approved 2026-12-08; catalog deferred)
-- [x] Milestone 7 PWA install shell (approved 2026-12-08)
+- [x] Milestone 1–7 coding (all approved)
+- [x] Final pass legal pages + security checklist (written 2026-12-08; no counsel gate)
+
+## Final pass — modules
+
+| # | Module | Status |
+|---|---|---|
+| F1 | Legal pages (`/terms`, `/privacy`, `/report` + LEGAL.md) | 🟡 written — launch copy, no lawyer stage |
+| F2 | Overall security review (SECURITY.md checklist) | 🟡 written |
 
 ## Next exact step
 
-1. Human pushes when ready (agent does **not** push)
-2. Final pass when asked: legal pages outline + overall security review (IMPLEMENTATION)
-3. Catalog / personal API keys only if human asks
-4. Commit only if human asks
+1. Human reviews `/terms`, `/privacy`, `/report` (and sets `NEXT_PUBLIC_ABUSE_EMAIL` when going public)
+2. After OK → mark final pass approved
+3. Deploy / catalog / API keys only if human asks
+4. Commit / push only if human asks
 
 ## Do not do yet
 
-- Catalog / offline-first book cache unless asked
-- Push / commit unless asked
+- Catalog / API keys / production deploy unless asked
+- Commit unless asked
 
 ## Agent handoff checklist
 

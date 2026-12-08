@@ -5,7 +5,7 @@
 values here (passwords, keys, connection strings) — names and locations only.
 **Related:** `PROGRESS.md` = the exact next step · `DECISIONS.md` = why things are the way they are · `CREDITS.md` = open-source we use.
 
-_Last updated: 2026-12-08 (oxlint migration — `@cloudflare/oxlint-config`)_
+_Last updated: 2026-12-08 (final pass — product legal pages; no lawyer stage)_
 
 ---
 
@@ -15,15 +15,11 @@ _Last updated: 2026-12-08 (oxlint migration — `@cloudflare/oxlint-config`)_
 |---|---|
 | Design (12 phases) | Done — decisions D001–D101 |
 | Product name | **Readshelf** (D101); repo/Neon project id may stay `book-reading` |
-| Current milestone | **Milestone 7 ✅** — next is final legal/security pass when asked |
-| Milestone 1 code | ✅ approved |
-| Milestone 2 code | ✅ accepted |
-| Milestone 3 code | ✅ approved 2026-11-28 |
-| Milestone 4 code | ✅ approved 2026-12-01 |
-| Milestone 5 code | ✅ approved 2026-12-06 (webhooks; API keys deferred D098) |
-| Milestone 6 code | ✅ approved 2026-12-08 (showcase; catalog deferred; highlights private) |
-| Milestone 7 code | ✅ approved 2026-12-08 (PWA install shell; no offline books) |
-| Next milestone | Final legal + security review; catalog later if asked |
+| Current milestone | **Final pass** 🟡 written — `/terms` `/privacy` `/report` + SECURITY (P007 waived) |
+| Milestone 1–7 code | ✅ all approved |
+| Final pass | 🟡 written 2026-12-08 — awaiting human review |
+| Deferred | Catalog; personal API keys (D098); production deploy |
+| Next | Human OK on final pass; then P007 / deploy only if asked |
 
 ---
 
@@ -53,7 +49,7 @@ Status keys: ✅ done · 🟡 written, awaiting human review · ⬜ not started
 | 5 | Webhooks (API keys deferred post-V1, D098) | ✅ approved 2026-12-06 |
 | 6 | Showcase (catalog deferred; highlights private) | ✅ approved 2026-12-08 |
 | 7 | PWA install shell (no offline books) | ✅ approved 2026-12-08 |
-| Final | Legal pages + security review | ⬜ |
+| Final | Legal pages outline + security review | 🟡 written 2026-12-08 |
 
 ---
 
@@ -88,6 +84,7 @@ Status keys: ✅ done · 🟡 written, awaiting human review · ⬜ not started
 | 2026-12-08 | M6 audit (verifier): code OK; fixed stale highlight-checkbox docs; human OK → M7 | ✅ approved; M7 started |
 | 2026-12-08 | M7 PWA: manifest, icons 192/512, network-only SW, Settings install copy | ✅ web typecheck + lint clean |
 | 2026-12-08 | Pre-push CI mirror: `typecheck` + `lint` + `npm test` (api 46 + web 39) | ✅ all green; agent will not push |
+| 2026-12-08 | Final pass: `/privacy`, `/report`, terms refresh, LEGAL.md, SECURITY checklist | ✅ web typecheck + lint clean |
 | 2026-12-08 | Oxlint migration: enabled autofixable rules; kept reader/shadcn/type-boundary rules off with reasons |
 | 2026-12-08 | Oxlint baseline: `@cloudflare/oxlint-config` + temporary rule disables; `npm run lint` | ✅ passing |
 

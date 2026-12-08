@@ -95,6 +95,12 @@ export default function LandingPage() {
             <Link className="hover:text-foreground" href="/terms">
               Terms
             </Link>
+            <Link className="hover:text-foreground" href="/privacy">
+              Privacy
+            </Link>
+            <Link className="hover:text-foreground" href="/report">
+              Report
+            </Link>
           </nav>
         </div>
       </footer>
