@@ -105,9 +105,9 @@ webhooksRouter.patch("/:id", mutationLimiter, async (req, res) => {
   const id = z.string().uuid().parse(req.params.id);
   const body = patchBody.parse(req.body);
   const existing = await prisma.webhookEndpoint.findFirst({ where: { id, userId: user.id } });
-  if (!existing) throw new AppError(404, "WEBHOOK_NOT_FOUND", "That webhook isn't in your account.");
+  if (!existing) {throw new AppError(404, "WEBHOOK_NOT_FOUND", "That webhook isn't in your account.");}
 
-  if (body.url) assertHttpsWebhookUrl(body.url);
+  if (body.url) {assertHttpsWebhookUrl(body.url);}
   const subscribedTypes = body.subscribedTypes ? normalizeTypes(body.subscribedTypes) : undefined;
 
   const row = await prisma.webhookEndpoint.update({
@@ -125,7 +125,7 @@ webhooksRouter.post("/:id/rotate-secret", mutationLimiter, requireVerifiedEmail,
   const user = currentUser(req);
   const id = z.string().uuid().parse(req.params.id);
   const existing = await prisma.webhookEndpoint.findFirst({ where: { id, userId: user.id } });
-  if (!existing) throw new AppError(404, "WEBHOOK_NOT_FOUND", "That webhook isn't in your account.");
+  if (!existing) {throw new AppError(404, "WEBHOOK_NOT_FOUND", "That webhook isn't in your account.");}
 
   const secret = generateWebhookSecret();
   const row = await prisma.webhookEndpoint.update({
@@ -152,7 +152,7 @@ webhooksRouter.get("/:id/deliveries", async (req, res) => {
   const user = currentUser(req);
   const id = z.string().uuid().parse(req.params.id);
   const existing = await prisma.webhookEndpoint.findFirst({ where: { id, userId: user.id } });
-  if (!existing) throw new AppError(404, "WEBHOOK_NOT_FOUND", "That webhook isn't in your account.");
+  if (!existing) {throw new AppError(404, "WEBHOOK_NOT_FOUND", "That webhook isn't in your account.");}
 
   const [outbox, logs] = await Promise.all([
     prisma.webhookOutbox.findMany({
@@ -198,7 +198,7 @@ webhooksRouter.post(
     const user = currentUser(req);
     const id = z.string().uuid().parse(req.params.id);
     const endpoint = await prisma.webhookEndpoint.findFirst({ where: { id, userId: user.id } });
-    if (!endpoint) throw new AppError(404, "WEBHOOK_NOT_FOUND", "That webhook isn't in your account.");
+    if (!endpoint) {throw new AppError(404, "WEBHOOK_NOT_FOUND", "That webhook isn't in your account.");}
     if (!endpoint.enabled) {
       throw new AppError(400, "WEBHOOK_DISABLED", "Enable the endpoint before sending a test.");
     }
@@ -227,7 +227,7 @@ webhooksRouter.post(
     const outbox = await prisma.webhookOutbox.findFirst({
       where: { eventId: event.id, endpointId: endpoint.id },
     });
-    if (!outbox) throw new AppError(500, "WEBHOOK_OUTBOX_MISSING", "Couldn't queue the test delivery.");
+    if (!outbox) {throw new AppError(500, "WEBHOOK_OUTBOX_MISSING", "Couldn't queue the test delivery.");}
 
     const result = await deliverOutboxRow(outbox.id);
     res.json({

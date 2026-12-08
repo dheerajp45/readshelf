@@ -31,11 +31,11 @@ export function percentFromPosition(args: {
 }): number {
   const { position, totalPages, spineCharCounts = [], totalChars = null } = args;
   if (isPdfPosition(position)) {
-    if (!totalPages || totalPages < 1) return 0;
+    if (!totalPages || totalPages < 1) {return 0;}
     const page = Math.min(Math.max(position.page, 0), totalPages);
     return Math.round((page / totalPages) * 1000) / 10;
   }
-  if (!totalChars || totalChars < 1) return 0;
+  if (!totalChars || totalChars < 1) {return 0;}
   let before = 0;
   for (let i = 0; i < position.spineIndex && i < spineCharCounts.length; i++) {
     before += spineCharCounts[i] ?? 0;
@@ -63,7 +63,7 @@ export function formatPlaceLabel(position: unknown): string {
 }
 
 export function positionFromUnknown(position: unknown): ProgressPosition | null {
-  if (!position || typeof position !== "object") return null;
+  if (!position || typeof position !== "object") {return null;}
   if ("page" in position && typeof (position as { page: unknown }).page === "number") {
     return { page: (position as PdfPosition).page };
   }
@@ -89,7 +89,7 @@ export function formatProgressLabel(args: {
 }): string {
   const { format, position, percentComplete, totalPages } = args;
   const pct = `${Math.round(percentComplete)}%`;
-  if (!position) return pct;
+  if (!position) {return pct;}
   if (format === "pdf" && isPdfPosition(position)) {
     const total = totalPages ? ` / ${totalPages}` : "";
     return `Page ${position.page}${total} · ${pct}`;

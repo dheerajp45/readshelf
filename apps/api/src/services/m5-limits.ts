@@ -47,6 +47,6 @@ export function isWebhookEventType(value: string): value is WebhookEventType {
 /** Backoff after attempt N failed (1-based). Caps at 1 hour. */
 export function webhookBackoffMs(attempt: number): number {
   const hour = 60 * 60 * 1000;
-  if (attempt >= 12) return hour;
+  if (attempt >= 12) {return hour;}
   return Math.min(hour, 1000 * 2 ** attempt);
 }

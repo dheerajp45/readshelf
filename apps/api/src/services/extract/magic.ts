@@ -6,8 +6,8 @@ import type { BookFormat } from "../limits.js";
  *   EPUB → a ZIP ("PK\x03\x04"); the EPUB parser checks the rest
  */
 export function detectFormat(bytes: Uint8Array): BookFormat | null {
-  if (isPdf(bytes)) return "pdf";
-  if (isZip(bytes)) return "epub";
+  if (isPdf(bytes)) {return "pdf";}
+  if (isZip(bytes)) {return "epub";}
   return null;
 }
 

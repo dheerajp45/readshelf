@@ -5,12 +5,12 @@ const LABEL_MAX = 60;
 
 export function defaultDeviceLabel(userAgent: string | undefined): string {
   const ua = (userAgent ?? "").toLowerCase();
-  if (ua.includes("iphone") || ua.includes("ipad")) return "iPhone / iPad";
-  if (ua.includes("android")) return "Android";
-  if (ua.includes("edg/")) return "Edge";
-  if (ua.includes("firefox")) return "Firefox";
-  if (ua.includes("chrome") || ua.includes("chromium")) return "Chrome";
-  if (ua.includes("safari")) return "Safari";
+  if (ua.includes("iphone") || ua.includes("ipad")) {return "iPhone / iPad";}
+  if (ua.includes("android")) {return "Android";}
+  if (ua.includes("edg/")) {return "Edge";}
+  if (ua.includes("firefox")) {return "Firefox";}
+  if (ua.includes("chrome") || ua.includes("chromium")) {return "Chrome";}
+  if (ua.includes("safari")) {return "Safari";}
   return "This browser";
 }
 
@@ -67,12 +67,12 @@ export const deviceSelect = {
 
 /** Touch lastSeen when a known active device makes a write. Returns null if unknown/revoked. */
 export async function touchDevice(userId: string, deviceId: string | null | undefined) {
-  if (!deviceId) return null;
+  if (!deviceId) {return null;}
   const row = await prisma.device.findFirst({
     where: { id: deviceId, userId, revokedAt: null },
     select: { id: true },
   });
-  if (!row) return null;
+  if (!row) {return null;}
   await prisma.device.update({
     where: { id: row.id },
     data: { lastSeenAt: new Date() },

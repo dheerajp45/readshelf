@@ -56,7 +56,7 @@ export function ShowcasePanel() {
     usernameDraft !== null ? usernameDraft : (data?.showcase.username ?? "");
 
   async function toggleBook(book: ShowcaseBook, visible: boolean) {
-    if (busyBookId) return;
+    if (busyBookId) {return;}
     setBusyBookId(book.id);
     try {
       await api(`/books/${book.id}/showcase`, {
@@ -72,11 +72,11 @@ export function ShowcasePanel() {
   }
 
   function publicUrl(username: string) {
-    if (typeof window === "undefined") return `/u/${username}`;
+    if (typeof window === "undefined") {return `/u/${username}`;}
     return `${window.location.origin}/u/${username}`;
   }
 
-  if (list.isPending) return <Skeleton className="h-40 w-full" />;
+  if (list.isPending) {return <Skeleton className="h-40 w-full" />;}
   if (list.isError) {
     return (
       <p className="text-sm text-destructive">
@@ -84,7 +84,7 @@ export function ShowcasePanel() {
       </p>
     );
   }
-  if (!data) return null;
+  if (!data) {return null;}
 
   const { showcase, books } = data;
   const link = showcase.username ? publicUrl(showcase.username) : null;

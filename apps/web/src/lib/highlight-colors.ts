@@ -17,20 +17,20 @@ export type PdfHighlightRect = { x: number; y: number; w: number; h: number };
  */
 export function selectionRectsFromTextLayer(textLayer: HTMLElement): PdfHighlightRect[] {
   const sel = window.getSelection();
-  if (!sel || sel.isCollapsed || sel.rangeCount === 0) return [];
+  if (!sel || sel.isCollapsed || sel.rangeCount === 0) {return [];}
   const range = sel.getRangeAt(0);
   const box = textLayer.getBoundingClientRect();
-  if (box.width < 1 || box.height < 1) return [];
+  if (box.width < 1 || box.height < 1) {return [];}
 
   const raw: PdfHighlightRect[] = [];
   for (const rect of Array.from(range.getClientRects())) {
-    if (rect.width < 0.5 || rect.height < 0.5) continue;
+    if (rect.width < 0.5 || rect.height < 0.5) {continue;}
 
     const left = Math.max(rect.left, box.left);
     const right = Math.min(rect.right, box.right);
     const top = Math.max(rect.top, box.top);
     const bottom = Math.min(rect.bottom, box.bottom);
-    if (right - left < 0.5 || bottom - top < 0.5) continue;
+    if (right - left < 0.5 || bottom - top < 0.5) {continue;}
 
     // Slight vertical tighten — selection boxes are taller than the ink
     const padY = (bottom - top) * 0.12;
@@ -40,7 +40,7 @@ export function selectionRectsFromTextLayer(textLayer: HTMLElement): PdfHighligh
       w: (right - left) / box.width,
       h: Math.max((bottom - top - padY * 2) / box.height, 0.004),
     });
-    if (raw.length >= 80) break;
+    if (raw.length >= 80) {break;}
   }
 
   return mergeNearRects(raw);
@@ -51,7 +51,7 @@ export function selectionRectsFromTextLayer(textLayer: HTMLElement): PdfHighligh
  * Do NOT bridge table column gutters or other wide gaps.
  */
 function mergeNearRects(rects: PdfHighlightRect[]): PdfHighlightRect[] {
-  if (rects.length <= 1) return rects;
+  if (rects.length <= 1) {return rects;}
   // ~0.35% of page width ≈ a couple of pixels at typical zoom — letter gap, not column gap
   const maxGapX = 0.0035;
   const maxLineDelta = 0.005;

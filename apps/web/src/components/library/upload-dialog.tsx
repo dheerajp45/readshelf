@@ -78,11 +78,11 @@ export function UploadDialog({
   }
 
   async function start() {
-    if (running || !acknowledged) return;
+    if (running || !acknowledged) {return;}
     setRunning(true);
     // One at a time: keeps quota checks honest and progress readable
     for (const item of items) {
-      if (item.status !== "waiting") continue;
+      if (item.status !== "waiting") {continue;}
       try {
         await uploadBook(item.file, (stage, percent) => update(item.id, { status: stage, percent }));
         update(item.id, { status: "done", percent: 100 });
@@ -99,7 +99,7 @@ export function UploadDialog({
   }
 
   function close(nextOpen: boolean) {
-    if (running) return; // don't lose an upload in flight
+    if (running) {return;} // don't lose an upload in flight
     onOpenChange(nextOpen);
     if (!nextOpen) {
       setItems([]);
@@ -132,7 +132,7 @@ export function UploadDialog({
           onDrop={(e) => {
             e.preventDefault();
             setDragging(false);
-            if (!running) addFiles(e.dataTransfer.files);
+            if (!running) {addFiles(e.dataTransfer.files);}
           }}
           disabled={running}
           className={cn(
@@ -153,7 +153,7 @@ export function UploadDialog({
           multiple
           className="sr-only"
           onChange={(e) => {
-            if (e.target.files) addFiles(e.target.files);
+            if (e.target.files) {addFiles(e.target.files);}
             e.target.value = "";
           }}
         />
@@ -192,7 +192,8 @@ export function UploadDialog({
             className="mt-0.5"
           />
           <Label htmlFor="rights" className="text-sm leading-snug font-normal text-muted-foreground">
-            I own these files or have the right to store them. They stay private to my account.
+            I own these files or have the right to store them. They stay private to my account. A valid
+            complaint may remove a file; we&apos;ll email the address on this account.
           </Label>
         </div>
 
@@ -211,8 +212,8 @@ export function UploadDialog({
 }
 
 function StatusIcon({ status }: { status: Item["status"] }) {
-  if (status === "done") return <Check className="size-4 shrink-0 text-primary" />;
-  if (status === "error") return <CircleAlert className="size-4 shrink-0 text-destructive" />;
-  if (status === "waiting") return <FileText className="size-4 shrink-0 text-muted-foreground" />;
+  if (status === "done") {return <Check className="size-4 shrink-0 text-primary" />;}
+  if (status === "error") {return <CircleAlert className="size-4 shrink-0 text-destructive" />;}
+  if (status === "waiting") {return <FileText className="size-4 shrink-0 text-muted-foreground" />;}
   return <Loader2 className="size-4 shrink-0 animate-spin text-muted-foreground" />;
 }

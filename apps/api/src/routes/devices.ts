@@ -53,7 +53,7 @@ devicesRouter.patch("/:id", mutationLimiter, async (req, res) => {
   const existing = await prisma.device.findFirst({
     where: { id, userId: user.id, revokedAt: null },
   });
-  if (!existing) throw new AppError(404, "DEVICE_NOT_FOUND", "Device not found.");
+  if (!existing) {throw new AppError(404, "DEVICE_NOT_FOUND", "Device not found.");}
 
   const device = await prisma.device.update({
     where: { id },
@@ -72,7 +72,7 @@ devicesRouter.delete("/:id", mutationLimiter, async (req, res) => {
   const existing = await prisma.device.findFirst({
     where: { id, userId: user.id, revokedAt: null },
   });
-  if (!existing) throw new AppError(404, "DEVICE_NOT_FOUND", "Device not found.");
+  if (!existing) {throw new AppError(404, "DEVICE_NOT_FOUND", "Device not found.");}
 
   await prisma.device.update({
     where: { id },

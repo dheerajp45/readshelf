@@ -15,12 +15,12 @@ export async function waitForElementSize(
 
   const measure = () => ({ width: el.clientWidth, height: el.clientHeight });
   const first = measure();
-  if (isUsableReaderSize(first)) return first;
+  if (isUsableReaderSize(first)) {return first;}
 
   return new Promise((resolve) => {
     let settled = false;
     const finish = (size: { width: number; height: number }) => {
-      if (settled) return;
+      if (settled) {return;}
       settled = true;
       cleanup();
       resolve(size);
@@ -31,7 +31,7 @@ export async function waitForElementSize(
         return;
       }
       const size = measure();
-      if (isUsableReaderSize(size)) finish(size);
+      if (isUsableReaderSize(size)) {finish(size);}
     };
 
     const ro = new ResizeObserver(tick);
@@ -58,19 +58,19 @@ export async function waitForElementSize(
 /** True when epub.js left real chapter DOM in the host (not an empty .epub-container). */
 export function hostHasEpubContent(host: HTMLElement): boolean {
   const container = host.querySelector(".epub-container");
-  if (!container) return false;
+  if (!container) {return false;}
   const views = container.querySelectorAll(".epub-view");
-  if (views.length === 0) return false;
+  if (views.length === 0) {return false;}
   for (const view of views) {
     const iframe = view.querySelector("iframe") as HTMLIFrameElement | null;
-    if (!iframe) continue;
-    if (iframe.clientHeight < 8 && iframe.offsetHeight < 8) continue;
+    if (!iframe) {continue;}
+    if (iframe.clientHeight < 8 && iframe.offsetHeight < 8) {continue;}
     try {
       const doc = iframe.contentDocument;
       const body = doc?.body;
-      if (!body) continue;
-      if ((body.innerText?.trim().length ?? 0) > 0) return true;
-      if (body.querySelector("img, svg, canvas, video, p, div, span, h1, h2, h3")) return true;
+      if (!body) {continue;}
+      if ((body.innerText?.trim().length ?? 0) > 0) {return true;}
+      if (body.querySelector("img, svg, canvas, video, p, div, span, h1, h2, h3")) {return true;}
     } catch {
       // opaque iframe still counts as a mounted view
       return true;
@@ -98,7 +98,7 @@ export async function displayEpubWithFallback(args: {
   if (cfi) {
     try {
       await display(cfi);
-      if (ok()) return "cfi";
+      if (ok()) {return "cfi";}
     } catch {
       // fall through
     }
@@ -108,7 +108,7 @@ export async function displayEpubWithFallback(args: {
     try {
       const href = resolveSpineHref(spineIndex);
       await display(href);
-      if (ok()) return "spine";
+      if (ok()) {return "spine";}
     } catch {
       // fall through
     }
@@ -127,7 +127,7 @@ export async function waitForEpubLayout(opts?: {
   const attempts = opts?.attempts ?? 6;
   const delayMs = opts?.delayMs ?? 40;
   for (let i = 0; i < attempts; i++) {
-    if (opts?.cancelled?.()) return;
+    if (opts?.cancelled?.()) {return;}
     await new Promise<void>((r) => requestAnimationFrame(() => r()));
     await new Promise<void>((r) => setTimeout(r, delayMs));
   }
@@ -143,9 +143,9 @@ export function applyEpubCharOffsetScroll(args: {
   chapterLen: number;
 }): boolean {
   const { container, charOffset, chapterLen } = args;
-  if (!container || chapterLen <= 0 || charOffset <= 0) return false;
+  if (!container || chapterLen <= 0 || charOffset <= 0) {return false;}
   const max = container.scrollHeight - container.clientHeight;
-  if (max <= 1) return false;
+  if (max <= 1) {return false;}
   const ratio = Math.min(1, Math.max(0, charOffset / chapterLen));
   container.scrollTop = ratio * max;
   return true;

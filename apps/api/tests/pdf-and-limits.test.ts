@@ -10,7 +10,7 @@ import {
 
 async function buildPdf(pages: number, title?: string): Promise<Uint8Array> {
   const doc = await PDFDocument.create();
-  for (let i = 0; i < pages; i++) doc.addPage([300, 400]);
+  for (let i = 0; i < pages; i++) {doc.addPage([300, 400]);}
   if (title) {
     doc.setTitle(title);
     doc.setAuthor("Sam Author");

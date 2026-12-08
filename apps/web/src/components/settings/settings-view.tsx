@@ -129,7 +129,7 @@ function DevicesList() {
   const devices = devicesQuery.data;
 
   async function revoke(id: string) {
-    if (busyId) return;
+    if (busyId) {return;}
     setBusyId(id);
     try {
       await api(`/devices/${id}`, { method: "DELETE" });
@@ -142,7 +142,7 @@ function DevicesList() {
     }
   }
 
-  if (devicesQuery.isPending) return <Skeleton className="h-20 w-full" />;
+  if (devicesQuery.isPending) {return <Skeleton className="h-20 w-full" />;}
   if (devicesQuery.isError) {
     return (
       <p className="text-sm text-destructive">
@@ -191,7 +191,7 @@ function ChangePasswordForm() {
 
   async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pending) return;
+    if (pending) {return;}
     const formEl = event.currentTarget;
     const form = new FormData(formEl);
     const newPassword = String(form.get("newPassword"));

@@ -47,14 +47,14 @@ function putWithProgress(
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open(request.method, request.uploadUrl);
-    for (const [name, value] of Object.entries(request.headers)) xhr.setRequestHeader(name, value);
+    for (const [name, value] of Object.entries(request.headers)) {xhr.setRequestHeader(name, value);}
 
     xhr.upload.onprogress = (event) => {
-      if (event.lengthComputable) onProgress(Math.round((event.loaded / event.total) * 100));
+      if (event.lengthComputable) {onProgress(Math.round((event.loaded / event.total) * 100));}
     };
     xhr.onload = () => {
-      if (xhr.status >= 200 && xhr.status < 300) resolve();
-      else reject(new ApiError(xhr.status, "STORAGE_UPLOAD_FAILED", "The file couldn't be sent to storage. Try again."));
+      if (xhr.status >= 200 && xhr.status < 300) {resolve();}
+      else {reject(new ApiError(xhr.status, "STORAGE_UPLOAD_FAILED", "The file couldn't be sent to storage. Try again."));}
     };
     xhr.onerror = () =>
       reject(

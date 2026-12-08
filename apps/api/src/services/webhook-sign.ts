@@ -40,9 +40,9 @@ export function verifyWebhookSignature(args: {
 }): boolean {
   const expected = signWebhookBody(args.secret, args.timestamp, args.body);
   const got = args.signatureHeader.replace(/^sha256=/i, "").trim().toLowerCase();
-  if (got.length !== expected.length) return false;
+  if (got.length !== expected.length) {return false;}
   // timing-safe-ish compare without importing timingSafeEqual for hex strings of equal length
   let diff = 0;
-  for (let i = 0; i < expected.length; i++) diff |= expected.charCodeAt(i) ^ got.charCodeAt(i);
+  for (let i = 0; i < expected.length; i++) {diff |= expected.charCodeAt(i) ^ got.charCodeAt(i);}
   return diff === 0;
 }

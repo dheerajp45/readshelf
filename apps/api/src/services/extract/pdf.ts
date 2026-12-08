@@ -50,7 +50,7 @@ export async function extractPdf(bytes: Uint8Array): Promise<PdfInfo> {
 
     return { totalPages, title, author };
   } catch (error) {
-    if (error instanceof ExtractError) throw error;
+    if (error instanceof ExtractError) {throw error;}
     const name = (error as { name?: string } | null)?.name;
     if (name === "PasswordException") {
       throw new ExtractError("FILE_ENCRYPTED", "This PDF is password-protected, so it can't be read here.");
@@ -63,9 +63,9 @@ export async function extractPdf(bytes: Uint8Array): Promise<PdfInfo> {
 }
 
 function cleanMeta(value: unknown): string | null {
-  if (typeof value !== "string") return null;
+  if (typeof value !== "string") {return null;}
   const text = value.replace(/\s+/g, " ").trim();
   // Many tools write junk like "untitled" or "Microsoft Word - doc1.docx"
-  if (!text || /^untitled$/i.test(text)) return null;
+  if (!text || /^untitled$/i.test(text)) {return null;}
   return text.slice(0, 300);
 }

@@ -18,7 +18,7 @@ export default function SignUpPage() {
 
   async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pending) return;
+    if (pending) {return;}
     if (!agreed) {
       setError("Please agree to the terms to create an account.");
       return;
@@ -74,7 +74,8 @@ export default function SignUpPage() {
           />
           {/* `block`: shadcn's Label is a flex row, which would split this sentence around the link */}
           <Label htmlFor="terms" className="block text-sm leading-snug font-normal text-muted-foreground">
-            I&apos;ll only upload files I have the right to store, and I agree to the{" "}
+            I&apos;ll only upload files I have the right to store. If a rights owner reports a file and the
+            complaint looks valid, Readshelf may remove it and email me at this address. I agree to the{" "}
             <Link href="/terms" target="_blank" className="text-primary hover:underline">
               terms
             </Link>

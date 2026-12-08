@@ -33,7 +33,7 @@ function EditForm({ book, onDone }: { book: Book; onDone: () => void }) {
 
   async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (rename.isPending) return;
+    if (rename.isPending) {return;}
     const form = new FormData(event.currentTarget);
     const title = String(form.get("title")).trim();
     const author = String(form.get("author")).trim();

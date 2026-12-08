@@ -37,7 +37,7 @@ describe("displayEpubWithFallback", () => {
 
   it("falls back to spine when CFI paints empty", async () => {
     const display = vi.fn(async (target?: string) => {
-      if (target?.startsWith("epubcfi")) return;
+      if (target?.startsWith("epubcfi")) {return;}
     });
     let attempt = 0;
     const path = await displayEpubWithFallback({
@@ -56,7 +56,7 @@ describe("displayEpubWithFallback", () => {
 
   it("falls back to start when CFI and spine fail", async () => {
     const display = vi.fn(async (target?: string) => {
-      if (target) throw new Error("bad");
+      if (target) {throw new Error("bad");}
     });
     const path = await displayEpubWithFallback({
       display,

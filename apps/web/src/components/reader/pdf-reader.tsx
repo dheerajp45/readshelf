@@ -99,7 +99,7 @@ export function PdfReader({
         setPage((p) => Math.min(Math.max(1, p), doc.numPages));
       })
       .catch(() => {
-        if (!cancelled) setError("Couldn't open this PDF.");
+        if (!cancelled) {setError("Couldn't open this PDF.");}
       });
     return () => {
       cancelled = true;
@@ -134,7 +134,7 @@ export function PdfReader({
       const next = Math.min(Math.max(1, Math.trunc(n)), pageCount);
       setPage(next);
       setPageDraft(null);
-      if (mode === "scroll") scrollToPageSlot(next);
+      if (mode === "scroll") {scrollToPageSlot(next);}
     },
     [mode, pageCount, scrollToPageSlot],
   );
@@ -160,7 +160,7 @@ export function PdfReader({
   }
 
   useEffect(() => {
-    if (mode !== "pages") return;
+    if (mode !== "pages") {return;}
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "ArrowRight" || e.key === "PageDown") {
         e.preventDefault();
@@ -176,19 +176,19 @@ export function PdfReader({
 
   // When switching to scroll, jump to the current page slot
   useEffect(() => {
-    if (mode !== "scroll") return;
+    if (mode !== "scroll") {return;}
     scrollToPageSlot(page);
   }, [mode, scrollToPageSlot]); // eslint-disable-line react-hooks/exhaustive-deps -- only on mode change
 
   // Restore saved page once the PDF is ready (was missing — left users on empty top placeholders)
   useEffect(() => {
-    if (!pdf || mode !== "scroll" || pageCount < 1) return;
+    if (!pdf || mode !== "scroll" || pageCount < 1) {return;}
     scrollToPageSlot(page);
   }, [pdf, pageCount, mode, scrollToPageSlot]); // eslint-disable-line react-hooks/exhaustive-deps -- initial restore only
 
   // Scroll DOM only after an external jump (page already updated during render)
   useEffect(() => {
-    if (!jumpTo || mode !== "scroll") return;
+    if (!jumpTo || mode !== "scroll") {return;}
     scrollToPageSlot(Math.max(1, jumpTo.page));
   }, [jumpTo?.token, mode, scrollToPageSlot]); // eslint-disable-line react-hooks/exhaustive-deps -- token is the jump signal
 
@@ -200,9 +200,9 @@ export function PdfReader({
   const [nearViewport, setNearViewport] = useState<ReadonlySet<number>>(() => new Set());
 
   useEffect(() => {
-    if (!pdf || mode !== "scroll" || pageCount < 1) return;
+    if (!pdf || mode !== "scroll" || pageCount < 1) {return;}
     const root = scrollRef.current;
-    if (!root) return;
+    if (!root) {return;}
 
     const visible = new Set<number>();
     const observer = new IntersectionObserver(
@@ -211,7 +211,7 @@ export function PdfReader({
         for (const entry of entries) {
           const raw = (entry.target as HTMLElement).dataset.pageSlot;
           const n = raw ? Number(raw) : NaN;
-          if (!Number.isFinite(n)) continue;
+          if (!Number.isFinite(n)) {continue;}
           if (entry.isIntersecting) {
             if (!visible.has(n)) {
               visible.add(n);
@@ -221,7 +221,7 @@ export function PdfReader({
             changed = true;
           }
         }
-        if (changed) setNearViewport(new Set(visible));
+        if (changed) {setNearViewport(new Set(visible));}
       },
       { root, rootMargin: "200% 0px", threshold: 0 },
     );
@@ -234,9 +234,9 @@ export function PdfReader({
 
   // Measure a rendered page to size scroll placeholders
   useEffect(() => {
-    if (!pdf || mode !== "scroll") return;
+    if (!pdf || mode !== "scroll") {return;}
     const el = scrollRef.current?.querySelector(".pdf-page") as HTMLElement | null;
-    if (el?.offsetHeight) setPageHeight(el.offsetHeight + 24);
+    if (el?.offsetHeight) {setPageHeight(el.offsetHeight + 24);}
   }, [pdf, mode, scale, page]);
 
   if (error) {
@@ -247,10 +247,10 @@ export function PdfReader({
   const to = Math.min(pageCount, page + SCROLL_WINDOW);
 
   function isMountedPage(n: number): boolean {
-    if (n >= from && n <= to) return true;
+    if (n >= from && n <= to) {return true;}
     // Also mount anything near the real scroll viewport (and a small pad)
     for (const v of nearViewport) {
-      if (Math.abs(v - n) <= 1) return true;
+      if (Math.abs(v - n) <= 1) {return true;}
     }
     return false;
   }

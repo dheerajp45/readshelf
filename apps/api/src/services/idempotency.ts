@@ -12,9 +12,9 @@ export function fingerprintRequest(method: string, path: string, body: unknown):
 }
 
 function stableStringify(value: unknown): string {
-  if (value === undefined) return "";
-  if (value === null || typeof value !== "object") return JSON.stringify(value);
-  if (Array.isArray(value)) return `[${value.map(stableStringify).join(",")}]`;
+  if (value === undefined) {return "";}
+  if (value === null || typeof value !== "object") {return JSON.stringify(value);}
+  if (Array.isArray(value)) {return `[${value.map(stableStringify).join(",")}]`;}
   const obj = value as Record<string, unknown>;
   const keys = Object.keys(obj).sort();
   return `{${keys.map((k) => `${JSON.stringify(k)}:${stableStringify(obj[k])}`).join(",")}}`;
@@ -34,8 +34,8 @@ export async function lookupIdempotency(
   const row = await prisma.idempotencyRecord.findUnique({
     where: { userId_key: { userId, key } },
   });
-  if (!row) return { kind: "miss" };
-  if (row.requestFingerprint !== fingerprint) return { kind: "conflict" };
+  if (!row) {return { kind: "miss" };}
+  if (row.requestFingerprint !== fingerprint) {return { kind: "conflict" };}
   return { kind: "replay", status: row.responseStatus, body: row.responseBody };
 }
 

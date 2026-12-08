@@ -35,7 +35,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   // The proxy only checks that a cookie exists; if the session is actually gone, go to sign-in.
   useEffect(() => {
-    if (!isPending && !session) router.replace(`/sign-in?next=${encodeURIComponent(pathname)}`);
+    if (!isPending && !session) {router.replace(`/sign-in?next=${encodeURIComponent(pathname)}`);}
   }, [isPending, session, router, pathname]);
 
   return (
@@ -126,7 +126,7 @@ function UserMenu() {
     router.replace("/");
   }
 
-  if (!session) return <Skeleton className="h-11 w-full" />;
+  if (!session) {return <Skeleton className="h-11 w-full" />;}
 
   return (
     <DropdownMenu>

@@ -108,16 +108,16 @@ export function ReaderShell({ bookId }: { bookId: string }) {
       if (args.highlightsUpsert.length || args.highlightDeletedIds.length) {
         setHighlights((prev) => {
           const map = new Map(prev.map((h) => [h.id, h]));
-          for (const id of args.highlightDeletedIds) map.delete(id);
-          for (const h of args.highlightsUpsert) map.set(h.id, h);
+          for (const id of args.highlightDeletedIds) {map.delete(id);}
+          for (const h of args.highlightsUpsert) {map.set(h.id, h);}
           return [...map.values()];
         });
       }
       if (args.bookmarksUpsert.length || args.bookmarkDeletedIds.length) {
         setBookmarks((prev) => {
           const map = new Map(prev.map((b) => [b.id, b]));
-          for (const id of args.bookmarkDeletedIds) map.delete(id);
-          for (const b of args.bookmarksUpsert) map.set(b.id, b);
+          for (const id of args.bookmarkDeletedIds) {map.delete(id);}
+          for (const b of args.bookmarksUpsert) {map.set(b.id, b);}
           return [...map.values()];
         });
       }
@@ -176,7 +176,7 @@ export function ReaderShell({ bookId }: { bookId: string }) {
           api<{ book: ReaderBook }>(`/books/${bookId}`),
           api<{ progress: ProgressPayload | null }>(`/books/${bookId}/progress`),
         ]);
-        if (cancelled) return;
+        if (cancelled) {return;}
         setBook(meta);
         if (progress) {
           setInitialProgress(progress);
@@ -184,10 +184,10 @@ export function ReaderShell({ bookId }: { bookId: string }) {
           setLivePosition(progress.currentPosition);
         }
         const file = await downloadBookFile(bookId, (loaded, total) => {
-          if (cancelled) return;
+          if (cancelled) {return;}
           setDownloadPct(total && total > 0 ? Math.min(100, Math.round((loaded / total) * 100)) : 0);
         });
-        if (cancelled) return;
+        if (cancelled) {return;}
         if (file.format !== meta.format) {
           setLoadError("This file doesn't match the book format in your library.");
           return;
@@ -272,7 +272,7 @@ export function ReaderShell({ bookId }: { bookId: string }) {
   }
 
   async function saveNote() {
-    if (!noteBody.trim() || !livePosition) return;
+    if (!noteBody.trim() || !livePosition) {return;}
     setNoteSaving(true);
     try {
       await api(`/books/${bookId}/notes`, {
@@ -749,9 +749,9 @@ function ReaderTopBar(props: {
 }
 
 function statusLabel(status: SaveStatus, error?: string | null): string {
-  if (status === "pending") return " · Saving soon…";
-  if (status === "saving") return " · Saving…";
-  if (status === "saved") return " · Saved";
-  if (status === "error") return error ? ` · ${error}` : " · Couldn't save";
+  if (status === "pending") {return " · Saving soon…";}
+  if (status === "saving") {return " · Saving…";}
+  if (status === "saved") {return " · Saved";}
+  if (status === "error") {return error ? ` · ${error}` : " · Couldn't save";}
   return "";
 }

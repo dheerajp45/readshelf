@@ -309,7 +309,7 @@ booksRouter.patch("/:id", mutationLimiter, async (req, res) => {
 booksRouter.delete("/:id", mutationLimiter, async (req, res) => {
   const user = currentUser(req);
   const deleted = await deleteBook(user.id, idParam(req.params.id));
-  if (!deleted) throw new AppError(404, "BOOK_NOT_FOUND", "This book isn't in your library.");
+  if (!deleted) {throw new AppError(404, "BOOK_NOT_FOUND", "This book isn't in your library.");}
   res.status(204).end();
 });
 
@@ -322,7 +322,7 @@ booksRouter.get("/:id/file-url", async (req, res) => {
     where: { id: idParam(req.params.id), userId: user.id },
     select: { storageKey: true, byteSize: true, format: true },
   });
-  if (!book) throw new AppError(404, "BOOK_NOT_FOUND", "This book isn't in your library.");
+  if (!book) {throw new AppError(404, "BOOK_NOT_FOUND", "This book isn't in your library.");}
 
   const url = await presignDownload(book.storageKey, DOWNLOAD_URL_TTL_SECONDS);
   res.json({
@@ -400,7 +400,7 @@ booksRouter.put("/:id/progress", mutationLimiter, async (req, res) => {
       spineCharCounts: true,
     },
   });
-  if (!book) throw new AppError(404, "BOOK_NOT_FOUND", "This book isn't in your library.");
+  if (!book) {throw new AppError(404, "BOOK_NOT_FOUND", "This book isn't in your library.");}
 
   const incoming = normalizePosition(book.format, body.position, book.totalPages);
 
@@ -513,7 +513,7 @@ booksRouter.post("/:id/offline-log", mutationLimiter, withIdempotency, async (re
       spineCharCounts: true,
     },
   });
-  if (!book) throw new AppError(404, "BOOK_NOT_FOUND", "This book isn't in your library.");
+  if (!book) {throw new AppError(404, "BOOK_NOT_FOUND", "This book isn't in your library.");}
 
   let loggedPosition: ProgressPosition;
   if (book.format === "pdf") {
@@ -563,8 +563,8 @@ booksRouter.post("/:id/offline-log", mutationLimiter, withIdempotency, async (re
 
     const furthest = existingFurthest ? maxPosition(existingFurthest, loggedPosition) : loggedPosition;
     let current = existingCurrent ?? loggedPosition;
-    if (moveCurrent) current = loggedPosition;
-    else if (!existingCurrent) current = loggedPosition;
+    if (moveCurrent) {current = loggedPosition;}
+    else if (!existingCurrent) {current = loggedPosition;}
 
     const percentComplete = percentFromFurthest({
       furthest,
@@ -727,7 +727,7 @@ async function findOwnedBook<S extends typeof bookSelect | typeof bookReaderSele
   idParam(bookId);
   // Always scope by userId — another user's id must look exactly like "not found" (anti-IDOR)
   const book = await prisma.book.findFirst({ where: { id: bookId, userId }, select });
-  if (!book) throw new AppError(404, "BOOK_NOT_FOUND", "This book isn't in your library.");
+  if (!book) {throw new AppError(404, "BOOK_NOT_FOUND", "This book isn't in your library.");}
   return book;
 }
 

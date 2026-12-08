@@ -59,7 +59,7 @@ export function LogReadingDialog({ book, open, onOpenChange, currentPosition, on
   }
 
   const loggedBehind = (() => {
-    if (!currentPosition) return false;
+    if (!currentPosition) {return false;}
     if (book.format === "pdf" && isPdfPosition(currentPosition)) {
       const n = Number(page);
       return Number.isFinite(n) && n < currentPosition.page;

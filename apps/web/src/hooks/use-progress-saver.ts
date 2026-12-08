@@ -127,7 +127,7 @@ export function useProgressSaver(bookId: string) {
     async (position?: ProgressPosition) => {
       clearTimer();
       const pos = position ?? latestRef.current;
-      if (!pos) return null;
+      if (!pos) {return null;}
       latestRef.current = pos;
       // Invalidate any auto-save already in the chain or about to land
       epochRef.current += 1;
@@ -142,7 +142,7 @@ export function useProgressSaver(bookId: string) {
 
   const flushAuto = useCallback(() => {
     clearTimer();
-    if (!dirtyRef.current || !latestRef.current) return;
+    if (!dirtyRef.current || !latestRef.current) {return;}
     void enqueueWrite({
       position: latestRef.current,
       intentional: false,
@@ -152,7 +152,7 @@ export function useProgressSaver(bookId: string) {
 
   useEffect(() => {
     const onHide = () => {
-      if (document.visibilityState === "hidden") flushAuto();
+      if (document.visibilityState === "hidden") {flushAuto();}
     };
     const onPageHide = () => flushAuto();
     document.addEventListener("visibilitychange", onHide);

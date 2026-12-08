@@ -21,7 +21,7 @@ import { config } from "dotenv";
 function findApiRoot(): string {
   let dir = dirname(fileURLToPath(import.meta.url));
   for (let i = 0; i < 5; i++) {
-    if (existsSync(resolve(dir, "package.json")) && existsSync(resolve(dir, "prisma"))) return dir;
+    if (existsSync(resolve(dir, "package.json")) && existsSync(resolve(dir, "prisma"))) {return dir;}
     dir = resolve(dir, "..");
   }
   return process.cwd();
@@ -33,7 +33,7 @@ const repoRoot = resolve(apiRoot, "..", "..");
 const files = [resolve(apiRoot, ".env"), resolve(repoRoot, ".env.local"), resolve(repoRoot, ".env")].filter(
   (file) => existsSync(file),
 );
-if (files.length > 0) config({ path: files, quiet: true });
+if (files.length > 0) {config({ path: files, quiet: true });}
 
 const aliases: Array<[ours: string, neon: string]> = [
   ["DIRECT_URL", "DATABASE_URL_UNPOOLED"],
@@ -43,5 +43,5 @@ const aliases: Array<[ours: string, neon: string]> = [
   ["S3_SECRET_ACCESS_KEY", "AWS_SECRET_ACCESS_KEY"],
 ];
 for (const [ours, neon] of aliases) {
-  if (!process.env[ours] && process.env[neon]) process.env[ours] = process.env[neon];
+  if (!process.env[ours] && process.env[neon]) {process.env[ours] = process.env[neon];}
 }

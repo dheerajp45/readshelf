@@ -97,14 +97,14 @@ export function useSyncPoll({ bookId, livePosition, onAnnotations }: Args) {
     void (async () => {
       try {
         const device = await ensureDeviceRegistered();
-        if (cancelled) return;
+        if (cancelled) {return;}
         selfDeviceId.current = device.id;
       } catch {
         // offline / auth — poll will retry after register works
       }
 
       const tick = async () => {
-        if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+        if (typeof document !== "undefined" && document.visibilityState === "hidden") {return;}
         try {
           if (!readStoredDeviceId()) {
             const device = await ensureDeviceRegistered();
@@ -117,12 +117,12 @@ export function useSyncPoll({ bookId, livePosition, onAnnotations }: Args) {
           const openBookId = bookRef.current;
           if (openBookId) {
             for (const row of payload.progress) {
-              if (row.bookId !== openBookId) continue;
-              if (row.lastDeviceId && row.lastDeviceId === selfDeviceId.current) continue;
+              if (row.bookId !== openBookId) {continue;}
+              if (row.lastDeviceId && row.lastDeviceId === selfDeviceId.current) {continue;}
               const remote = positionFromUnknown(row.currentPosition);
               const local = liveRef.current;
-              if (!remote || !local) continue;
-              if (JSON.stringify(remote) === JSON.stringify(local)) continue;
+              if (!remote || !local) {continue;}
+              if (JSON.stringify(remote) === JSON.stringify(local)) {continue;}
               setBanner({
                 bookId: openBookId,
                 position: remote,
@@ -156,7 +156,7 @@ export function useSyncPoll({ bookId, livePosition, onAnnotations }: Args) {
 
     return () => {
       cancelled = true;
-      if (timer) clearInterval(timer);
+      if (timer) {clearInterval(timer);}
     };
   }, []);
 

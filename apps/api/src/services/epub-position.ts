@@ -30,9 +30,9 @@ export function epubPercentToPosition(percent: number, spineCharCounts: number[]
 }
 
 export function isBehind(candidate: ProgressPosition, current: ProgressPosition): boolean {
-  if ("page" in candidate && "page" in current) return candidate.page < current.page;
+  if ("page" in candidate && "page" in current) {return candidate.page < current.page;}
   if ("spineIndex" in candidate && "spineIndex" in current) {
-    if (candidate.spineIndex !== current.spineIndex) return candidate.spineIndex < current.spineIndex;
+    if (candidate.spineIndex !== current.spineIndex) {return candidate.spineIndex < current.spineIndex;}
     return candidate.charOffset < current.charOffset;
   }
   return false;

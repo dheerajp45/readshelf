@@ -23,7 +23,7 @@ export function SignInForm() {
 
   async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pending) return; // D065: one request at a time
+    if (pending) {return;} // D065: one request at a time
     const form = new FormData(event.currentTarget);
     setPending(true);
     setError(null);

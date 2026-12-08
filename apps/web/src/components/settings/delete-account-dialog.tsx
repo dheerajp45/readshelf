@@ -28,7 +28,7 @@ export function DeleteAccountDialog() {
 
   async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pending) return;
+    if (pending) {return;}
     const password = String(new FormData(event.currentTarget).get("password"));
     setPending(true);
     setError(null);

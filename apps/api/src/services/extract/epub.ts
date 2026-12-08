@@ -41,11 +41,11 @@ export function extractEpub(bytes: Uint8Array): EpubInfo {
 
   // 1. Where is the package (OPF) file?
   const containerXml = readText("META-INF/container.xml");
-  if (!containerXml) throw new ExtractError("FILE_UNREADABLE", "This EPUB is missing META-INF/container.xml.");
+  if (!containerXml) {throw new ExtractError("FILE_UNREADABLE", "This EPUB is missing META-INF/container.xml.");}
   const container = xml.parse(containerXml);
   const rootfiles: Array<{ "full-path"?: string }> = container?.container?.rootfiles?.rootfile ?? [];
   const opfPath = rootfiles.find((r) => r["full-path"])?.["full-path"];
-  if (!opfPath) throw new ExtractError("FILE_UNREADABLE", "This EPUB doesn't say where its contents are.");
+  if (!opfPath) {throw new ExtractError("FILE_UNREADABLE", "This EPUB doesn't say where its contents are.");}
 
   // 2. DRM check (D035)
   if (files["META-INF/rights.xml"]) {
@@ -58,9 +58,9 @@ export function extractEpub(bytes: Uint8Array): EpubInfo {
 
   // 3. Package file: metadata, manifest, spine
   const opfXml = readText(opfPath);
-  if (!opfXml) throw new ExtractError("FILE_UNREADABLE", "This EPUB's package file is missing.");
+  if (!opfXml) {throw new ExtractError("FILE_UNREADABLE", "This EPUB's package file is missing.");}
   const pkg = xml.parse(opfXml)?.package;
-  if (!pkg) throw new ExtractError("FILE_UNREADABLE", "This EPUB's package file can't be read.");
+  if (!pkg) {throw new ExtractError("FILE_UNREADABLE", "This EPUB's package file can't be read.");}
 
   const title = firstText(pkg.metadata?.title);
   const author = firstText(pkg.metadata?.creator);
@@ -68,11 +68,11 @@ export function extractEpub(bytes: Uint8Array): EpubInfo {
   const baseDir = opfPath.includes("/") ? opfPath.slice(0, opfPath.lastIndexOf("/") + 1) : "";
   const manifest = new Map<string, string>();
   for (const item of (pkg.manifest?.item ?? []) as Array<{ id?: string; href?: string }>) {
-    if (item.id && item.href) manifest.set(item.id, resolvePath(baseDir, item.href));
+    if (item.id && item.href) {manifest.set(item.id, resolvePath(baseDir, item.href));}
   }
 
   const spine = (pkg.spine?.itemref ?? []) as Array<{ idref?: string }>;
-  if (spine.length === 0) throw new ExtractError("FILE_UNREADABLE", "This EPUB has no chapters.");
+  if (spine.length === 0) {throw new ExtractError("FILE_UNREADABLE", "This EPUB has no chapters.");}
 
   // 4. Count characters per spine item (D084)
   const spineCharCounts = spine.map((ref) => {
@@ -107,7 +107,7 @@ function unzipSafely(bytes: Uint8Array): Record<string, Uint8Array> {
       },
     });
   } catch (error) {
-    if (error instanceof ExtractError) throw error;
+    if (error instanceof ExtractError) {throw error;}
     throw new ExtractError("FILE_UNREADABLE", "This EPUB file is damaged and can't be opened.");
   }
 }
@@ -140,9 +140,9 @@ function resolvePath(baseDir: string, href: string): string {
   const parts = (baseDir + clean).split("/");
   const out: string[] = [];
   for (const part of parts) {
-    if (part === "" || part === ".") continue;
-    if (part === "..") out.pop();
-    else out.push(part);
+    if (part === "" || part === ".") {continue;}
+    if (part === "..") {out.pop();}
+    else {out.push(part);}
   }
   return out.join("/");
 }

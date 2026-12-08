@@ -66,7 +66,7 @@ export function IntegrationsPanel() {
   });
 
   async function remove(id: string) {
-    if (busyId) return;
+    if (busyId) {return;}
     setBusyId(id);
     try {
       await api(`/webhooks/${id}`, { method: "DELETE" });
@@ -80,14 +80,14 @@ export function IntegrationsPanel() {
   }
 
   async function sendTest(id: string) {
-    if (busyId) return;
+    if (busyId) {return;}
     setBusyId(id);
     try {
       const { delivery } = await api<{
         delivery: { ok: boolean; statusCode: number | null; error: string | null };
       }>(`/webhooks/${id}/test`, { method: "POST", body: {} });
-      if (delivery.ok) toast.success(`Test delivered (HTTP ${delivery.statusCode}).`);
-      else toast.error(delivery.error ?? "Test delivery failed.");
+      if (delivery.ok) {toast.success(`Test delivered (HTTP ${delivery.statusCode}).`);}
+      else {toast.error(delivery.error ?? "Test delivery failed.");}
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Couldn't send test.");
     } finally {
@@ -142,7 +142,7 @@ export function IntegrationsPanel() {
         className="mb-6 grid max-w-lg gap-3"
         onSubmit={(e) => {
           e.preventDefault();
-          if (!url.trim() || types.length === 0 || create.isPending) return;
+          if (!url.trim() || types.length === 0 || create.isPending) {return;}
           create.mutate();
         }}
       >

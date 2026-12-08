@@ -88,11 +88,11 @@ function useLandingNotices() {
   const handled = useRef(false);
 
   useEffect(() => {
-    if (handled.current) return;
+    if (handled.current) {return;}
     const verified = params.get("verified");
     const welcome = params.get("welcome");
     const error = params.get("error");
-    if (!verified && !welcome && !error) return;
+    if (!verified && !welcome && !error) {return;}
     handled.current = true;
 
     if (error) {

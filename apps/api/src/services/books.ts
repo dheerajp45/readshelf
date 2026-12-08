@@ -27,11 +27,11 @@ export async function deleteBook(userId: string, bookId: string): Promise<{ titl
     where: { id: bookId, userId },
     select: { id: true, title: true, storageKey: true, coverStorageKey: true },
   });
-  if (!book) return null;
+  if (!book) {return null;}
 
   await prisma.book.delete({ where: { id: book.id } });
   await deleteObjectOrQueue(book.storageKey);
-  if (book.coverStorageKey) await deleteObjectOrQueue(book.coverStorageKey);
+  if (book.coverStorageKey) {await deleteObjectOrQueue(book.coverStorageKey);}
   return { title: book.title };
 }
 

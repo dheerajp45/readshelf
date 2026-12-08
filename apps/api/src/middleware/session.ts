@@ -50,6 +50,6 @@ export const requireVerifiedEmail: RequestHandler = (req, _res, next) => {
 
 /** Typed accessor for handlers that run after requireSession. */
 export function currentUser(req: Request): AuthSession["user"] {
-  if (!req.auth) throw new AppError(401, "UNAUTHENTICATED", "Please sign in.");
+  if (!req.auth) {throw new AppError(401, "UNAUTHENTICATED", "Please sign in.");}
   return req.auth.user;
 }

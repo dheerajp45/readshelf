@@ -28,7 +28,7 @@ export async function downloadBookFile(
   let loaded = 0;
   for (;;) {
     const { done, value } = await reader.read();
-    if (done) break;
+    if (done) {break;}
     chunks.push(value);
     loaded += value.byteLength;
     onProgress(loaded, total);

@@ -31,8 +31,9 @@ export default function TermsPage() {
             PDF and EPUB only, up to 50 MB per file and 250 MB per account.
           </Rule>
           <Rule title="Complaints and takedowns">
-            If you believe a file infringes your rights, contact us. Valid complaints lead to the file being
-            removed, and accounts with repeated valid complaints are disabled.
+            If you believe a file infringes your rights, contact us via the report page. When a complaint looks
+            valid, we may remove the file from the account and email the account holder at the address they
+            signed up with. Accounts with repeated valid complaints may be disabled.
           </Rule>
           <Rule title="Deleting your account">
             You can delete your account at any time from Settings. Your files and reading data are removed.

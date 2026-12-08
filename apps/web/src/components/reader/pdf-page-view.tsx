@@ -59,7 +59,7 @@ export function PdfPageView({
       const textLayerDiv = textLayerRef.current;
       const highlightLayerDiv = highlightLayerRef.current;
       const pageBox = rootRef.current;
-      if (!canvas || !textLayerDiv || !highlightLayerDiv || !pageBox) return;
+      if (!canvas || !textLayerDiv || !highlightLayerDiv || !pageBox) {return;}
 
       let pdfPage: PDFPageProxy;
       try {
@@ -67,12 +67,12 @@ export function PdfPageView({
       } catch {
         return;
       }
-      if (cancelled || gen !== renderGen.current) return;
+      if (cancelled || gen !== renderGen.current) {return;}
 
       const pixelRatio = Math.min(window.devicePixelRatio || 1, 3);
       const viewport = pdfPage.getViewport({ scale });
       const context = canvas.getContext("2d");
-      if (!context) return;
+      if (!context) {return;}
 
       const cssWidth = Math.floor(viewport.width);
       const cssHeight = Math.floor(viewport.height);
@@ -86,7 +86,7 @@ export function PdfPageView({
 
       context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
       await pdfPage.render({ canvas, canvasContext: context, viewport }).promise;
-      if (cancelled || gen !== renderGen.current) return;
+      if (cancelled || gen !== renderGen.current) {return;}
 
       textLayerInstance.current?.cancel();
       textLayerDiv.replaceChildren();
@@ -113,9 +113,9 @@ export function PdfPageView({
   }, [pdf, pageNumber, scale]);
 
   useEffect(() => {
-    if (!onVisible) return;
+    if (!onVisible) {return;}
     const el = rootRef.current;
-    if (!el) return;
+    if (!el) {return;}
     const observer = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
@@ -132,11 +132,11 @@ export function PdfPageView({
 
   function handleMouseUp() {
     const textLayer = textLayerRef.current;
-    if (!textLayer || !onTextSelected) return;
+    if (!textLayer || !onTextSelected) {return;}
     const text = window.getSelection()?.toString().trim() ?? "";
-    if (!text) return;
+    if (!text) {return;}
     const rects = selectionRectsFromTextLayer(textLayer);
-    if (rects.length === 0) return;
+    if (rects.length === 0) {return;}
     onTextSelected({ text, page: pageNumber, rects });
   }
 

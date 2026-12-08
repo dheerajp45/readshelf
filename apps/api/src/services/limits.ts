@@ -15,8 +15,8 @@ export const FORMAT_MIME: Record<BookFormat, string> = {
 /** Format from the file name. The real check happens at finalize with magic bytes (D032). */
 export function formatFromFileName(fileName: string): BookFormat | null {
   const lower = fileName.toLowerCase();
-  if (lower.endsWith(".pdf")) return "pdf";
-  if (lower.endsWith(".epub")) return "epub";
+  if (lower.endsWith(".pdf")) {return "pdf";}
+  if (lower.endsWith(".epub")) {return "epub";}
   return null;
 }
 
