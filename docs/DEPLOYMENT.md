@@ -48,6 +48,47 @@ from Google never performs deletion automatically.
 Set `NEXT_PUBLIC_ABUSE_EMAIL` on the web host to the owner's chosen contact address. It is public.
 Replies are manual through the owner's mail app. No SMTP or automated email service is needed for login.
 
+## Chosen free beta stack (2026-12-09): Neon + R2 + Render Free + Vercel
+
+The owner chose to start on free tiers and watch where limits bite. "Cloudflare" here means **R2 object
+storage only** - it is Cloudflare's S3-compatible bucket product, and the API talks to it with the ordinary
+S3 API (`S3_*` env vars). Cloudflare does not offer a Postgres database; Postgres stays on Neon.
+
+| Piece | Service | Free allowance that matters first |
+|---|---|---|
+| Postgres | Neon (one project) | 100 CU-hours, 5 GB egress, 1 GB storage per project |
+| Book files | Cloudflare R2 (Standard) | 10 GB-month, 1M Class A / 10M Class B ops, free egress |
+| API | Render Free web service (`render.yaml`) | 750 instance hours per workspace per month, shared; sleeps after 15 min idle (~1 min wake) |
+| Web | Vercel Hobby | bandwidth/function limits; no sleep concept |
+
+### Cloudflare R2 setup
+
+1. Dashboard → R2 → **Create bucket** (private), e.g. `readshelf-beta`. One bucket per environment.
+2. R2 → **Manage API tokens** → create a token with Object Read & Write limited to that bucket.
+   Copy the Access Key ID and Secret Access Key.
+3. API environment: `S3_ENDPOINT=https://<ACCOUNT_ID>.r2.cloudflarestorage.com`, `S3_REGION=auto`,
+   `S3_BUCKET=readshelf-beta`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_FORCE_PATH_STYLE=true`.
+4. Allow the web origin to upload/download directly: with `WEB_ORIGIN` set,
+   `npm run storage:cors -w api` (safe to re-run).
+
+### Render setup
+
+1. Render → New → **Blueprint** → pick this repo. It reads `render.yaml` (free plan, `readshelf-api`).
+2. In the service's Environment tab, fill every `sync: false` variable. Generate fresh secrets for
+   `BETTER_AUTH_SECRET` and `WEBHOOK_ENCRYPTION_KEY` - do not reuse local ones.
+3. Apply the committed migrations once against the deployed database (with its `DATABASE_URL` and
+   `DIRECT_URL`): `npm run db:deploy -w api`. Render Free has no pre-deploy command, so this is manual.
+4. `WEB_ORIGIN` must be the final Vercel URL (and `TRUST_PROXY=1` behind Render's edge).
+
+### Vercel setup
+
+1. Import the repo, **Root Directory** `apps/web`.
+2. Environment variables: `API_URL` = the Render API URL (build-time - the rewrite target),
+   `NEXT_PUBLIC_APP_URL` = the Vercel URL, `NEXT_PUBLIC_ABUSE_EMAIL` = owner's contact address.
+3. Google console: add `https://<vercel-host>` as an authorized origin and
+   `https://<vercel-host>/api/auth/callback/google` as a redirect URI (the callback reaches Next.js,
+   which forwards it to Express).
+
 ## What Cloudflare can and cannot do here
 
 | Service | Role | Fit |

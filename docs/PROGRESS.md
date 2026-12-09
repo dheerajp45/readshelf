@@ -4,10 +4,10 @@ Where we are and the exact next step. **Detailed tracker: [STATUS.md](STATUS.md)
 
 ## Current
 
-- **Phase:** Google-only auth change (D103) implemented and verified; PR raised for review. Final legal review remains pending.
+- **Phase:** Google-only auth (D103) verified. PR #8 merged. Beta deployment prep: free stack chosen (Neon Postgres + Cloudflare R2 files + Render Free API + Vercel web).
 - **Status:** Milestones 1–7 approved; P007 waived for launch (human 2026-12-08)
-- **Blocked:** Nothing
-- **Last updated:** 2026-12-08
+- **Blocked:** Deployment needs the owner's accounts, domain/host URLs and secrets (never in chat or git)
+- **Last updated:** 2026-12-09
 
 ## Completed
 
@@ -25,13 +25,13 @@ Where we are and the exact next step. **Detailed tracker: [STATUS.md](STATUS.md)
 
 ## Next exact step
 
-1. Review/merge the Google-only auth PR when ready (no merge unless asked).
-2. Sign in with a real Google account in the browser to confirm the consent round trip (credentials are in
-   `apps/api/.env`; API + web already return a live Google consent URL). Then add the deployed origin/callback.
+1. Deploy the free beta using DEPLOYMENT.md: owner creates the Render Blueprint from `render.yaml`, the Vercel
+   project for `apps/web`, the R2 bucket, and enters secrets in each dashboard. Then run `db:deploy` once against
+   the deployed database and add the deployed origin/callback in the Google console.
+2. Sign in with a real Google account in the browser to confirm the consent round trip.
 3. Review legal pages and set `NEXT_PUBLIC_ABUSE_EMAIL` before public use.
-4. Choose hosting/background scheduling and isolate dev/beta resources using DEPLOYMENT.md. Guidance only so far.
-   A staged beta is not required for Google login — it is only a hosting cost/risk choice. Real user traffic still
-   needs hosting, a published (not "Testing") Google app for non-test-user accounts, and the abuse email set.
+4. Watch the free-tier limits (Render instance hours, Neon CU-hours/egress) and upgrade only the piece that bites.
+   Real user traffic still needs hosting, a published (not "Testing") Google app, and the abuse email set.
 
 ## Do not do yet
 
