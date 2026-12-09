@@ -1,0 +1,57 @@
+# Render Blueprint for the Readshelf API (free preview).
+# Connect this repo as a Blueprint at https://dashboard.render.com/blueprints.
+# Secrets are marked `sync: false`: enter them in the Render dashboard, never here.
+# The web app is deployed separately on Vercel (see docs/DEPLOYMENT.md).
+services:
+  - type: web
+    name: readshelf-api
+    runtime: node
+    plan: free
+    branch: main
+    autoDeploy: true
+    # Workspaces: install at the repo root, build only the API.
+    buildCommand: npm ci --include=dev && npm run build -w api
+    startCommand: npm run start -w api
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: NODE_ENV
+        value: production
+      - key: JOBS_ENABLED
+        value: "true"
+      # One proxy in front of Express (Render's own edge).
+      - key: TRUST_PROXY
+        value: "1"
+      # --- Set these in the dashboard (never commit values) ---
+      # Public origin of the Vercel web app, e.g. https://readshelf.vercel.app
+      - key: WEB_ORIGIN
+        sync: false
+      # Neon pooled connection string
+      - key: DATABASE_URL
+        sync: false
+      # Neon direct connection string (for `prisma migrate deploy`)
+      - key: DIRECT_URL
+        sync: false
+      - key: BETTER_AUTH_SECRET
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: WEBHOOK_ENCRYPTION_KEY
+        sync: false
+      # Cloudflare R2 (S3-compatible) - see docs/DEPLOYMENT.md.
+      # S3_ENDPOINT=https://<ACCOUNT_ID>.r2.cloudflarestorage.com, S3_REGION=auto,
+      # S3_FORCE_PATH_STYLE=true, S3_BUCKET=<private bucket>.
+      - key: S3_ENDPOINT
+        sync: false
+      - key: S3_REGION
+        sync: false
+      - key: S3_BUCKET
+        sync: false
+      - key: S3_ACCESS_KEY_ID
+        sync: false
+      - key: S3_SECRET_ACCESS_KEY
+        sync: false
+      - key: S3_FORCE_PATH_STYLE
+        sync: false

@@ -104,6 +104,7 @@ Status keys: ✅ done · 🟡 written, awaiting human review · ⬜ not started
 | 2026-12-08 | Real Google OAuth wiring: social sign-in returns live `accounts.google.com` URL (Express + Next rewrite); Google serves consent page | ✅ verified; human consent click still to be done |
 | 2026-12-08 | Reader key fixes + device-race fix: typecheck, lint, api 66 + web 64 unit, Playwright 11/11 | ✅ green |
 | 2026-12-08 | CI Playwright flake: `/settings` heading assertion got the default 5s on a cold dev server; raised that one wait to 15s | ✅ rerun of same commit green |
+| 2026-12-09 | PR #8 merged. Beta deploy prep: `render.yaml` (API on Render Free) + DEPLOYMENT.md section for the chosen free stack (Neon Postgres, Cloudflare R2 files, Vercel web) | ⏳ configs written; deployment needs owner accounts/secrets |
 
 Not verified yet: a human completing Google consent and landing signed in (needs a real Google account in the browser); full browser click-through of upload → open reader → save/restore; cleanup job on its 5-minute timer.
 
