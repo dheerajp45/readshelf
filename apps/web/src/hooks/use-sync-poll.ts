@@ -98,6 +98,7 @@ export function useSyncPoll({ bookId, livePosition, onAnnotations }: Args) {
         selfDeviceId.current = device.id;
       } catch {
         // offline / auth — poll will retry after register works
+        return;
       }
 
       const tick = async () => {
@@ -115,7 +116,11 @@ export function useSyncPoll({ bookId, livePosition, onAnnotations }: Args) {
           if (openBookId) {
             for (const row of payload.progress) {
               if (row.bookId !== openBookId) {continue;}
-              if (row.lastDeviceId && row.lastDeviceId === selfDeviceId.current) {continue;}
+              // Without a known self id we cannot tell "another device" from our own
+              // row — showing a banner here would blame the user's own device.
+              if (!selfDeviceId.current) {continue;}
+              // A row with no device attribution (or this device) is not "another device".
+              if (!row.lastDeviceId || row.lastDeviceId === selfDeviceId.current) {continue;}
               const remote = positionFromUnknown(row.currentPosition);
               const local = liveRef.current;
               if (!remote || !local) {continue;}

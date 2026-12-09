@@ -7,6 +7,7 @@ import { getDocument, GlobalWorkerOptions } from 'pdfjs-dist';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import { PdfPageView } from "@/components/reader/pdf-page-view";
 import { PDF_SCROLL_WINDOW } from "@/components/reader/pdf-scroll";
+import { isTypingTarget, pageTurnFor, scrollTargetFor } from "@/components/reader/reader-keys";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { Highlight } from "@/lib/api";
@@ -161,15 +162,27 @@ export function PdfReader({
   }
 
   useEffect(() => {
-    if (mode !== "pages") {return;}
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "ArrowRight" || e.key === "PageDown") {
+      // Don't hijack keys while the user is typing in the page-number field.
+      if (isTypingTarget(e.target)) {return;}
+
+      const direction = pageTurnFor(e.key);
+      if (mode === "pages") {
+        if (direction === 0) {return;}
         e.preventDefault();
-        setPage((p) => Math.min(p + 1, pageCount || p));
-      } else if (e.key === "ArrowLeft" || e.key === "PageUp") {
-        e.preventDefault();
-        setPage((p) => Math.max(p - 1, 1));
+        setPage((p) =>
+          direction > 0 ? Math.min(p + 1, pageCount || p) : Math.max(p - 1, 1),
+        );
+        return;
       }
+
+      // Scroll mode: arrows must move the stage container itself.
+      const root = scrollRef.current;
+      if (!root) {return;}
+      const next = scrollTargetFor(e.key, root);
+      if (next === null) {return;}
+      e.preventDefault();
+      root.scrollTo({ top: next, behavior: "smooth" });
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);

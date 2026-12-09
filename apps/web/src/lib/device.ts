@@ -14,8 +14,23 @@ export type Device = {
   revokedAt: string | null;
 };
 
+/**
+ * Concurrent callers (app shell devices query + reader sync poll) used to POST twice
+ * before either stored an id, creating two Device rows for one browser. Share one request.
+ */
+let inFlight: Promise<Device> | null = null;
+
 /** Register or refresh this browser as a Device row (D048). */
-export async function ensureDeviceRegistered(): Promise<Device> {
+export function ensureDeviceRegistered(): Promise<Device> {
+  if (!inFlight) {
+    inFlight = registerDevice().finally(() => {
+      inFlight = null;
+    });
+  }
+  return inFlight;
+}
+
+async function registerDevice(): Promise<Device> {
   const existing = readStoredDeviceId();
   try {
     const { device } = await api<{ device: Device }>("/devices", {

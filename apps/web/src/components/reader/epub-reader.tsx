@@ -22,6 +22,7 @@ import {
 import { hostHasEpubContent, restoreEpubPosition, waitForElementSize } from "@/components/reader/epub-open";
 import { asEpubLocation, getManagerContainer, getRenditionContents } from "@/components/reader/epub-rendition";
 import type { EpubContents, EpubLocation } from "@/components/reader/epub-rendition";
+import { isTypingTarget, pageTurnFor, scrollTargetFor } from "@/components/reader/reader-keys";
 import { FONT_STACKS, THEME_STYLES, paintThemeIntoContents, safeDestroyEpubBook, themeCss } from '@/components/reader/epub-theme';
 import { Button } from "@/components/ui/button";
 import type { Highlight, HighlightColor } from "@/lib/api";
@@ -121,6 +122,8 @@ export function EpubReader({
   const [ready, setReady] = useState(false);
   const [displayOpen, setDisplayOpen] = useState(false);
   const [mode, setMode] = useState<EpubReadMode>("scroll");
+  /** Read by the iframe key handler, which is bound once per chapter document. */
+  const modeRef = useRef<EpubReadMode>(mode);
   const [fontPct, setFontPct] = useState(100);
   const [fontFace, setFontFace] = useState<EpubFontFace>("serif");
   const [bookTheme, setBookTheme] = useState<EpubBookTheme>("light");
@@ -150,6 +153,10 @@ export function EpubReader({
   useEffect(() => {
     spineCountsRef.current = spineCharCounts;
   }, [spineCharCounts]);
+
+  useEffect(() => {
+    modeRef.current = mode;
+  }, [mode]);
 
   useEffect(() => {
     displayRef.current = {
@@ -277,7 +284,13 @@ export function EpubReader({
           paintThemeIntoContents(contents, displayRef.current);
           bindStageScroll();
           const win = contents.window;
+          const doc = contents.document ?? win?.document ?? null;
           if (win) {win.addEventListener("scroll", onStageScroll, { passive: true });}
+          // Keys inside the chapter iframe never bubble to our window listener.
+          if (win && doc && doc.documentElement.dataset.rsKeyBound !== "1") {
+            doc.documentElement.dataset.rsKeyBound = "1";
+            win.addEventListener("keydown", (event) => handleChapterKey(event, doc));
+          }
           // McGraw-style chapters scroll an inner overflow:auto node, not the stage
           const inner = findScrollableElement(contents.document ?? win?.document);
           if (inner && inner.dataset.rsScrollBound !== "1") {
@@ -466,14 +479,70 @@ export function EpubReader({
   }, [highlights, ready]);
 
   useEffect(() => {
-    if (mode !== "pages") {return;}
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "ArrowRight") {void renditionRef.current?.next();}
-      if (e.key === "ArrowLeft") {void renditionRef.current?.prev();}
+      if (isTypingTarget(e.target)) {return;}
+      // Focus is on the chrome (not inside the book iframe) — still turn/scroll.
+      handleChromeKey(e);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [mode]);
+    // handleChromeKey reads live state through refs, so it never needs rebinding.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  /** Arrow/Page/Home/End keys scroll the chapter's real scroller in scroll mode. */
+  function scrollReader(e: KeyboardEvent, doc: Document | null): boolean {
+    const rendition = renditionRef.current;
+    const owner: HTMLElement | null =
+      (doc && scrollOwnerRef.current.document === doc ? scrollOwnerRef.current.element : null) ??
+      findScrollableElement(doc) ??
+      (rendition ? getManagerContainer(rendition) : null) ??
+      (doc?.scrollingElement as HTMLElement | null | undefined) ??
+      null;
+    if (!owner) {return false;}
+
+    const next = scrollTargetFor(e.key, owner);
+    if (next === null) {return false;}
+    if (doc && scrollOwnerRef.current.document !== doc) {
+      scrollOwnerRef.current = { document: doc, element: owner };
+    }
+    e.preventDefault();
+    owner.scrollTo({ top: next, behavior: "smooth" });
+    return true;
+  }
+
+  /**
+   * Arrow/Page/Home/End keys pressed on the surrounding chrome (outside the book
+   * iframe) — the inside variant is bound per chapter document below.
+   */
+  function handleChromeKey(e: KeyboardEvent) {
+    const direction = pageTurnFor(e.key);
+    if (modeRef.current === "pages") {
+      if (direction === 0) {return;}
+      e.preventDefault();
+      if (direction > 0) {void renditionRef.current?.next();}
+      else {void renditionRef.current?.prev();}
+      return;
+    }
+    scrollReader(e, scrollOwnerRef.current.document);
+  }
+
+  /**
+   * Keys pressed inside the book iframe never reach our window listener, so each
+   * chapter document gets its own handler (pages → turn, scroll → scroll).
+   */
+  function handleChapterKey(e: KeyboardEvent, doc: Document | null) {
+    if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) {return;}
+    const direction = pageTurnFor(e.key);
+    if (modeRef.current === "pages") {
+      if (direction === 0) {return;}
+      e.preventDefault();
+      if (direction > 0) {void renditionRef.current?.next();}
+      else {void renditionRef.current?.prev();}
+      return;
+    }
+    scrollReader(e, doc);
+  }
 
   async function goToHref(href: string) {
     await renditionRef.current?.display(href);
