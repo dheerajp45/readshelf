@@ -1,9 +1,12 @@
 "use client";
 
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { BookCover } from "@/components/library/book-cover";
+import { ShowcaseCover } from "@/components/showcase/showcase-cover";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError, api } from "@/lib/api";
+import { cn } from "@/lib/utils";
+import "./public-showcase.css";
 
 type PublicBook = {
   id: string;
@@ -18,7 +21,51 @@ type PublicShowcasePayload = {
   books: Array<PublicBook>;
 };
 
+type Filter = "all" | "in-progress" | "finished";
+
+const FILTERS: ReadonlyArray<{ value: Filter; label: string }> = [
+  { value: "all", label: "All" },
+  { value: "in-progress", label: "In progress" },
+  { value: "finished", label: "Finished" },
+];
+
+function percentOf(book: PublicBook): number {
+  return Math.max(0, Math.min(100, Math.round(book.percentComplete ?? 0)));
+}
+
+/** Facts only — counts come straight from the books the owner chose to show. */
+function summaryLine(books: Array<PublicBook>): string {
+  if (books.length === 0) {
+    return "0 books on this shelf";
+  }
+  const finished = books.filter((book) => percentOf(book) >= 100).length;
+  const inProgress = books.filter((book) => {
+    const percent = percentOf(book);
+    return percent > 0 && percent < 100;
+  }).length;
+  const parts = [`${books.length} ${books.length === 1 ? "book" : "books"}`];
+  if (finished > 0) {
+    parts.push(`${finished} finished`);
+  }
+  if (inProgress > 0) {
+    parts.push(`${inProgress} in progress`);
+  }
+  return parts.join(" · ");
+}
+
+function matches(book: PublicBook, filter: Filter): boolean {
+  const percent = percentOf(book);
+  if (filter === "finished") {
+    return percent >= 100;
+  }
+  if (filter === "in-progress") {
+    return percent > 0 && percent < 100;
+  }
+  return true;
+}
+
 export function PublicShowcase({ username }: { username: string }) {
+  const [filter, setFilter] = useState<Filter>("all");
   const query = useQuery({
     queryKey: ["public-showcase", username],
     queryFn: () => api<PublicShowcasePayload>(`/public/showcase/${encodeURIComponent(username)}`),
@@ -27,12 +74,20 @@ export function PublicShowcase({ username }: { username: string }) {
 
   if (query.isPending) {
     return (
-      <div className="grid gap-6">
-        <Skeleton className="h-10 w-64" />
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4">
-          <Skeleton className="aspect-[2/3] w-full" />
-          <Skeleton className="aspect-[2/3] w-full" />
-          <Skeleton className="aspect-[2/3] w-full" />
+      <div aria-busy="true" aria-label="Loading showcase">
+        <div className="border-b pb-6">
+          <Skeleton className="h-9 w-60" />
+          <Skeleton className="mt-2 h-4 w-28" />
+          <Skeleton className="mt-4 h-4 w-52" />
+        </div>
+        <div className="showcase-grid pt-7" aria-hidden="true">
+          {[0, 1, 2, 3, 4, 5, 6, 7].map((index) => (
+            <div key={index}>
+              <Skeleton className="aspect-[2/3] w-full rounded-[5px]" />
+              <Skeleton className="mt-2.5 h-4 w-4/5" />
+              <Skeleton className="mt-1.5 h-3.5 w-1/2" />
+            </div>
+          ))}
         </div>
       </div>
     );
@@ -41,49 +96,141 @@ export function PublicShowcase({ username }: { username: string }) {
   if (query.isError) {
     const notFound = query.error instanceof ApiError && query.error.status === 404;
     return (
-      <div className="max-w-lg">
-        <h1 className="font-serif text-[28px] font-medium leading-tight">
+      <section className="showcase-state" role={notFound ? "status" : "alert"}>
+        <h1 className="font-serif text-[21px] leading-snug font-medium">
           {notFound ? "Showcase not found" : "Couldn't load showcase"}
         </h1>
-        <p className="mt-3 text-sm text-muted-foreground">
+        <p className="text-muted-foreground mx-auto mt-2 max-w-[420px] text-[15px]">
           {notFound
             ? "This profile is off, or that username doesn't exist."
             : query.error instanceof Error
               ? query.error.message
-              : "Try again in a moment."}
+              : "Something went wrong while fetching this shelf."}
         </p>
-      </div>
+        {notFound ? null : (
+          <button
+            type="button"
+            onClick={() => void query.refetch()}
+            className="border-border bg-background hover:border-foreground focus-visible:ring-ring mt-5 min-h-11 rounded-[5px] border px-4 text-[14px] font-medium focus-visible:ring-2 focus-visible:outline-none"
+          >
+            Try again
+          </button>
+        )}
+      </section>
     );
   }
 
   const { profile, books } = query.data;
+  const shown = books.filter((book) => matches(book, filter));
 
   return (
     <div>
-      <h1 className="font-serif text-[32px] font-medium leading-tight">{profile.displayName}</h1>
-      <p className="mt-1 text-sm text-muted-foreground">@{profile.username}</p>
+      <header className="border-b pb-6">
+        <h1 className="font-serif text-[26px] leading-[1.22] font-medium tracking-[-0.015em] break-words sm:text-[30px]">
+          {profile.displayName}
+        </h1>
+        <p className="text-muted-foreground mt-1 text-[15px]">@{profile.username}</p>
+
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3.5">
+          <p className="text-muted-foreground text-[15px] tabular-nums">
+            {summaryLine(books)}
+          </p>
+          {books.length > 0 ? (
+            <div
+              role="group"
+              aria-label="Filter books by reading status"
+              className="border-border bg-card inline-flex w-full items-center gap-1 rounded-md border p-0.5 sm:w-auto"
+            >
+              {FILTERS.map(({ value, label }) => {
+                const count = books.filter((book) => matches(book, value)).length;
+                const selected = filter === value;
+                return (
+                  <button
+                    key={value}
+                    type="button"
+                    aria-pressed={selected}
+                    onClick={() => setFilter(value)}
+                    className={cn(
+                      "focus-visible:ring-ring flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded px-3 text-[13.5px] tabular-nums transition-colors focus-visible:ring-2 focus-visible:outline-none sm:min-h-9 sm:flex-initial sm:text-[14px]",
+                      selected
+                        ? "bg-background text-foreground font-medium shadow-[inset_0_0_0_1px_var(--border)]"
+                        : "text-muted-foreground hover:text-foreground",
+                    )}
+                  >
+                    {label}
+                    <span className="text-muted-foreground font-mono text-[12px]">{count}</span>
+                  </button>
+                );
+              })}
+            </div>
+          ) : null}
+        </div>
+      </header>
 
       {books.length === 0 ? (
-        <p className="mt-10 text-sm text-muted-foreground">No books on this showcase yet.</p>
+        <section className="showcase-state" role="status">
+          <h2 className="font-serif text-[21px] leading-snug font-medium">
+            No books on this showcase yet.
+          </h2>
+          <p className="text-muted-foreground mx-auto mt-2 max-w-[420px] text-[15px]">
+            Books added to @{profile.username}&apos;s library will appear here.
+          </p>
+        </section>
+      ) : shown.length === 0 ? (
+        <section className="showcase-state" role="status">
+          <h2 className="font-serif text-[21px] leading-snug font-medium">No books in this view</h2>
+          <p className="text-muted-foreground mx-auto mt-2 max-w-[420px] text-[15px]">
+            Switch back to All to see every book on this shelf.
+          </p>
+        </section>
       ) : (
-        <ul className="mt-10 grid grid-cols-2 gap-x-5 gap-y-10 sm:grid-cols-3 md:grid-cols-4">
-          {books.map((book) => (
-            <li key={book.id} className="min-w-0">
-              <BookCover
-                seed={book.id}
-                title={book.title}
-                author={book.author}
-                format={book.format}
-              />
-              <p className="mt-2 truncate font-serif text-sm font-medium">{book.title}</p>
-              <p className="truncate text-xs text-muted-foreground">
-                {book.author ?? "Unknown author"}
-              </p>
-              <p className="mt-1 text-xs text-muted-foreground">
-                {Math.round(book.percentComplete)}% read
-              </p>
-            </li>
-          ))}
+        <ul className="showcase-grid pt-7" aria-label="Books on this shelf">
+          {shown.map((book) => {
+            const percent = percentOf(book);
+            const finished = percent >= 100;
+            const progressText = finished
+              ? "Finished"
+              : percent > 0
+                ? `${percent}% read`
+                : "Not started";
+            return (
+              <li key={book.id} className="flex min-w-0 flex-col">
+                <ShowcaseCover
+                  seed={book.id}
+                  title={book.title}
+                  author={book.author}
+                  format={book.format}
+                  finished={finished}
+                />
+                <div className="mt-2.5 flex min-w-0 flex-col gap-1">
+                  <h2
+                    className="font-serif truncate text-[15px] font-medium"
+                    title={book.title}
+                  >
+                    {book.title}
+                  </h2>
+                  <p className="text-muted-foreground truncate text-[14px]">
+                    {book.author || "Unknown author"}
+                  </p>
+                  <div className="mt-0.5 flex flex-col gap-1">
+                    <div
+                      role="meter"
+                      aria-label={`Reading progress for ${book.title}`}
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      aria-valuenow={percent}
+                      className="bg-border h-0.5 w-full overflow-hidden rounded-sm"
+                    >
+                      <div className="bg-brand-accent h-full" style={{ width: `${percent}%` }} />
+                    </div>
+                    <span className="text-muted-foreground font-mono text-[12px] tabular-nums">
+                      {progressText}
+                    </span>
+                  </div>
+                </div>
+              </li>
+            );
+          })}
         </ul>
       )}
     </div>

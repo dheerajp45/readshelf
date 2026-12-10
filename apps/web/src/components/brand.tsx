@@ -12,7 +12,7 @@ export function Brand({ href = "/", className }: { href?: string; className?: st
         className,
       )}
     >
-      <svg viewBox="0 0 24 24" aria-hidden="true" className="size-5 text-primary" fill="none">
+      <svg viewBox="0 0 24 24" aria-hidden="true" className="size-5 text-brand-accent" fill="none">
         <path
           d="M12 6.5C10.2 5.2 7.6 4.6 4 4.75v13.5c3.6-.15 6.2.45 8 1.75 1.8-1.3 4.4-1.9 8-1.75V4.75c-3.6-.15-6.2.45-8 1.75Z"
           stroke="currentColor"

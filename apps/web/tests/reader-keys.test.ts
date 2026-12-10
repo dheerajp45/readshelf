@@ -3,6 +3,7 @@ import {
   isTypingTarget,
   pageTurnFor,
   scrollTargetFor,
+  shouldIgnoreReaderKey,
 } from "@/components/reader/reader-keys";
 
 /**
@@ -49,5 +50,23 @@ describe("reader keyboard navigation", () => {
     expect(isTypingTarget({ tagName: "DIV", isContentEditable: true })).toBe(true);
     expect(isTypingTarget(null)).toBe(false);
     expect(isTypingTarget(undefined)).toBe(false);
+  });
+
+  it("leaves Space and arrow keys to buttons, tabs, and open dialogs", () => {
+    document.body.innerHTML =
+      '<button><span id="icon">Save</span></button><div role="dialog"></div>';
+    let ignored = false;
+    const target = document.getElementById("icon")!;
+    target.addEventListener("keydown", (event) => {
+      ignored = shouldIgnoreReaderKey(event);
+    });
+    target.dispatchEvent(new KeyboardEvent("keydown", { key: " " }));
+    expect(ignored).toBe(true);
+    expect(shouldIgnoreReaderKey(new KeyboardEvent("keydown", { key: "ArrowDown" }))).toBe(true);
+    document.body.innerHTML = "";
+    expect(shouldIgnoreReaderKey(new KeyboardEvent("keydown", { key: "ArrowDown" }))).toBe(false);
+    expect(
+      shouldIgnoreReaderKey(new KeyboardEvent("keydown", { key: "ArrowDown", ctrlKey: true })),
+    ).toBe(true);
   });
 });

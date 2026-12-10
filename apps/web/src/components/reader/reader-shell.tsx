@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { CSSProperties, RefObject } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -8,25 +9,47 @@ import {
   BookOpen,
   Bookmark as BookmarkIcon,
   BookmarkPlus,
+  CircleAlert,
+  ChevronLeft,
+  ChevronRight,
   Highlighter,
   List,
+  Moon,
   MoreHorizontal,
   NotebookPen,
   Save,
   ScanSearch,
+  Search,
   StickyNote,
+  SlidersHorizontal,
+  Sun,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
-import { AnnotationsPanel } from '@/components/reader/annotations-panel';
-import type { AnnotationsTab } from '@/components/reader/annotations-panel';
+import { Popover } from "radix-ui";
+import { AnnotationsPanel } from "@/components/reader/annotations-panel";
+import type { AnnotationsTab } from "@/components/reader/annotations-panel";
 import { EpubReader } from "@/components/reader/epub-reader";
+import type { EpubSelection } from "@/components/reader/epub-reader";
+import type { EpubDisplaySettings } from "@/components/reader/epub-types";
 import { LogReadingDialog } from "@/components/reader/log-reading-dialog";
-import { PdfReader } from "@/components/reader/pdf-reader";
-import { Brand } from "@/components/brand";
+import { EpubDisplayControls, PdfDisplayControls } from "@/components/reader/reader-display-panel";
+import { PdfReader, PDF_ZOOM_MAX, PDF_ZOOM_MIN } from "@/components/reader/pdf-reader";
+import type {
+  PdfFit,
+  PdfReadMode,
+  PdfBookSelection,
+  ReaderApi,
+  ReaderOutlineItem,
+  ReaderSearchHit,
+  ReaderSearchResult,
+  ReaderSelection,
+} from "@/components/reader/reader-contract";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -35,32 +58,43 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Progress } from "@/components/ui/progress";
-import { Skeleton } from "@/components/ui/skeleton";
-import { useProgressSaver } from '@/hooks/use-progress-saver';
-import type { ReadingIntent } from '@/hooks/use-progress-saver';
-import { useAnnotations } from '@/hooks/use-annotations';
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
+import { useAnnotations } from "@/hooks/use-annotations";
+import { useProgressSaver } from "@/hooks/use-progress-saver";
+import type { ReadingIntent } from "@/hooks/use-progress-saver";
+import { useReaderDisplaySaver } from "@/hooks/use-reader-display-saver";
+import type { PdfDisplaySettings } from "@/lib/reader-preferences";
 import { useReadingSession } from "@/hooks/use-reading-session";
 import { useSyncPoll } from "@/hooks/use-sync-poll";
-import { api } from '@/lib/api';
-import type { Book, Highlight } from '@/lib/api';
+import { api } from "@/lib/api";
+import type { Book, Highlight, HighlightColor } from "@/lib/api";
 import { downloadBookFile } from "@/lib/download-book";
-import type { PdfHighlightRect } from '@/lib/highlight-colors';
+import { HIGHLIGHT_DOT, HIGHLIGHT_LABEL, HIGHLIGHT_ORDER } from "@/lib/highlight-colors";
+import type { PdfHighlightRect } from "@/lib/highlight-colors";
 import { newIdempotencyKey } from "@/lib/idempotency";
-import { formatPlaceLabel, formatProgressLabel, isPdfPosition, percentFromPosition } from '@/lib/progress';
-import type { EpubPosition, ProgressPayload, ProgressPosition, SaveStatus } from '@/lib/progress';
+import {
+  formatPlaceLabel,
+  formatProgressLabel,
+  isPdfPosition,
+  percentFromPosition,
+  positionFromUnknown,
+} from "@/lib/progress";
+import type { EpubPosition, ProgressPayload, ProgressPosition, SaveStatus } from "@/lib/progress";
+import { readReaderDisplay, readPdfDisplay, readerPreferences } from "@/lib/reader-preferences";
 import { cn } from "@/lib/utils";
+import "./reader.css";
 
 type ReaderBook = Book & { spineCharCounts?: Array<number> };
-
-type SelectionPosition =
-  | { page: number; rects: Array<PdfHighlightRect> }
-  | { cfi: string; spineIndex: number };
-
-type TextSelection = { text: string; position: SelectionPosition };
 
 type PdfHighlightView = Highlight & {
   position: { page: number; rects?: Array<PdfHighlightRect> };
@@ -68,6 +102,22 @@ type PdfHighlightView = Highlight & {
 type EpubHighlightView = Highlight & {
   position: { cfi: string; spineIndex?: number };
 };
+
+type AuxPanel = "contents" | "annotations";
+
+/** Is `a` further into the book than `b`? */
+function positionAhead(a: ProgressPosition, b: ProgressPosition): boolean {
+  if (isPdfPosition(a) && isPdfPosition(b)) {
+    return a.page > b.page;
+  }
+  if (!isPdfPosition(a) && !isPdfPosition(b)) {
+    if (a.spineIndex !== b.spineIndex) {
+      return a.spineIndex > b.spineIndex;
+    }
+    return a.charOffset > b.charOffset;
+  }
+  return false;
+}
 
 function isPdfHighlight(h: Highlight): h is PdfHighlightView {
   return (
@@ -87,34 +137,95 @@ function isEpubHighlight(h: Highlight): h is EpubHighlightView {
   );
 }
 
+/** Plain sentence for each save state; the dot carries the colour. */
+function saveStatusText(status: SaveStatus): string {
+  if (status === "pending") {
+    return "Saving soon…";
+  }
+  if (status === "saving") {
+    return "Saving…";
+  }
+  if (status === "saved") {
+    return "Saved";
+  }
+  if (status === "error") {
+    return "Couldn't save";
+  }
+  return "";
+}
+
 export function ReaderShell({ bookId }: { bookId: string }) {
   const router = useRouter();
   const [book, setBook] = useState<ReaderBook | null>(null);
   const [bytes, setBytes] = useState<ArrayBuffer | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [downloadPct, setDownloadPct] = useState(0);
+  const [readyPhase, setReadyPhase] = useState<"opening" | "restoring" | "ready">("opening");
   const [initialProgress, setInitialProgress] = useState<ProgressPayload | null>(null);
   const [livePosition, setLivePosition] = useState<ProgressPosition | null>(null);
-  const [tocOpen, setTocOpen] = useState(false);
+  const [furthestPosition, setFurthestPosition] = useState<ProgressPosition | null>(null);
+  const [chapterLabel, setChapterLabel] = useState<string | null>(null);
+  const [outline, setOutline] = useState<Array<ReaderOutlineItem>>([]);
+  const [spineLabels, setSpineLabels] = useState<Record<number, string>>({});
+
+  const [display, setDisplay] = useState<EpubDisplaySettings | null>(null);
+  const displaySaver = useReaderDisplaySaver(bookId);
+  const storedPreferences = useRef<Record<string, unknown>>({});
+  const [pdfMode, setPdfMode] = useState<PdfReadMode>("scroll");
+  const [pdfFit, setPdfFit] = useState<PdfFit>("width");
+  const [pdfZoom, setPdfZoom] = useState(1.15);
+  const [pdfDark, setPdfDark] = useState(false);
+  const [pdfPageCount, setPdfPageCount] = useState(0);
+  const [pdfHasText, setPdfHasText] = useState(true);
+
+  const [panel, setPanel] = useState<AuxPanel | null>(null);
+  const [annotationsTab, setAnnotationsTab] = useState<AnnotationsTab>("notes");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchResult, setSearchResult] = useState<ReaderSearchResult | null>(null);
+  const [searching, setSearching] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [annotationsOpen, setAnnotationsOpen] = useState(false);
-  const [annotationsTab, setAnnotationsTab] = useState<AnnotationsTab>("highlights");
+  const [toolsOpen, setToolsOpen] = useState(false);
+  const [displayOpen, setDisplayOpen] = useState(false);
   const [logOpen, setLogOpen] = useState(false);
-  const [noteOpen, setNoteOpen] = useState(false);
+  const [isWide, setIsWide] = useState(false);
+
+  const [selection, setSelection] = useState<ReaderSelection | null>(null);
+  const [highlightBusy, setHighlightBusy] = useState(false);
+  const [bookmarkBusy, setBookmarkBusy] = useState(false);
+  const [noteEditor, setNoteEditor] = useState<
+    | { kind: "location"; position: ProgressPosition | null }
+    | { kind: "highlight"; text: string; position: ProgressPosition }
+    | { kind: "passage"; text: string; position: ProgressPosition; selection: ReaderSelection }
+    | null
+  >(null);
   const [noteBody, setNoteBody] = useState("");
   const [noteSaving, setNoteSaving] = useState(false);
-  /** Last text selection — no popup; user taps Highlight in the top bar */
-  const [lastSelection, setLastSelection] = useState<TextSelection | null>(null);
-  const [highlightSaving, setHighlightSaving] = useState(false);
-  const [bookmarkSaving, setBookmarkSaving] = useState(false);
+  const [noteError, setNoteError] = useState<string | null>(null);
+  const noteRequest = useRef({ key: "", highlightKey: "", highlightId: null as string | null });
+
+  const readerApiRef = useRef<ReaderApi | null>(null);
+  const searchAbort = useRef<AbortController | null>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const panelTriggerRef = useRef<HTMLElement | null>(null);
+  const afterToolsClose = useRef<(() => void) | null>(null);
+
   /** Where to return when leaving Skim (D102). */
   const skimReturnRef = useRef<ProgressPosition | null>(null);
   const [jumpTo, setJumpTo] = useState<{ position: ProgressPosition; token: number } | null>(null);
 
-  const { status, error, lastSaved, setLastSaved, scheduleAutoSave, saveNow, retry, intent, setIntent } =
-    useProgressSaver(bookId);
+  const {
+    status,
+    error,
+    lastSaved,
+    setLastSaved,
+    scheduleAutoSave,
+    saveNow,
+    retry,
+    intent,
+    setIntent,
+  } = useProgressSaver(bookId);
   const annotations = useAnnotations(bookId);
-  const { highlights, bookmarks } = annotations;
+  const { highlights, bookmarks, notes } = annotations;
   useReadingSession(bookId, Boolean(book && bytes));
 
   const { banner, dismissBanner } = useSyncPoll({
@@ -122,6 +233,235 @@ export function ReaderShell({ bookId }: { bookId: string }) {
     livePosition,
     onAnnotations: annotations.merge,
   });
+
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 1024px)");
+    const update = () => setIsWide(mq.matches);
+    update();
+    mq.addEventListener("change", update);
+    return () => mq.removeEventListener("change", update);
+  }, []);
+
+  // ---------- open the book ----------
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const [{ book: meta }, { progress }, globalSettings, bookSettings] = await Promise.all([
+          api<{ book: ReaderBook }>(`/books/${bookId}`),
+          api<{ progress: ProgressPayload | null }>(`/books/${bookId}/progress`),
+          api<{ settings: { preferences: unknown } | null }>("/settings/reading").catch(() => ({
+            settings: null,
+          })),
+          api<{ settings: { preferences: unknown } | null }>(`/books/${bookId}/settings`).catch(
+            () => ({ settings: null }),
+          ),
+        ]);
+        if (cancelled) {
+          return;
+        }
+        setBook(meta);
+        // Per-book overrides win over account defaults, separately for each format.
+        const preferences =
+          bookSettings.settings?.preferences ?? globalSettings.settings?.preferences;
+        storedPreferences.current =
+          preferences && typeof preferences === "object"
+            ? (preferences as Record<string, unknown>)
+            : {};
+        setDisplay(readReaderDisplay(preferences));
+        const pdfPreferences = readPdfDisplay(preferences);
+        setPdfMode(pdfPreferences.mode);
+        setPdfFit(pdfPreferences.fit);
+        setPdfZoom(pdfPreferences.zoom);
+        setPdfDark(pdfPreferences.darkRender);
+        if (progress) {
+          setInitialProgress(progress);
+          setLastSaved(progress);
+          setLivePosition(progress.currentPosition);
+          setFurthestPosition(progress.furthestPosition);
+        }
+        const file = await downloadBookFile(bookId, (loaded, total) => {
+          if (cancelled) {
+            return;
+          }
+          setDownloadPct(
+            total && total > 0 ? Math.min(100, Math.round((loaded / total) * 100)) : 0,
+          );
+        });
+        if (cancelled) {
+          return;
+        }
+        if (file.format !== meta.format) {
+          setLoadError("This file doesn't match the book format in your library.");
+          return;
+        }
+        setBytes(file.bytes);
+        setReadyPhase("restoring");
+      } catch (error_) {
+        if (!cancelled) {
+          setLoadError(error_ instanceof Error ? error_.message : "Couldn't open this book.");
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [bookId, setLastSaved]);
+
+  const onPosition = useCallback(
+    (position: ProgressPosition) => {
+      setLivePosition(position);
+      if (intent === "read") {
+        setFurthestPosition((previous) =>
+          !previous || positionAhead(position, previous) ? position : previous,
+        );
+      }
+      scheduleAutoSave(position);
+    },
+    [intent, scheduleAutoSave],
+  );
+
+  function updateDisplay(next: EpubDisplaySettings) {
+    setDisplay(next);
+    storedPreferences.current = { ...storedPreferences.current, ...readerPreferences(next) };
+    displaySaver.schedule(storedPreferences.current);
+  }
+
+  function updatePdfDisplay(change: Partial<PdfDisplaySettings>) {
+    const next = { mode: pdfMode, fit: pdfFit, zoom: pdfZoom, darkRender: pdfDark, ...change };
+    setPdfMode(next.mode);
+    setPdfFit(next.fit);
+    setPdfZoom(next.zoom);
+    setPdfDark(next.darkRender);
+    storedPreferences.current = { ...storedPreferences.current, version: 1, pdf: next };
+    displaySaver.schedule(storedPreferences.current);
+  }
+
+  // ---------- panels ----------
+
+  const openPanel = useCallback((next: AuxPanel) => {
+    setMenuOpen(false);
+    setToolsOpen(false);
+    setDisplayOpen(false);
+    setPanel(next);
+    setSearchQuery("");
+    setSearchResult(null);
+    setSearching(false);
+    if (next === "contents") {
+      window.setTimeout(() => searchInputRef.current?.focus(), 60);
+    }
+  }, []);
+
+  const closePanel = useCallback(() => {
+    setPanel(null);
+    setSelection(null);
+    const trigger = panelTriggerRef.current;
+    if (trigger && document.contains(trigger)) {
+      trigger.focus();
+    }
+    panelTriggerRef.current = null;
+  }, []);
+
+  function changeSearchQuery(value: string) {
+    setSearchQuery(value);
+    setSearchResult(null);
+    setSearching(value.trim().length >= 2);
+  }
+
+  const togglePanel = useCallback(
+    (next: AuxPanel, trigger?: HTMLElement | null) => {
+      if (trigger) {
+        panelTriggerRef.current = trigger;
+      }
+      if (panel === next) {
+        closePanel();
+      } else {
+        openPanel(next);
+      }
+    },
+    [panel, closePanel, openPanel],
+  );
+
+  // Debounced in-book search; results replace the contents list while a query exists.
+  useEffect(() => {
+    if (panel !== "contents") {
+      return;
+    }
+    const query = searchQuery.trim();
+    searchAbort.current?.abort();
+    if (query.length < 2) {
+      return;
+    }
+    const reader = readerApiRef.current;
+    if (!reader) {
+      return;
+    }
+    const controller = new AbortController();
+    searchAbort.current = controller;
+    const timer = window.setTimeout(() => {
+      void reader
+        .search(query, controller.signal)
+        .then((result) => {
+          if (!controller.signal.aborted) {
+            setSearchResult(result);
+          }
+        })
+        .catch(() => {
+          if (!controller.signal.aborted) {
+            setSearchResult({ hits: [], note: "Search couldn't run right now. Try again." });
+          }
+        })
+        .finally(() => {
+          if (!controller.signal.aborted) {
+            setSearching(false);
+          }
+        });
+    }, 260);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [panel, searchQuery, readyPhase]);
+
+  // Escape closes the top-most overlay, innermost first.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) {
+        return;
+      }
+      if (selection) {
+        setSelection(null);
+        event.preventDefault();
+        return;
+      }
+      if (panel && isWide && !noteEditor && !displayOpen && !menuOpen) {
+        closePanel();
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [selection, panel, closePanel, isWide, noteEditor, displayOpen, menuOpen]);
+
+  // ---------- progress ----------
+
+  async function handleSave() {
+    try {
+      const saved = await saveNow(livePosition ?? undefined);
+      if (!saved) {
+        return;
+      }
+      setFurthestPosition(saved.furthestPosition);
+      if (intent === "skim" && livePosition) {
+        skimReturnRef.current = livePosition;
+      }
+      // Continue-here moves here (even backward). Library % stays at furthest (D050).
+      toast.success("Continue point saved here");
+      setMenuOpen(false);
+    } catch {
+      toast.error(error ?? "Couldn't save progress.");
+    }
+  }
 
   const handleIntentChange = useCallback(
     (next: ReadingIntent) => {
@@ -138,7 +478,9 @@ export function ReaderShell({ bookId }: { bookId: string }) {
           setLivePosition(back);
           setJumpTo({ position: back, token: Date.now() });
           // Restore continue-here to the pre-skim Read point (does not raise furthest)
-          void saveNow(back);
+          void saveNow(back).catch(() => {
+            /* Save status exposes retry. */
+          });
         }
         return;
       }
@@ -147,73 +489,116 @@ export function ReaderShell({ bookId }: { bookId: string }) {
     [intent, livePosition, saveNow, setIntent],
   );
 
-  useEffect(() => {
-    let cancelled = false;
-    void (async () => {
-      try {
-        const [{ book: meta }, { progress }] = await Promise.all([
-          api<{ book: ReaderBook }>(`/books/${bookId}`),
-          api<{ progress: ProgressPayload | null }>(`/books/${bookId}/progress`),
-        ]);
-        if (cancelled) {return;}
-        setBook(meta);
-        if (progress) {
-          setInitialProgress(progress);
-          setLastSaved(progress);
-          setLivePosition(progress.currentPosition);
-        }
-        const file = await downloadBookFile(bookId, (loaded, total) => {
-          if (cancelled) {return;}
-          setDownloadPct(total && total > 0 ? Math.min(100, Math.round((loaded / total) * 100)) : 0);
-        });
-        if (cancelled) {return;}
-        if (file.format !== meta.format) {
-          setLoadError("This file doesn't match the book format in your library.");
-          return;
-        }
-        setBytes(file.bytes);
-      } catch (error_) {
-        if (!cancelled) {
-          setLoadError(error_ instanceof Error ? error_.message : "Couldn't open this book.");
-        }
-      }
-    })();
-    return () => {
-      cancelled = true;
+  function jumpToPosition(position: ProgressPosition) {
+    setLivePosition(position);
+    setJumpTo({ position, token: Date.now() });
+  }
+
+  // ---------- annotations ----------
+
+  function openNoteEditor() {
+    setNoteError(null);
+    setNoteBody("");
+    setMenuOpen(false);
+    setToolsOpen(false);
+    noteRequest.current = {
+      key: newIdempotencyKey(),
+      highlightKey: newIdempotencyKey(),
+      highlightId: null,
     };
-  }, [bookId, setLastSaved]);
+    setNoteEditor({ kind: "location", position: livePosition });
+  }
 
-  const onPosition = useCallback(
-    (position: ProgressPosition) => {
-      setLivePosition(position);
-      scheduleAutoSave(position);
-    },
-    [scheduleAutoSave],
-  );
+  function openPassageNote(target: ProgressPosition, text: string) {
+    if (!selection) {
+      return;
+    }
+    setNoteError(null);
+    setNoteBody("");
+    setMenuOpen(false);
+    setSelection(null);
+    noteRequest.current = {
+      key: newIdempotencyKey(),
+      highlightKey: newIdempotencyKey(),
+      highlightId: null,
+    };
+    setNoteEditor({ kind: "passage", text, position: target, selection });
+  }
 
-  async function handleSave() {
+  function openHighlightNote(highlight: Highlight) {
+    const position = positionFromUnknown(highlight.position);
+    if (!position) {
+      return;
+    }
+    noteRequest.current = { key: newIdempotencyKey(), highlightKey: "", highlightId: highlight.id };
+    setNoteBody("");
+    setNoteError(null);
+    setNoteEditor({ kind: "highlight", text: highlight.textSnapshot, position });
+  }
+
+  async function saveNote() {
+    if (!noteEditor || !noteBody.trim() || noteSaving) {
+      return;
+    }
+    const place = noteEditor.position;
+    if (!place) {
+      setNoteError("Wait for the book to open, then try again.");
+      return;
+    }
+    setNoteSaving(true);
+    setNoteError(null);
     try {
-      await saveNow(livePosition ?? undefined);
-      // If they Save while skimming, that becomes the new Read return point
-      if (intent === "skim" && livePosition) {
-        skimReturnRef.current = livePosition;
+      if (noteEditor.kind === "passage" && !noteRequest.current.highlightId) {
+        const picked = noteEditor.selection;
+        const { highlight } = await api<{ highlight: Highlight }>(`/books/${bookId}/highlights`, {
+          method: "POST",
+          body: {
+            textSnapshot: picked.text.slice(0, 2000),
+            color: "yellow",
+            position:
+              picked.format === "pdf"
+                ? { page: picked.page, rects: picked.rects }
+                : { cfi: picked.cfiRange, spineIndex: picked.spineIndex },
+          },
+          idempotencyKey: noteRequest.current.highlightKey,
+        });
+        noteRequest.current.highlightId = highlight.id;
       }
-      // Continue-here moves here (even backward). Library % stays at furthest (D050).
-      toast.success("Continue point saved here");
-      setMenuOpen(false);
-    } catch {
-      toast.error(error ?? "Couldn't save progress.");
+      await api(`/books/${bookId}/notes`, {
+        method: "POST",
+        body: {
+          body: noteBody.trim(),
+          position: place,
+          highlightId: noteRequest.current.highlightId,
+        },
+        idempotencyKey: noteRequest.current.key,
+      });
+      toast.success("Note saved");
+      setNoteEditor(null);
+      setNoteBody("");
+      readerApiRef.current?.clearSelection?.();
+      setAnnotationsTab("notes");
+      await annotations.invalidate();
+      openPanel("annotations");
+    } catch (error_) {
+      // Draft stays in the textarea so Retry re-sends the same text.
+      setNoteError(error_ instanceof Error ? error_.message : "Couldn't save the note.");
+    } finally {
+      setNoteSaving(false);
     }
   }
 
   async function addBookmark() {
+    if (bookmarkBusy) {
+      return;
+    }
     if (!livePosition) {
       toast.error("Wait for the book to open, then try again.");
       return;
     }
-    setBookmarkSaving(true);
+    setBookmarkBusy(true);
     try {
-      const place = formatPlaceLabel(livePosition);
+      const place = formatPlaceLabel(livePosition, spineLabels);
       await api(`/books/${bookId}/bookmarks`, {
         method: "POST",
         body: { position: livePosition, label: null },
@@ -222,73 +607,57 @@ export function ReaderShell({ bookId }: { bookId: string }) {
       await annotations.invalidate();
       setMenuOpen(false);
       setAnnotationsTab("bookmarks");
-      setAnnotationsOpen(true);
+      openPanel("annotations");
       toast.success(`Bookmarked ${place}`);
     } catch (error_) {
       toast.error(error_ instanceof Error ? error_.message : "Couldn't add bookmark.");
     } finally {
-      setBookmarkSaving(false);
+      setBookmarkBusy(false);
     }
   }
 
-  function openAnnotations(tab: AnnotationsTab = "highlights") {
-    setAnnotationsTab(tab);
-    setAnnotationsOpen(true);
-    setMenuOpen(false);
-  }
+  const highlightSelection = useCallback(
+    async (color: HighlightColor) => {
+      if (!selection) {
+        return;
+      }
+      setHighlightBusy(true);
+      try {
+        await api(`/books/${bookId}/highlights`, {
+          method: "POST",
+          body: {
+            textSnapshot: selection.text.slice(0, 2000),
+            position:
+              selection.format === "pdf"
+                ? { page: selection.page, rects: selection.rects }
+                : { cfi: selection.cfiRange, spineIndex: selection.spineIndex },
+            color,
+          },
+          idempotencyKey: newIdempotencyKey(),
+        });
+        toast.success("Highlight saved");
+        readerApiRef.current?.clearSelection?.();
+        setSelection(null);
+        await annotations.invalidate();
+      } catch (error_) {
+        toast.error(error_ instanceof Error ? error_.message : "Couldn't save the highlight.");
+      } finally {
+        setHighlightBusy(false);
+      }
+    },
+    [bookId, selection, annotations],
+  );
 
-  function jumpToPosition(position: ProgressPosition) {
-    setLivePosition(position);
-    setJumpTo({ position, token: Date.now() });
-  }
+  const handleEpubSelection = useCallback((picked: EpubSelection | null) => {
+    setSelection(picked ? { format: "epub", ...picked } : null);
+  }, []);
 
-  async function saveNote() {
-    if (!noteBody.trim() || !livePosition) {return;}
-    setNoteSaving(true);
-    try {
-      await api(`/books/${bookId}/notes`, {
-        method: "POST",
-        body: { body: noteBody.trim(), position: livePosition },
-        idempotencyKey: newIdempotencyKey(),
-      });
-      toast.success("Note saved");
-      setNoteBody("");
-      setNoteOpen(false);
-    } catch (error_) {
-      toast.error(error_ instanceof Error ? error_.message : "Couldn't save note.");
-    } finally {
-      setNoteSaving(false);
-    }
-  }
+  const handlePdfSelection = useCallback((picked: PdfBookSelection | null) => {
+    setSelection(picked && picked.text ? { format: "pdf", ...picked } : null);
+  }, []);
 
-  async function highlightSelection() {
-    if (!lastSelection) {
-      toast.message("Select text in the book, then tap Highlight.");
-      return;
-    }
-    setHighlightSaving(true);
-    try {
-      await api(`/books/${bookId}/highlights`, {
-        method: "POST",
-        body: {
-          textSnapshot: lastSelection.text.slice(0, 2000),
-          position: lastSelection.position,
-          color: "yellow",
-        },
-        idempotencyKey: newIdempotencyKey(),
-      });
-      toast.success("Highlight saved");
-      setLastSelection(null);
-      window.getSelection()?.removeAllRanges();
-      await annotations.invalidate();
-    } catch (error_) {
-      toast.error(error_ instanceof Error ? error_.message : "Couldn't save highlight.");
-    } finally {
-      setHighlightSaving(false);
-    }
-  }
+  // ---------- derived ----------
 
-  // Reader chrome: % tracks the page you're on. Library cards still use furthest (D050).
   const percent = livePosition
     ? percentFromPosition({
         position: livePosition,
@@ -296,39 +665,30 @@ export function ReaderShell({ bookId }: { bookId: string }) {
         spineCharCounts: book?.spineCharCounts,
         totalChars: book?.totalChars,
       })
-    : (lastSaved?.percentComplete ?? initialProgress?.percentComplete ?? 0);
+    : (initialProgress?.percentComplete ?? 0);
+  const furthestPercent = Math.max(
+    lastSaved?.percentComplete ?? 0,
+    furthestPosition && book
+      ? percentFromPosition({
+          position: furthestPosition,
+          totalPages: book.totalPages,
+          spineCharCounts: book.spineCharCounts,
+          totalChars: book.totalChars,
+        })
+      : (initialProgress?.percentComplete ?? 0),
+  );
+  const furthestAhead = furthestPercent > percent + 0.5;
+
   const label = book
-    ? formatProgressLabel({
-        format: book.format,
-        position: livePosition,
-        percentComplete: percent,
-        totalPages: book.totalPages,
-      })
+    ? book.format === "pdf"
+      ? formatProgressLabel({
+          format: "pdf",
+          position: livePosition,
+          percentComplete: percent,
+          totalPages: book.totalPages,
+        })
+      : `${chapterLabel ?? (livePosition && !isPdfPosition(livePosition) ? `Chapter ${livePosition.spineIndex + 1}` : "Reading")} · ${Math.round(percent)}%`
     : "";
-
-  if (loadError) {
-    return (
-      <div className="flex min-h-dvh flex-col items-center justify-center gap-4 px-6">
-        <p className="text-center text-destructive">{loadError}</p>
-        <Button asChild variant="outline">
-          <Link href="/library">Back to library</Link>
-        </Button>
-      </div>
-    );
-  }
-
-  if (!book || !bytes) {
-    return (
-      <div className="flex min-h-dvh flex-col">
-        <ReaderTopBar title="Opening…" label="" status="idle" onBack={() => router.push("/library")} />
-        <div className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center gap-4 px-6">
-          <p className="text-sm text-muted-foreground">Downloading book…</p>
-          <Progress value={downloadPct} />
-          <Skeleton className="mt-4 h-64 w-full" />
-        </div>
-      </div>
-    );
-  }
 
   const initialPage =
     initialProgress && isPdfPosition(initialProgress.currentPosition)
@@ -339,185 +699,781 @@ export function ReaderShell({ bookId }: { bookId: string }) {
       ? (initialProgress.currentPosition as EpubPosition)
       : null;
 
-  return (
-    <div className="flex h-dvh flex-col bg-background">
-      <ReaderTopBar
-        title={book.title}
-        label={label}
-        status={status}
-        error={error}
-        onRetry={retry}
-        onBack={() => router.push("/library")}
-        onSave={handleSave}
-        onToc={book.format === "epub" ? () => setTocOpen((o) => !o) : undefined}
-        tocOpen={tocOpen}
-        onAnnotations={() => openAnnotations("highlights")}
-        onHighlight={() => void highlightSelection()}
-        highlightEnabled={Boolean(lastSelection)}
-        highlightBusy={highlightSaving}
-        onBookmark={() => void addBookmark()}
-        bookmarkBusy={bookmarkSaving}
-        onBookmarksList={() => openAnnotations("bookmarks")}
-        intent={intent}
-        onIntentChange={handleIntentChange}
-      />
+  const bookmarkedPages = useMemo(
+    () =>
+      new Set(
+        bookmarks
+          .map((b) =>
+            b.position &&
+            typeof b.position === "object" &&
+            "page" in b.position &&
+            typeof (b.position as { page: unknown }).page === "number"
+              ? (b.position as { page: number }).page
+              : null,
+          )
+          .filter((p): p is number => p !== null),
+      ),
+    [bookmarks],
+  );
 
-      {banner && banner.bookId === bookId ? (
-        <div className="flex items-center justify-between gap-3 border-b bg-muted/60 px-3 py-2 text-sm">
-          <p className="min-w-0 truncate">
-            You reached {banner.label} on {banner.deviceLabel}
+  const activePage = livePosition && isPdfPosition(livePosition) ? livePosition.page : 1;
+  const annotationCount = highlights.length + bookmarks.length + notes.length;
+
+  // ---------- full-page states ----------
+
+  if (loadError) {
+    return (
+      <div className="reader-state-page">
+        <div className="reader-state-box">
+          <span className="reader-state-icon" aria-hidden="true">
+            <CircleAlert />
+          </span>
+          <h1>This book didn’t open</h1>
+          <p>
+            {loadError} Your notes and highlights stay safe in your library. Try again, or go back
+            to the shelf.
           </p>
-          <div className="flex shrink-0 gap-2">
+          <div className="reader-state-actions">
+            <Button asChild>
+              <Link href="/library">Back to Library</Link>
+            </Button>
+            <Button variant="outline" onClick={() => window.location.reload()}>
+              Try again
+            </Button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!book || !bytes) {
+    return (
+      <div className="reader-shell">
+        <header className="reader-topbar">
+          <div className="reader-topbar-left">
+            <Button
+              variant="ghost"
+              size="sm"
+              className="reader-back"
+              aria-label="Back to Library"
+              onClick={() => router.push("/library")}
+            >
+              <ArrowLeft />
+              <span className="reader-back-label">Library</span>
+            </Button>
+            <div className="reader-title-block">
+              <h1 className="reader-title">{book?.title ?? "Opening…"}</h1>
+              <p className="reader-meta">
+                <span className="reader-location">Preparing your place</span>
+              </p>
+            </div>
+          </div>
+        </header>
+        <div className="reader-state-page">
+          <div className="reader-state-box">
+            <h1>{book ? "Opening book…" : "Fetching your book"}</h1>
+            <p>
+              {book
+                ? "Setting up the pages and your reading settings."
+                : "Getting the file from your library."}
+            </p>
+            <div
+              className="reader-linear-progress"
+              role="progressbar"
+              aria-label="Downloading your book"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={downloadPct}
+            >
+              <span style={{ width: `${Math.max(4, downloadPct)}%` }} />
+            </div>
+            <p className="reader-state-meta">
+              {downloadPct > 0 ? `${downloadPct}% of the file` : "This usually takes a moment."}
+            </p>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const usingDisplay = display ?? readReaderDisplay(null);
+  const contentsPanel = (
+    <ContentsPanel
+      book={book}
+      outline={outline}
+      pageCount={pdfPageCount}
+      currentPage={activePage}
+      searchQuery={searchQuery}
+      onSearchQueryChange={changeSearchQuery}
+      searchResult={searchResult}
+      searching={searching}
+      searchInputRef={searchInputRef}
+      onJumpOutline={(item) => {
+        readerApiRef.current?.goToOutline?.(item);
+        if (!isWide) {
+          closePanel();
+        }
+      }}
+      onJumpHit={(hit) => {
+        readerApiRef.current?.jumpToHit(hit);
+        if (!isWide) {
+          closePanel();
+        }
+      }}
+    />
+  );
+
+  const displayControls =
+    book.format === "epub" ? (
+      <EpubDisplayControls display={usingDisplay} onChange={updateDisplay} />
+    ) : (
+      <PdfDisplayControls
+        page={activePage}
+        pageCount={pdfPageCount}
+        onGoToPage={(page) => {
+          readerApiRef.current?.goToPage?.(page);
+        }}
+        zoom={pdfZoom}
+        onZoomChange={(zoom) => {
+          updatePdfDisplay({
+            fit: "custom",
+            zoom: Math.min(PDF_ZOOM_MAX, Math.max(PDF_ZOOM_MIN, zoom)),
+          });
+        }}
+        fit={pdfFit}
+        onFitChange={(fit) => updatePdfDisplay({ fit })}
+        mode={pdfMode}
+        onModeChange={(mode) => updatePdfDisplay({ mode })}
+        darkRender={pdfDark}
+        onDarkRenderChange={(darkRender) => updatePdfDisplay({ darkRender })}
+      />
+    );
+
+  const readerDark = book.format === "pdf" ? pdfDark : usingDisplay.theme === "dark";
+
+  function toggleReaderDark() {
+    if (book?.format === "pdf") {
+      updatePdfDisplay({ darkRender: !pdfDark });
+    } else {
+      updateDisplay({ ...usingDisplay, theme: readerDark ? "light" : "dark" });
+    }
+  }
+
+  return (
+    <div className="reader-shell" data-reader-theme={readerDark ? "dark" : "light"}>
+      {/* ---------- top bar ---------- */}
+      <header className="reader-topbar">
+        <div className="reader-topbar-left">
+          <Button
+            variant="ghost"
+            size="sm"
+            className="reader-back"
+            aria-label="Back to Library"
+            onClick={() => router.push("/library")}
+          >
+            <ArrowLeft />
+            <span className="reader-back-label">Library</span>
+          </Button>
+          <span className="reader-topbar-divider" aria-hidden="true" />
+          <div className="reader-title-block">
+            <h1 className="reader-title" title={book.title}>
+              {book.title}
+            </h1>
+            <p className="reader-meta" role="status" aria-live="polite">
+              <span className="reader-save-dot" data-state={status} aria-hidden="true" />
+              <span className="reader-location">{label}</span>
+              {status !== "idle" ? (
+                <>
+                  {label ? (
+                    <span className="reader-meta-sep" aria-hidden="true">
+                      ·
+                    </span>
+                  ) : null}
+                  <span className="reader-save-text">{saveStatusText(status)}</span>
+                </>
+              ) : null}
+              {status === "error" ? (
+                <button type="button" className="reader-inline-retry" onClick={retry}>
+                  Retry
+                </button>
+              ) : null}
+            </p>
+          </div>
+        </div>
+
+        <div className="reader-topbar-right">
+          <div className="reader-intent" role="group" aria-label="Reading intent">
+            <Button
+              variant="ghost"
+              size="sm"
+              className={cn("reader-intent-button", intent === "read" && "is-active")}
+              aria-label="Read"
+              aria-pressed={intent === "read"}
+              title="Read — your progress can rise"
+              onClick={() => handleIntentChange("read")}
+            >
+              <BookOpen />
+              <span className="reader-wide-only">Read</span>
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              className={cn("reader-intent-button", intent === "skim" && "is-active")}
+              aria-label="Skim"
+              aria-pressed={intent === "skim"}
+              title="Skim — browse without raising your progress"
+              onClick={() => handleIntentChange("skim")}
+            >
+              <ScanSearch />
+              <span className="reader-wide-only">Skim</span>
+            </Button>
+          </div>
+
+          <Button
+            variant="ghost"
+            size="sm"
+            className={cn(
+              "reader-tool-button reader-desktop-tool",
+              panel === "contents" && "is-active",
+            )}
+            aria-label="Contents"
+            aria-expanded={panel === "contents"}
+            onClick={(event) => togglePanel("contents", event.currentTarget)}
+          >
+            <List />
+            <span className="reader-wide-only">Contents</span>
+          </Button>
+
+          <Button
+            variant="ghost"
+            size="sm"
+            className={cn("reader-tool-button", panel === "annotations" && "is-active")}
+            aria-label="Annotations"
+            aria-expanded={panel === "annotations"}
+            onClick={(event) => togglePanel("annotations", event.currentTarget)}
+          >
+            <NotebookPen />
+            <span className="reader-wide-only">Annotations</span>
+            {annotationCount > 0 ? (
+              <span className="reader-count" aria-hidden="true">
+                {annotationCount}
+              </span>
+            ) : null}
+          </Button>
+
+          <Button
+            variant="ghost"
+            size="sm"
+            className={cn("reader-tool-button", readerDark && "is-active")}
+            aria-label={readerDark ? "Switch to light mode" : "Switch to dark mode"}
+            aria-pressed={readerDark}
+            onClick={toggleReaderDark}
+            title={readerDark ? "Switch reader to light mode" : "Switch reader to dark mode"}
+          >
+            {readerDark ? <Sun /> : <Moon />}
+            <span className="reader-wide-only">{readerDark ? "Light" : "Dark"}</span>
+          </Button>
+
+          <Popover.Root open={displayOpen && isWide} onOpenChange={setDisplayOpen}>
+            <Popover.Trigger asChild>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="reader-tool-button reader-desktop-tool"
+                aria-label="Display settings"
+              >
+                <span className="reader-display-glyph" aria-hidden="true">
+                  Aa
+                </span>
+                <span className="reader-wide-only">Display</span>
+              </Button>
+            </Popover.Trigger>
+            <Popover.Portal>
+              <Popover.Content
+                align="end"
+                sideOffset={8}
+                collisionPadding={12}
+                style={{ zIndex: 60 }}
+                className="reader-display-menu"
+                aria-label="Display settings"
+                data-reader-overlay
+              >
+                <div className="reader-display-head">
+                  <span>Display</span>
+                  <span className="reader-display-sub">
+                    {book.format === "pdf" ? "Fixed pages" : "Reflowable book"}
+                  </span>
+                </div>
+                {displayControls}
+              </Popover.Content>
+            </Popover.Portal>
+          </Popover.Root>
+
+          <Button
+            variant="outline"
+            size="sm"
+            className="reader-save-button"
+            aria-label="Save progress"
+            disabled={!livePosition || status === "saving"}
+            onClick={() => void handleSave()}
+            title="Save your exact current place"
+          >
+            <Save />
+            <span className="reader-wide-only">Save progress</span>
+          </Button>
+
+          <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label="More reading actions"
+                className="reader-tool-button"
+              >
+                <MoreHorizontal />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-60">
+              <DropdownMenuLabel>Reading</DropdownMenuLabel>
+              <DropdownMenuItem
+                disabled={bookmarkBusy || !livePosition}
+                onSelect={() => void addBookmark()}
+              >
+                <BookmarkPlus />
+                {livePosition
+                  ? `Bookmark ${formatPlaceLabel(livePosition, spineLabels)}`
+                  : "Bookmark this place"}
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={openNoteEditor} disabled={!livePosition}>
+                <StickyNote /> Add note here
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => void handleSave()}>
+                <Save /> Save progress
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                onSelect={() => {
+                  setMenuOpen(false);
+                  setLogOpen(true);
+                }}
+              >
+                <BookOpen /> Log reading done elsewhere…
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                onSelect={() => {
+                  setAnnotationsTab("highlights");
+                  openPanel("annotations");
+                }}
+              >
+                <Highlighter /> Highlights
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onSelect={() => {
+                  setAnnotationsTab("bookmarks");
+                  openPanel("annotations");
+                }}
+              >
+                <BookmarkIcon /> Bookmarks
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onSelect={() => {
+                  setAnnotationsTab("notes");
+                  openPanel("annotations");
+                }}
+              >
+                <StickyNote /> Notes
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onSelect={() => router.push("/library")}>
+                <ArrowLeft /> Back to Library
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+      </header>
+
+      {/* ---------- notices ---------- */}
+      {displaySaver.error ? (
+        <div className="reader-banner" role="alert">
+          <span>Couldn’t save this book’s display settings.</span>
+          <Button variant="outline" size="sm" onClick={displaySaver.retry}>
+            Retry display save
+          </Button>
+        </div>
+      ) : null}
+      {banner && banner.bookId === bookId ? (
+        <div
+          className="reader-banner"
+          role="region"
+          aria-label="Newer progress from another device"
+        >
+          <div className="reader-banner-text">
+            <span className="reader-banner-dot" aria-hidden="true" />
+            <span>
+              Newer progress on {banner.deviceLabel}: <strong>{banner.label}</strong>. You’re at{" "}
+              {label}.
+            </span>
+          </div>
+          <div className="reader-banner-actions">
             <Button
               type="button"
               size="sm"
-              variant="secondary"
+              variant="outline"
               onClick={() => {
-                setJumpTo({ position: banner.position, token: Date.now() });
-                setLivePosition(banner.position);
+                jumpToPosition(banner.position);
                 dismissBanner();
+                toast.success(`Moved to ${banner.label}`);
               }}
             >
-              Jump there
+              Move there
             </Button>
-            <Button type="button" size="sm" variant="ghost" onClick={dismissBanner}>
-              Dismiss
+            <Button
+              type="button"
+              size="icon-sm"
+              variant="ghost"
+              aria-label="Dismiss sync notice"
+              onClick={dismissBanner}
+            >
+              <X />
             </Button>
           </div>
         </div>
       ) : null}
 
-      <div className="relative min-h-0 flex-1">
-        {book.format === "pdf" ? (
-          <PdfReader
-            data={bytes}
-            initialPage={initialPage}
-            bookmarkedPages={
-              new Set(
-                bookmarks
-                  .map((b) =>
-                    b.position &&
-                    typeof b.position === "object" &&
-                    "page" in b.position &&
-                    typeof (b.position as { page: unknown }).page === "number"
-                      ? (b.position as { page: number }).page
-                      : null,
-                  )
-                  .filter((p): p is number => p !== null),
-              )
-            }
-            jumpTo={
-              jumpTo && isPdfPosition(jumpTo.position)
-                ? { page: jumpTo.position.page, token: jumpTo.token }
-                : null
-            }
-            highlights={highlights.filter(isPdfHighlight)}
-            onPosition={onPosition}
-            onTextSelected={({ text, page, rects }) =>
-              setLastSelection({ text, position: { page, rects } })
-            }
-          />
-        ) : (
-          <EpubReader
-            data={bytes}
-            initial={initialEpub}
-            spineCharCounts={book.spineCharCounts}
-            jumpTo={
-              jumpTo && !isPdfPosition(jumpTo.position)
-                ? { position: jumpTo.position, token: jumpTo.token }
-                : null
-            }
-            highlights={highlights.filter(isEpubHighlight)}
-            onPosition={onPosition}
-            tocOpen={tocOpen}
-            onTocOpenChange={setTocOpen}
-            onTextSelected={({ text, cfiRange, spineIndex }) =>
-              setLastSelection({ text, position: { cfi: cfiRange, spineIndex } })
-            }
-          />
-        )}
+      {book.format === "pdf" && !pdfHasText ? (
+        <div className="reader-banner is-note" role="note">
+          <div className="reader-banner-text">
+            <CircleAlert aria-hidden="true" className="size-4" />
+            <span>
+              This page has no selectable text. Search can still find text on other pages; page
+              bookmarks and notes remain available.
+            </span>
+          </div>
+        </div>
+      ) : null}
 
-        <div className="pointer-events-none absolute right-4 bottom-20 z-20 sm:bottom-24">
-          <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
-            <DropdownMenuTrigger asChild>
-              <Button
-                size="icon"
-                className="pointer-events-auto size-12 rounded-full shadow-md"
-                aria-label="Reader menu"
+      {/* ---------- workspace ---------- */}
+      <div className="reader-workspace">
+        <main className="reader-stage" id="reading-stage" tabIndex={-1}>
+          <div className="reader-surface">
+            {book.format === "pdf" ? (
+              <PdfReader
+                data={bytes}
+                initialPage={initialPage}
+                highlights={highlights.filter(isPdfHighlight)}
+                bookmarkedPages={bookmarkedPages}
+                onPosition={onPosition}
+                jumpTo={
+                  jumpTo && isPdfPosition(jumpTo.position)
+                    ? { page: jumpTo.position.page, token: jumpTo.token }
+                    : null
+                }
+                mode={pdfMode}
+                zoom={pdfZoom}
+                onZoomChange={setPdfZoom}
+                fit={pdfFit}
+                darkRender={pdfDark}
+                onPageCount={(count) => {
+                  setPdfPageCount(count);
+                }}
+                onOutline={setOutline}
+                onTextAvailable={setPdfHasText}
+                onSelectionChange={handlePdfSelection}
+                onReady={() => setReadyPhase("ready")}
+                onError={setLoadError}
+                apiRef={readerApiRef}
+              />
+            ) : (
+              <EpubReader
+                data={bytes}
+                initial={initialEpub}
+                display={usingDisplay}
+                spineCharCounts={book.spineCharCounts}
+                highlights={highlights.filter(isEpubHighlight)}
+                onPosition={onPosition}
+                onChapterLabel={setChapterLabel}
+                onOutline={(items, labels) => {
+                  setOutline(items);
+                  setSpineLabels(labels);
+                }}
+                onSelectionChange={handleEpubSelection}
+                onReady={() => setReadyPhase("ready")}
+                onError={setLoadError}
+                jumpTo={
+                  jumpTo && !isPdfPosition(jumpTo.position)
+                    ? { position: jumpTo.position, token: jumpTo.token }
+                    : null
+                }
+                apiRef={readerApiRef}
+              />
+            )}
+          </div>
+
+          {readyPhase === "opening" ? (
+            <div className="reader-restoring" role="status" aria-live="polite">
+              <span className="reader-restoring-card">
+                <span className="reader-restoring-title">Opening book…</span>
+                <span className="reader-restoring-body">
+                  Setting up the pages and your reading settings.
+                </span>
+              </span>
+            </div>
+          ) : readyPhase === "restoring" ? (
+            <div className="reader-restoring" role="status" aria-live="polite">
+              <span className="reader-restoring-card">
+                <span className="reader-restoring-title">Restoring your place…</span>
+                <span className="reader-restoring-body">
+                  {initialProgress
+                    ? `Picking up where you stopped${label ? ` — ${label}` : ""}.`
+                    : "Opening at the beginning."}
+                </span>
+              </span>
+            </div>
+          ) : null}
+
+          {selection ? (
+            <SelectionToolbar
+              anchor={selection.anchor}
+              text={selection.text}
+              busy={highlightBusy}
+              onHighlight={(color) => void highlightSelection(color)}
+              onNote={() =>
+                openPassageNote(
+                  selection.format === "pdf"
+                    ? { page: selection.page }
+                    : {
+                        spineIndex: selection.spineIndex,
+                        charOffset: 0,
+                        cfi: selection.cfiRange,
+                      },
+                  selection.text,
+                )
+              }
+              onDismiss={() => {
+                readerApiRef.current?.clearSelection?.();
+                setSelection(null);
+              }}
+            />
+          ) : null}
+
+          <div className="reader-fab-wrap">
+            <DropdownMenu open={toolsOpen} onOpenChange={setToolsOpen}>
+              <DropdownMenuTrigger asChild>
+                <Button type="button" className="reader-fab" aria-label="Open reader tools">
+                  <SlidersHorizontal /> Reader tools
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent
+                align="end"
+                side="top"
+                className="reader-tools-menu"
+                onCloseAutoFocus={(event) => {
+                  if (afterToolsClose.current) {
+                    event.preventDefault();
+                    const action = afterToolsClose.current;
+                    afterToolsClose.current = null;
+                    requestAnimationFrame(action);
+                  }
+                }}
               >
-                <MoreHorizontal className="size-5" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" side="top" className="w-52">
-              {book.format === "epub" ? (
+                <DropdownMenuLabel>Reader tools</DropdownMenuLabel>
+                <DropdownMenuItem onSelect={() => openPanel("contents")}>
+                  <List /> Contents and search
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => openPanel("annotations")}>
+                  <NotebookPen /> Annotations
+                </DropdownMenuItem>
                 <DropdownMenuItem
                   onSelect={() => {
-                    setTocOpen(true);
-                    setMenuOpen(false);
+                    afterToolsClose.current = () => setDisplayOpen(true);
+                    setToolsOpen(false);
                   }}
                 >
-                  <List /> Contents
+                  <SlidersHorizontal /> Display settings
                 </DropdownMenuItem>
-              ) : null}
-              <DropdownMenuItem
-                disabled={!lastSelection || highlightSaving}
-                onSelect={() => void highlightSelection()}
+                <DropdownMenuItem onSelect={toggleReaderDark}>
+                  {readerDark ? <Sun /> : <Moon />}{" "}
+                  {readerDark ? "Switch to light mode" : "Switch to dark mode"}
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onSelect={openNoteEditor} disabled={!livePosition}>
+                  <StickyNote /> Add note here
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onSelect={() => void addBookmark()}
+                  disabled={bookmarkBusy || !livePosition}
+                >
+                  <BookmarkPlus /> Bookmark here
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onSelect={() => void handleSave()}
+                  disabled={!livePosition || status === "saving"}
+                >
+                  <Save /> Save progress
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  onSelect={() => handleIntentChange(intent === "read" ? "skim" : "read")}
+                >
+                  <ScanSearch /> {intent === "read" ? "Switch to Skim" : "Return to Read"}
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onSelect={() => {
+                    setToolsOpen(false);
+                    setLogOpen(true);
+                  }}
+                >
+                  <BookOpen /> Log reading done elsewhere?
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        </main>
+
+        {/* ---------- single auxiliary panel (desktop dock) ---------- */}
+        {isWide && panel === "contents" ? (
+          <aside
+            className="reader-contents-dock bg-card flex h-full w-[336px] shrink-0 flex-col border-l lg:w-[352px]"
+            aria-label="Contents and search"
+          >
+            <div className="reader-panel-head">
+              <div>
+                <h2 className="font-serif text-[16px] font-medium">Contents</h2>
+                <p className="text-muted-foreground mt-0.5 text-[12px]">
+                  {book.format === "pdf" ? "Pages and document outline" : "Chapters and search"}
+                </p>
+              </div>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Close contents"
+                onClick={closePanel}
               >
-                <Highlighter /> Highlight selection
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                disabled={bookmarkSaving || !livePosition}
-                onSelect={() => void addBookmark()}
-              >
-                <BookmarkPlus />
-                {bookmarkSaving
-                  ? "Bookmarking…"
-                  : livePosition
-                    ? `Bookmark ${formatPlaceLabel(livePosition)}`
-                    : "Bookmark this place"}
-              </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => openAnnotations("bookmarks")}>
-                <BookmarkIcon /> View bookmarks
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                onSelect={() => {
-                  setNoteOpen(true);
-                  setMenuOpen(false);
-                }}
-              >
-                <StickyNote /> Add note
-              </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => openAnnotations("highlights")}>
-                <NotebookPen /> Annotations
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                onSelect={() => {
-                  setLogOpen(true);
-                  setMenuOpen(false);
-                }}
-              >
-                <BookOpen /> Log reading
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem onSelect={() => void handleSave()}>
-                <Save /> Save progress
-              </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => router.push("/library")}>
-                <BookOpen /> Library
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
+                <X />
+              </Button>
+            </div>
+            {contentsPanel}
+          </aside>
+        ) : null}
+
+        <AnnotationsPanel
+          mode={isWide ? "docked" : "sheet"}
+          bookId={bookId}
+          open={panel === "annotations"}
+          onOpenChange={(open) => {
+            if (!open) {
+              closePanel();
+            }
+          }}
+          tab={annotationsTab}
+          onTabChange={setAnnotationsTab}
+          onJump={jumpToPosition}
+          spineLabels={spineLabels}
+          currentPosition={livePosition}
+          onAddNote={openNoteEditor}
+          onAddHighlightNote={openHighlightNote}
+          onAddBookmark={() => void addBookmark()}
+        />
       </div>
 
-      <AnnotationsPanel
-        bookId={bookId}
-        open={annotationsOpen}
-        onOpenChange={setAnnotationsOpen}
-        tab={annotationsTab}
-        onTabChange={setAnnotationsTab}
-        onJump={jumpToPosition}
-      />
+      {/* ---------- footer ---------- */}
+      <footer className="reader-footer" aria-label="Reading progress">
+        <div className="reader-progress-rails" aria-hidden="true">
+          <span className="reader-progress-furthest" style={{ width: `${furthestPercent}%` }} />
+          <span className="reader-progress-current" style={{ width: `${percent}%` }} />
+        </div>
+        <div className="reader-footer-meta">
+          <div className="reader-footer-left">
+            <span className="reader-footer-place">{label || "Ready to read"}</span>
+            {furthestAhead ? (
+              <span className="reader-furthest-pill" title="Furthest point reached in this book">
+                <span className="reader-furthest-swatch" aria-hidden="true" />
+                Furthest: {Math.round(furthestPercent)}%
+              </span>
+            ) : null}
+          </div>
+          <div className="reader-footer-right">
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label={
+                book.format === "epub" && usingDisplay.layout === "scroll"
+                  ? "Previous chapter"
+                  : "Previous page"
+              }
+              disabled={readyPhase !== "ready" || (book.format === "pdf" && activePage <= 1)}
+              onClick={() => readerApiRef.current?.prev?.()}
+            >
+              <ChevronLeft />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label={
+                book.format === "epub" && usingDisplay.layout === "scroll"
+                  ? "Next chapter"
+                  : "Next page"
+              }
+              disabled={
+                readyPhase !== "ready" || (book.format === "pdf" && activePage >= pdfPageCount)
+              }
+              onClick={() => readerApiRef.current?.next?.()}
+            >
+              <ChevronRight />
+            </Button>
+            <span className="reader-footer-mode">
+              {book.format === "epub"
+                ? `${intent === "skim" ? "Skim" : "Read"} · ${
+                    usingDisplay.layout === "pages" ? "Pages" : "Scroll"
+                  }`
+                : `${pdfMode === "pages" ? "Pages" : "Scroll"} · ${Math.round(pdfZoom * 100)}%`}
+            </span>
+            <span className="reader-footer-divider" aria-hidden="true" />
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Bookmark current location"
+              title="Bookmark current location"
+              disabled={bookmarkBusy || !livePosition}
+              onClick={() => void addBookmark()}
+            >
+              <BookmarkIcon />
+            </Button>
+          </div>
+        </div>
+      </footer>
+
+      {/* ---------- narrow-screen panels ---------- */}
+      {!isWide ? (
+        <Dialog open={displayOpen} onOpenChange={setDisplayOpen}>
+          <DialogContent className="reader-display-dialog">
+            <DialogHeader>
+              <DialogTitle>Display</DialogTitle>
+              <DialogDescription>Adjust this book’s reading view.</DialogDescription>
+            </DialogHeader>
+            {displayControls}
+          </DialogContent>
+        </Dialog>
+      ) : null}
+      {!isWide ? (
+        <Sheet open={panel === "contents"} onOpenChange={(open) => !open && closePanel()}>
+          <SheetContent
+            side="right"
+            className="reader-sheet flex w-full flex-col gap-0 sm:max-w-md"
+          >
+            <SheetHeader className="reader-panel-head">
+              <SheetTitle className="font-serif text-[16px] font-medium">Contents</SheetTitle>
+              <SheetDescription className="text-[12.5px]">
+                {book.format === "pdf" ? "Pages and document outline" : "Chapters and search"}
+              </SheetDescription>
+            </SheetHeader>
+            {contentsPanel}
+          </SheetContent>
+        </Sheet>
+      ) : null}
+
       <LogReadingDialog
         book={book}
         open={logOpen}
@@ -529,20 +1485,71 @@ export function ReaderShell({ bookId }: { bookId: string }) {
         }}
       />
 
-      <Dialog open={noteOpen} onOpenChange={setNoteOpen}>
+      {/* ---------- note editor ---------- */}
+      <Dialog
+        open={Boolean(noteEditor)}
+        onOpenChange={(open) => {
+          if (!open && !noteSaving) {
+            setNoteEditor(null);
+            setNoteError(null);
+          }
+        }}
+      >
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Add note</DialogTitle>
+            <DialogTitle>
+              {noteEditor && noteEditor.kind !== "location"
+                ? "Add note to passage"
+                : "Add note here"}
+            </DialogTitle>
+            <DialogDescription>
+              {noteEditor?.kind === "passage"
+                ? "Saved against this place in the book."
+                : `Saved at ${
+                    livePosition
+                      ? formatPlaceLabel(livePosition, spineLabels)
+                      : "your current place"
+                  }.`}
+            </DialogDescription>
           </DialogHeader>
+          {noteEditor && noteEditor.kind !== "location" ? (
+            <blockquote className="reader-note-quote">{noteEditor.text}</blockquote>
+          ) : null}
+          <label className="sr-only" htmlFor="reader-note-body">
+            Note
+          </label>
           <textarea
-            className="mt-2 min-h-28 w-full rounded-md border bg-background px-3 py-2 text-sm"
+            id="reader-note-body"
+            className="reader-note-textarea"
             value={noteBody}
-            onChange={(e) => setNoteBody(e.target.value)}
+            onChange={(event) => setNoteBody(event.target.value)}
             maxLength={5000}
-            placeholder="Your note at this place in the book"
+            rows={5}
+            placeholder="What do you want to remember?"
+            autoFocus
           />
+          {noteError ? (
+            <p className="reader-note-error" role="alert">
+              <span>{noteError} Your draft is kept.</span>
+              <button
+                type="button"
+                className="reader-inline-retry"
+                disabled={noteSaving}
+                onClick={() => void saveNote()}
+              >
+                Retry
+              </button>
+            </p>
+          ) : null}
           <DialogFooter>
-            <Button variant="outline" onClick={() => setNoteOpen(false)} disabled={noteSaving}>
+            <Button
+              variant="outline"
+              onClick={() => {
+                setNoteEditor(null);
+                setNoteError(null);
+              }}
+              disabled={noteSaving}
+            >
               Cancel
             </Button>
             <Button onClick={() => void saveNote()} disabled={noteSaving || !noteBody.trim()}>
@@ -551,166 +1558,245 @@ export function ReaderShell({ bookId }: { bookId: string }) {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-
     </div>
   );
 }
 
-function ReaderTopBar(props: {
-  title: string;
-  label: string;
-  status: SaveStatus;
-  error?: string | null;
-  onRetry?: () => void;
-  onBack: () => void;
-  onSave?: () => void;
-  onToc?: () => void;
-  tocOpen?: boolean;
-  onAnnotations?: () => void;
-  onHighlight?: () => void;
-  highlightEnabled?: boolean;
-  highlightBusy?: boolean;
-  onBookmark?: () => void;
-  bookmarkBusy?: boolean;
-  onBookmarksList?: () => void;
-  intent?: ReadingIntent;
-  onIntentChange?: (intent: ReadingIntent) => void;
+/* ------------------------------------------------------------------ */
+/* Contents + search                                                   */
+/* ------------------------------------------------------------------ */
+
+function ContentsPanel({
+  book,
+  outline,
+  pageCount,
+  currentPage,
+  searchQuery,
+  onSearchQueryChange,
+  searchResult,
+  searching,
+  searchInputRef,
+  onJumpOutline,
+  onJumpHit,
+}: {
+  book: ReaderBook;
+  outline: Array<ReaderOutlineItem>;
+  pageCount: number;
+  currentPage: number;
+  searchQuery: string;
+  onSearchQueryChange: (value: string) => void;
+  searchResult: ReaderSearchResult | null;
+  searching: boolean;
+  searchInputRef: RefObject<HTMLInputElement | null>;
+  onJumpOutline: (item: ReaderOutlineItem) => void;
+  onJumpHit: (hit: ReaderSearchHit) => void;
 }) {
-  const {
-    title,
-    label,
-    status,
-    error,
-    onRetry,
-    onBack,
-    onSave,
-    onToc,
-    tocOpen,
-    onAnnotations,
-    onHighlight,
-    highlightEnabled,
-    highlightBusy,
-    onBookmark,
-    bookmarkBusy,
-    onBookmarksList,
-    intent,
-    onIntentChange,
-  } = props;
+  const query = searchQuery.trim();
+  const showingSearch = query.length >= 2;
+
   return (
-    <header className="flex h-12 shrink-0 items-center gap-1 border-b px-2 sm:gap-2 sm:px-3">
-      <Button variant="ghost" size="icon-sm" aria-label="Back to library" onClick={onBack}>
-        <ArrowLeft />
-      </Button>
-      <div className="min-w-0 flex-1">
-        <p className="truncate font-serif text-sm sm:text-[15px]">{title}</p>
-        <p className="truncate text-[12px] text-muted-foreground">
-          {label}
-          {intent === "skim" ? " · Skimming" : ""}
-          {statusLabel(status, error)}
-        </p>
+    <>
+      <div className="reader-search-wrap">
+        <label className="sr-only" htmlFor="reader-search">
+          Search inside the book
+        </label>
+        <div className="reader-search-row">
+          <Search aria-hidden="true" />
+          <input
+            id="reader-search"
+            ref={searchInputRef}
+            type="search"
+            value={searchQuery}
+            placeholder={book.format === "pdf" ? "Search pages…" : "Search in book…"}
+            onChange={(event) => onSearchQueryChange(event.target.value)}
+            autoComplete="off"
+          />
+          {searchQuery ? (
+            <button
+              type="button"
+              className="reader-search-clear"
+              aria-label="Clear search"
+              onClick={() => onSearchQueryChange("")}
+            >
+              <X />
+            </button>
+          ) : null}
+        </div>
       </div>
-      <div className="flex items-center gap-0.5 sm:gap-1">
-        {onIntentChange ? (
-          <div className="mr-0.5 flex items-center rounded-md border p-0.5">
-            <Button
-              variant="ghost"
-              size="sm"
-              className={cn("h-7 px-2", intent === "read" && "bg-secondary")}
-              aria-pressed={intent === "read"}
-              title="Read — progress % can rise"
-              onClick={() => onIntentChange("read")}
-            >
-              <BookOpen />
-              <span className="hidden sm:inline">Read</span>
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              className={cn("h-7 px-2", intent === "skim" && "bg-secondary")}
-              aria-pressed={intent === "skim"}
-              title="Skim — browse without raising %"
-              onClick={() => onIntentChange("skim")}
-            >
-              <ScanSearch />
-              <span className="hidden sm:inline">Skim</span>
-            </Button>
+
+      <div className="reader-panel-body">
+        {showingSearch ? (
+          <div className="reader-search-results" aria-live="polite">
+            <p className="reader-search-status">
+              {searching
+                ? "Searching…"
+                : searchResult
+                  ? searchResult.hits.length === 0
+                    ? `No matches for “${query}”`
+                    : `${searchResult.hits.length} match${
+                        searchResult.hits.length === 1 ? "" : "es"
+                      }`
+                  : "Searching…"}
+            </p>
+            {searchResult?.note ? <p className="reader-search-note">{searchResult.note}</p> : null}
+            <ul>
+              {(searchResult?.hits ?? []).map((hit) => (
+                <li key={hit.id}>
+                  <button
+                    type="button"
+                    className="reader-search-hit"
+                    onClick={() => onJumpHit(hit)}
+                  >
+                    <span className="reader-search-hit-label">{hit.label}</span>
+                    <span className="reader-search-hit-excerpt">{hit.excerpt}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
           </div>
-        ) : null}
-        {onHighlight ? (
-          <Button
-            variant={highlightEnabled ? "secondary" : "ghost"}
-            size="sm"
-            onClick={onHighlight}
-            disabled={highlightBusy}
-            aria-label="Highlight selection"
-            title={highlightEnabled ? "Highlight selection" : "Select text first, then highlight"}
-          >
-            <Highlighter />
-            <span className="hidden sm:inline">{highlightBusy ? "Saving…" : "Highlight"}</span>
-          </Button>
-        ) : null}
-        {onBookmark ? (
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={onBookmark}
-            disabled={bookmarkBusy}
-            aria-label="Bookmark this place"
-            title="Bookmark this page — open Bookmarks to jump back later"
-          >
-            <BookmarkPlus />
-            <span className="hidden sm:inline">{bookmarkBusy ? "Saving…" : "Bookmark"}</span>
-          </Button>
-        ) : null}
-        {onBookmarksList ? (
-          <Button
-            variant="ghost"
-            size="sm"
-            className="hidden sm:inline-flex"
-            onClick={onBookmarksList}
-            title="View bookmarks"
-          >
-            View bookmarks
-          </Button>
-        ) : null}
-        {onToc ? (
-          <Button
-            variant={tocOpen ? "secondary" : "ghost"}
-            size="sm"
-            className="hidden sm:inline-flex"
-            onClick={onToc}
-            aria-pressed={tocOpen}
-          >
-            <List /> Contents
-          </Button>
-        ) : null}
-        {onAnnotations ? (
-          <Button variant="ghost" size="sm" className="hidden sm:inline-flex" onClick={onAnnotations}>
-            <NotebookPen /> Notes
-          </Button>
-        ) : null}
-        {onSave ? (
-          <Button variant="ghost" size="sm" className="hidden sm:inline-flex" onClick={onSave}>
-            <Save /> Save
-          </Button>
-        ) : null}
-        {status === "error" && onRetry ? (
-          <Button variant="outline" size="sm" onClick={onRetry}>
-            Retry
-          </Button>
-        ) : null}
+        ) : outline.length > 0 ? (
+          <nav aria-label="Book contents">
+            <ul className="reader-outline">
+              {outline.map((item) => (
+                <li key={item.id}>
+                  <button
+                    type="button"
+                    className={cn(
+                      "reader-outline-item",
+                      item.page !== undefined && item.page === currentPage && "is-current",
+                    )}
+                    style={{ paddingLeft: 14 + item.depth * 14 }}
+                    onClick={() => onJumpOutline(item)}
+                  >
+                    <span>{item.label}</span>
+                    {item.page ? <span className="reader-outline-page">p. {item.page}</span> : null}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        ) : book.format === "pdf" ? (
+          <nav aria-label="Book contents">
+            <ul className="reader-outline">
+              {Array.from({ length: Math.min(pageCount, 200) }, (_, i) => i + 1).map((n) => (
+                <li key={n}>
+                  <button
+                    type="button"
+                    className={cn("reader-outline-item", n === currentPage && "is-current")}
+                    onClick={() =>
+                      onJumpOutline({ id: `page-${n}`, label: `Page ${n}`, depth: 0, page: n })
+                    }
+                  >
+                    <span>Page {n}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        ) : (
+          <div className="reader-panel-empty">
+            <p className="reader-panel-empty-title">No chapter list</p>
+            <p className="reader-panel-empty-body">
+              This book doesn’t include a table of contents. Search still works.
+            </p>
+          </div>
+        )}
       </div>
-      <div className="hidden md:block">
-        <Brand href="/library" />
-      </div>
-    </header>
+    </>
   );
 }
 
-function statusLabel(status: SaveStatus, error?: string | null): string {
-  if (status === "pending") {return " · Saving soon…";}
-  if (status === "saving") {return " · Saving…";}
-  if (status === "saved") {return " · Saved";}
-  if (status === "error") {return error ? ` · ${error}` : " · Couldn't save";}
-  return "";
+/* ------------------------------------------------------------------ */
+/* Selection toolbar                                                   */
+/* ------------------------------------------------------------------ */
+
+const TOOLBAR_WIDTH = 330;
+const TOOLBAR_HEIGHT = 44;
+
+function SelectionToolbar({
+  anchor,
+  text,
+  busy,
+  onHighlight,
+  onNote,
+  onDismiss,
+}: {
+  anchor: { top: number; left: number; width: number; height: number };
+  text: string;
+  busy: boolean;
+  onHighlight: (color: HighlightColor) => void;
+  onNote: () => void;
+  onDismiss: () => void;
+}) {
+  const viewportWidth = typeof window === "undefined" ? 1024 : window.innerWidth;
+  const viewportHeight = typeof window === "undefined" ? 768 : window.innerHeight;
+  const center = anchor.left + anchor.width / 2;
+  const left = Math.max(
+    10,
+    Math.min(viewportWidth - TOOLBAR_WIDTH - 10, center - TOOLBAR_WIDTH / 2),
+  );
+  const above = anchor.top - TOOLBAR_HEIGHT - 10;
+  const top =
+    above >= 8
+      ? above
+      : Math.min(viewportHeight - TOOLBAR_HEIGHT - 12, anchor.top + anchor.height + 10);
+  const style: CSSProperties = { top, left, width: TOOLBAR_WIDTH };
+
+  return (
+    <div
+      className="reader-selection-toolbar"
+      style={style}
+      role="toolbar"
+      onMouseDown={(event) => event.preventDefault()}
+      aria-label="Text selection actions"
+    >
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        className="reader-selection-action"
+        onClick={() => onHighlight("yellow")}
+        disabled={busy}
+      >
+        <Highlighter />
+        {busy ? "Saving…" : "Highlight"}
+      </Button>
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        className="reader-selection-action"
+        onClick={onNote}
+        disabled={busy}
+      >
+        <StickyNote />
+        Note
+      </Button>
+      <span className="reader-selection-divider" aria-hidden="true" />
+      <div className="reader-selection-colors" role="group" aria-label="Highlight color">
+        {HIGHLIGHT_ORDER.map((color) => (
+          <button
+            key={color}
+            type="button"
+            className="reader-selection-color"
+            aria-label={`Highlight in ${HIGHLIGHT_LABEL[color].toLowerCase()}`}
+            title={HIGHLIGHT_LABEL[color]}
+            disabled={busy}
+            onClick={() => onHighlight(color)}
+          >
+            <span style={{ backgroundColor: HIGHLIGHT_DOT[color] }} aria-hidden="true" />
+          </button>
+        ))}
+      </div>
+      <button
+        type="button"
+        className="reader-selection-dismiss"
+        aria-label="Dismiss selection actions"
+        onClick={onDismiss}
+      >
+        <X />
+      </button>
+      <span className="sr-only">Selected text: {text.slice(0, 160)}</span>
+    </div>
+  );
 }

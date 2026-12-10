@@ -2,8 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
-import { PROGRESS_DEBOUNCE_MS } from '@/lib/progress';
-import type { ProgressPayload, ProgressPosition, SaveStatus } from '@/lib/progress';
+import { PROGRESS_DEBOUNCE_MS } from "@/lib/progress";
+import type { ProgressPayload, ProgressPosition, SaveStatus } from "@/lib/progress";
 
 export type ReadingIntent = "read" | "skim";
 
@@ -33,6 +33,7 @@ export function useProgressSaver(bookId: string) {
   const chainRef = useRef<Promise<unknown>>(Promise.resolve());
   /** Bumped to drop stale auto-saves that were queued before an intentional Save. */
   const epochRef = useRef(0);
+  const failedWriteRef = useRef<WriteOpts | null>(null);
 
   useEffect(() => {
     bookIdRef.current = bookId;
@@ -76,7 +77,8 @@ export function useProgressSaver(bookId: string) {
           return null;
         }
         setLastSaved(progress);
-        dirtyRef.current = false;
+        failedWriteRef.current = null;
+        dirtyRef.current = latestRef.current !== opts.position;
         // Don't claim "Saved" when the server kept the old continue-here (D050)
         setStatus(skippedCurrent && !opts.intentional ? "idle" : "saved");
         return progress;
@@ -85,6 +87,7 @@ export function useProgressSaver(bookId: string) {
           return null;
         }
         const message = error_ instanceof Error ? error_.message : "Couldn't save progress.";
+        failedWriteRef.current = opts;
         setError(message);
         setStatus("error");
         throw error_;
@@ -112,6 +115,8 @@ export function useProgressSaver(bookId: string) {
             position: pos,
             intentional: false,
             raiseFurthest: intentRef.current === "read",
+          }).catch(() => {
+            /* The save status provides a visible retry action. */
           });
         }
       }, PROGRESS_DEBOUNCE_MS);
@@ -123,7 +128,9 @@ export function useProgressSaver(bookId: string) {
     async (position?: ProgressPosition) => {
       clearTimer();
       const pos = position ?? latestRef.current;
-      if (!pos) {return null;}
+      if (!pos) {
+        return null;
+      }
       latestRef.current = pos;
       // Invalidate any auto-save already in the chain or about to land
       epochRef.current += 1;
@@ -138,17 +145,23 @@ export function useProgressSaver(bookId: string) {
 
   const flushAuto = useCallback(() => {
     clearTimer();
-    if (!dirtyRef.current || !latestRef.current) {return;}
+    if (!dirtyRef.current || !latestRef.current) {
+      return;
+    }
     void enqueueWrite({
       position: latestRef.current,
       intentional: false,
       raiseFurthest: intentRef.current === "read",
+    }).catch(() => {
+      /* The save status provides a visible retry action. */
     });
   }, [enqueueWrite]);
 
   useEffect(() => {
     const onHide = () => {
-      if (document.visibilityState === "hidden") {flushAuto();}
+      if (document.visibilityState === "hidden") {
+        flushAuto();
+      }
     };
     const onPageHide = () => flushAuto();
     document.addEventListener("visibilitychange", onHide);
@@ -161,11 +174,16 @@ export function useProgressSaver(bookId: string) {
   }, [flushAuto]);
 
   const retry = useCallback(() => {
-    if (latestRef.current) {
-      void enqueueWrite({
-        position: latestRef.current,
-        intentional: false,
-        raiseFurthest: intentRef.current === "read",
+    const failed = failedWriteRef.current;
+    if (failed || latestRef.current) {
+      void enqueueWrite(
+        failed ?? {
+          position: latestRef.current!,
+          intentional: false,
+          raiseFurthest: intentRef.current === "read",
+        },
+      ).catch(() => {
+        /* Retain the failure and let the reader retry again. */
       });
     }
   }, [enqueueWrite]);

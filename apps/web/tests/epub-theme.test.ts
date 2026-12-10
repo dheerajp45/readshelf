@@ -20,6 +20,8 @@ const baseSettings: EpubDisplaySettings = {
   lineHeightPct: 100,
   letterSpacing: 0,
   align: "left",
+  margin: "medium",
+  layout: "scroll",
 };
 
 describe("themeCss", () => {
@@ -28,9 +30,9 @@ describe("themeCss", () => {
     expect(css).not.toMatch(/body p,\s*body span/);
     expect(css).not.toContain("-webkit-text-fill-color");
     expect(css).not.toContain("background-color: transparent");
-    // no paper recolor block
+    // Light paper/desk are independent of app theme; publisher accent ink remains intact.
     expect(css).not.toContain(THEME_STYLES.dark.bg);
-    expect(css).not.toContain(THEME_STYLES.light.desk);
+    expect(css).toContain(THEME_STYLES.light.desk);
   });
 
   it("dark mode sets paper + body ink but does not blanket-whiten every tag", () => {
@@ -45,6 +47,13 @@ describe("themeCss", () => {
     const css = themeCss({ ...baseSettings, theme: "sepia" });
     expect(css).toContain(THEME_STYLES.sepia.bg);
     expect(css).not.toContain("background-color: transparent");
+  });
+
+  it("leaves paginated column dimensions to the renderer", () => {
+    const css = themeCss({ ...baseSettings, layout: "pages" });
+    expect(css).not.toMatch(/(?:^|[;\s])width: 100% !important/);
+    expect(css).not.toContain("overflow-x: hidden");
+    expect(css).not.toContain("padding: 2.5rem");
   });
 });
 
@@ -90,7 +99,7 @@ describe("retintNeutralInk", () => {
     restoreNeutralInk(document);
     const el = document.getElementById("body-ink")!;
     expect(el.getAttribute(RS_INK_ATTR)).toBeNull();
-    expect(el.style.getPropertyValue("color")).toBe("");
+    expect(el.style.getPropertyValue("color")).toBe("rgb(0, 0, 0)");
   });
 });
 

@@ -55,22 +55,72 @@ test("old password pages are removed", async ({ page }) => {
 });
 
 for (const theme of ["light", "dark"] as const) {
-  test(`Google signup fits mobile and desktop in ${theme} mode`, async ({ page }, testInfo) => {
+  test(`Auth pages fit phones, tablets and desktop in ${theme} mode`, async ({
+    page,
+  }, testInfo) => {
     await page.addInitScript((value) => localStorage.setItem("theme", value), theme);
-    for (const width of [375, 1280]) {
+    for (const width of [375, 768, 1024, 1440]) {
       await page.setViewportSize({ width, height: 850 });
-      await page.goto("/sign-up");
-      await expect(page.getByRole("button", { name: "Continue with Google" })).toBeVisible();
-      expect(
-        await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
-      ).toBe(true);
-      await page.screenshot({
-        path: testInfo.outputPath(`signup-${theme}-${width}.png`),
-        fullPage: true,
-      });
+      for (const route of ["sign-in", "sign-up"]) {
+        await page.goto(`/${route}`);
+        await expect(page.locator("html")).toHaveClass(new RegExp(theme));
+        await expect(page.locator("[data-auth-book]")).toHaveCSS(
+          "background-color",
+          "rgb(255, 255, 255)",
+        );
+        await expect(page.getByRole("heading", { level: 1 })).toHaveCSS("color", "rgb(13, 13, 13)");
+        await expect(page.getByRole("region", { name: "About Readshelf" })).toBeVisible({
+          visible: width >= 768,
+        });
+        await expect(page.getByRole("button", { name: "Continue with Google" })).toBeVisible();
+        if (route === "sign-up") {
+          await expect(page.getByRole("checkbox")).toHaveCSS(
+            "background-color",
+            "rgb(255, 255, 255)",
+          );
+          await page.getByRole("checkbox").check();
+          await expect(page.getByRole("checkbox")).toHaveCSS(
+            "background-color",
+            "rgb(240, 148, 79)",
+          );
+          await expect(page.getByRole("button", { name: "Continue with Google" })).toBeEnabled();
+        }
+        expect(
+          await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+        ).toBe(true);
+        await page.screenshot({
+          path: testInfo.outputPath(`${route}-${theme}-${width}.png`),
+          fullPage: true,
+        });
+      }
     }
   });
 }
+
+test("Auth theme choice persists across routes and reloads without hydration errors", async ({
+  page,
+}) => {
+  const errors: Array<string> = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("console", (message) => {
+    if (message.type() === "error") {
+      errors.push(message.text());
+    }
+  });
+  await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 375, height: 667 });
+  await page.goto("/sign-in");
+  await page.getByRole("button", { name: "Toggle color theme" }).click();
+  await expect(page.locator("html")).toHaveClass(/dark/);
+  await page.getByRole("link", { name: "Create an account" }).click();
+  await expect(page.getByRole("heading", { name: "Start your shelf" })).toBeVisible();
+  await expect(page.locator("html")).toHaveClass(/dark/);
+  await page.reload();
+  await expect(page.locator("html")).toHaveClass(/dark/);
+  await page.getByRole("link", { name: "Back to home" }).click();
+  await expect(page.locator("html")).toHaveClass(/dark/);
+  expect(errors.filter((message) => /hydrat|mismatch|uncaught/i.test(message))).toEqual([]);
+});
 
 test("returning from Google never deletes an account without confirmation", async ({
   page,

@@ -5,21 +5,96 @@
 values here (passwords, keys, connection strings) — names and locations only.
 **Related:** `PROGRESS.md` = the exact next step · `DECISIONS.md` = why things are the way they are · `CREDITS.md` = open-source we use.
 
-_Last updated: 2026-12-08 (Google-only auth D103; checks green, PR raised)_
+_Last updated: 2026-12-10 (UI/UX redesign implemented: shared palette foundation, open-book auth spread, reader reference, landing & 404 copy/palette alignment, Library reference, Settings reference, Public showcase reference)_
 
 ---
 
 ## 1. Snapshot
 
+### Legal pages reference — implemented and verified (2026-12-10)
+
+- Implemented the owner's `legal-pages.html` on `/terms`, `/privacy`, and `/report` and `not-found.html` on `not-found.tsx`: minimal public top bar (`Brand`, `ThemeToggle`, `Sign in`), document switcher with orange active indicator (`aria-current="page"`), sticky desktop "On this page" section rail beside a `65ch` paper article surface, highlighted contact callout on `/report` (`NEXT_PUBLIC_ABUSE_EMAIL` configured vs honest unset fallback), restrained missing-volume shelf motif on 404, and quiet footer.
+- Modules: `components/legal/legal-shell.tsx` + `legal-shell.css`, `app/terms/page.tsx`, `app/privacy/page.tsx`, `app/report/page.tsx`, `app/not-found.tsx` + `not-found.css`. No dev-only preview toolbar or extra font dependencies added; existing product copy preserved.
+- Checks: web typecheck and oxlint clean; `smoke.spec.ts` passes across `/terms`, `/privacy`, `/report`, and `404` in light and dark modes with zero horizontal overflow.
+
+### Public showcase reference — implemented and verified (2026-12-10)
+
+- Implemented the owner's `Downloads/public-showcase.html` on `/u/[username]`: minimal public top bar (wordmark, saved-theme toggle, create-your-own-shelf link), profile header with a factual `N books · N finished · N in progress` summary, All / In progress / Finished filter with real counts, 2→3→4 column shelf, four calm paper/stone/slate/linen typographic covers with a spine crease, a finished bookmark ribbon, and a 2px orange progress line with a mono percentage.
+- Privacy unchanged (D095): the public payload stays books + progress only. The shelf renders text, not links — no reading, download, highlight, note, or file affordance exists on the page, and the test suite asserts the shelf contains zero links. Books remain per-book opt-in with the profile off by default.
+- States are real: loading skeletons, `0 books on this shelf` empty, filtered-empty, `Showcase not found` (no retry, since it is a 404), and `Couldn't load showcase` with a working retry that refetches the same query.
+- `generateMetadata` adds a description plus `robots: { index: false }`; the page is not in the proxy matcher, so it works signed out.
+- Modules: `app/u/[username]/page.tsx` (shell, header, footer), `components/showcase/public-showcase.tsx` (query, filter, states), `components/showcase/showcase-cover.tsx` + `public-showcase.css` (covers and shelf grid). The library's cloth `BookCover` had this page as its only usage, so it and the unused `--color-cover-*` tokens were removed; no dependency was added (JetBrains Mono from the reference was replaced by the existing mono token).
+- Checks: web typecheck and oxlint clean; 73 web unit tests; Playwright 35/35 including six new showcase tests (375/768/1024/1440 in both themes with no horizontal overflow, real filter counts, zero shelf links, empty/not-found/error + retry, signed-out theme toggle). Renders inspected at 375/768/1440.
+- Limitations: automated checks mock the public API; no live signed-in account toggled a real showcase, and showcase indexing policy (D104) is still open — the page currently opts out of indexing.
+
+### Reader reference — completion and correction pass (2026-12-10)
+
+- Completing the owner's `Downloads/reader.html` reference on `/read/[id]`. The inherited implementation had type/lint failures, two failing unit tests, and unverified renderer changes.
+- Reader fixes cover EPUB selection typing and null guards, keyboard ownership, publisher font restoration, paginated geometry, self-hosted fonts inside the EPUB iframe, current-versus-furthest progress, passage notes linked to highlights, preserved note drafts on failure, and full mobile tools.
+- PDF fixes include current-page text availability (an image cover does not classify the entire book), bounded navigation, fit width/page, canvas cancellation during zoom, and saved-page restoration while page geometry settles. Display preferences for both formats use existing per-book settings with serialized writes, exit flushing, and visible failure/retry.
+- Added real EPUB/PDF fixture coverage in `e2e/reader.spec.ts` and `reader-fixtures.ts`: the actual rendering engines open generated original-text books; only account/storage/API responses are mocked. No live account or storage changes.
+- Verification complete (2026-12-10): root `npm run typecheck` passed; `oxlint` clean in both `web` and `api`; all 139 unit tests passed (66 API + 73 web); full Playwright suite passed 29/29 (`google-auth`, `library`, `reader`, `settings`, `smoke`), including EPUB/PDF responsive checks at 375/768/1024/1440px in light and dark themes, PDF dark page treatment, Skim progress isolation, passage-note retry, and per-book display restore. Fixed a narrow-screen top-bar middot separator when the location label is hidden. Existing landing/auth/library/settings work is preserved. No new runtime dependency, database change, commit, or deployment.
+
 | Item | State |
 |---|---|
-| Design (12 phases) | Done — decisions through D103 |
+| Design (12 phases) | Done — decisions through D105; redesign in progress; latest auth, Library, and Settings references implemented and verified |
 | Product name | **Readshelf** (D101); repo/Neon project id may stay `book-reading` |
 | Current milestone | **Final pass** 🟡 written — `/terms` `/privacy` `/report` + SECURITY (P007 waived) |
 | Milestone 1–7 code | ✅ all approved |
 | Final pass | 🟡 written 2026-12-08 — awaiting human review |
 | Deferred | Catalog; personal API keys (D098); production deploy |
 | Next | Owner Google OAuth credentials + real login; legal review; hosting/environment decisions |
+
+### Google login `INVALID_ORIGIN` fix (2026-12-10)
+
+- Symptom: "Continue with Google" returned `{ "message": "Invalid origin", "code": "INVALID_ORIGIN" }`.
+- Root cause: `apps/api/.env` defined `WEB_ORIGIN` twice. dotenv keeps the last value, which was the deployed Vercel URL with a trailing slash, so the API running at `localhost:3000` rejected the local origin in Better Auth's origin check (and the literal comparison in the sign-in hook). Production was unaffected — the deployed `sign-in/social` returned a live Google consent URL (200).
+- Fix: `apps/api/src/env.ts` now normalizes `WEB_ORIGIN` to a bare origin (`new URL(value).origin`, dropping path/trailing slash) so a sloppy env value can never break the literal Origin comparison. The duplicate `WEB_ORIGIN` line in `apps/api/.env` is commented out; local dev uses `http://localhost:3000`, and the deployed API keeps getting its value from Render.
+- Verified: normalization for `…vercel.app/` → `…vercel.app`; auth context trusts `http://localhost:3000`; api typecheck, lint and 66 tests pass.
+
+### Library reference implementation (2026-12-10)
+
+- Implemented the supplied `readshelf_library_library.html` on `/library`: real storage summary, title/author search, grid/list views, compact Continue reading, neutral typographic covers, orange progress, always-visible menus, and actual empty/loading/error/quota states.
+- Shared shell now uses a 248px desktop / 216px tablet sidebar with active tick, theme-aware surfaces, solid mobile top bar, shared theme switch and navigation sheet. Only existing Library/Settings routes are shown; no demo state toolbar or fake Notes route.
+- Retained reading, reading logs, downloads, metadata editing, confirmed deletion and the existing upload pipeline. Upload dialogs fit short phones, announce failures/completion and block closure/repeat submission in flight. Existing rights acknowledgement retained.
+- `GET /books` adds `currentPosition` and `progressUpdatedAt` from the existing progress relation so resume chooses the latest saved position across devices. The query remains user-scoped; no database migration or progress-write changes. Rename cache updates retain resume data.
+- Modules: `library-view.tsx` orchestrates query state/search/view/resume; `book-grid.tsx` retains actions and renders either shelf layout; `shelf-cover.tsx` + `library.css` implement reference visuals. Shared `app-shell.tsx` owns navigation. No added dependencies.
+- Checks: root typecheck passed; web/API lint passed; all 130 unit tests passed (66 API + 64 web). Six new Library browser tests passed, and 12 auth/public smoke regressions passed. Grid and list checked at 375/768/1024/1440px in both themes with no horizontal overflow; rendered desktop/tablet/mobile and upload samples inspected. Search, edit, download, delete confirmation, upload validation/pending/success/failure, retry, empty/loading/quota and mobile menu focus tested with API fixtures.
+- Limitations: automated uploads/session/book data were mocked; no live Google login or storage mutation was performed. Repository-wide lint also checks `docs/design/render-mockups.mjs` and currently fails on its pre-existing style issues; application workspace lint is clean. Unrelated API env changes already in the working tree were preserved.
+
+### Settings reference implementation (2026-12-10)
+
+- Implemented the supplied Settings reference on `/settings`: header, sticky desktop section nav beside a 640px column, wrapping section links below `lg`, and sections Account, Reading, Appearance, Devices, Integrations, and Danger zone. Existing Library/sidebar/mobile shell, focus rings, theme tokens, and routes are unchanged.
+- Account keeps real Google identity, verification state, storage meter, and member date, shows name and email as read-only values, and retains the existing public-shelf controls (enable toggle, address, per-book visibility).
+- Reading is connected to the existing `GET/PUT /api/v1/settings/reading` defaults (not decorative): paper theme, font size, and line spacing save immediately with pending/saved/error-and-retry states, and the preview reflects the saved values. The reader now opens reflowable EPUBs with the account defaults; changes inside a book debounce-save as a per-book override through the existing `GET/PUT /books/:id/settings`, and per-book settings win over global defaults. No migration or API change.
+- Appearance uses the saved `next-themes` preference for Light/Dark/Match system and explains that app appearance is separate from the book paper theme. Devices keeps the real device list, identifies this browser, revokes others, and keeps the home-screen install guidance. Integrations stays collapsed by default in a native accessible `<details>` disclosure with the real webhook create/test/delete controls and one-time secret display. Danger zone stays last, keeps Google reauth plus typed-email confirmation, and never deletes on redirect.
+- Modules: `settings-ui.tsx` (section/panel/row/segmented/switch primitives), `account-panel.tsx`, `reading-panel.tsx`, `appearance-panel.tsx`, `devices-panel.tsx`; `lib/reader-preferences.ts` parses/serializes the stored EPUB display shape; `tests/reader-preferences.test.ts`.
+- Checks: web typecheck and oxlint clean; 69 web unit tests; Playwright 23/23 including five new Settings tests (375/768/1024/1440 in both themes with no horizontal overflow, reading save + preview, theme persistence, devices/revoke, collapsed disclosure, deletion dialog Escape). Renders inspected; controls stack on phones with 44px targets. Not committed or deployed.
+- Limitations: automated Settings tests use mocked API fixtures; no live Google session or real device save was performed. Reading defaults apply to reflowable EPUBs; PDFs keep their own layout and zoom.
+
+### Auth reference implementation (2026-12-10)
+
+- Implemented the owner's supplied open-book HTML on `/sign-in` and `/sign-up`: 960px spread, subtle spine and page edges, orange ribbon, editorial left page, compact wordmark/rule and outlined Google button. Mobile uses one white page up to 420px.
+- Book-local colors keep text, checkbox, focus, disabled actions, and errors readable in both app themes. Outside canvas and labeled theme switch follow the shared saved preference; the book stays white. Existing fonts retained.
+- Preserved safe return destinations, real OAuth, explicit signup consent, inline errors and pending lock. Legal links use real routes. No demo tabs, fake auth, new dependencies, commit or deployment.
+- Code: `components/auth/auth-book.tsx` + namespaced `auth-book.css` for geometry/colors; `google-sign-in-form.tsx` for the form; shared `theme-toggle.tsx` for theme choice. Namespaced CSS avoids the current all-CSS Turbopack loader's missing CSS-module exports.
+- Verification: web lint/typecheck and auth + public smoke Playwright 12/12. Both auth routes checked at 375/768/1024/1440px in light and dark with no horizontal overflow, white paper/dark headings, consent styling and gating. Theme persists through auth navigation, reload and landing without hydration errors. Mobile/tablet/desktop renders inspected, including 375x667 scrolling.
+- Limitation: automated OAuth responses were mocked; no real Google consent/session round trip performed in this UI slice.
+
+### UI/UX design handoff (2026-12-10)
+
+- Created `docs/DESIGN_PLAN.md`: confirmed requirements versus proposed details, auth book geometry/copy/states, responsive/dark behavior, landing/library/reader/settings/supporting pages, SEO, file map, build order, and acceptance checks.
+- D105 records open-book auth, books/cross-device positioning, and the confirmed reader defaults. Updated `apps/web/PRODUCT.md`; auth/marketing copy leads with reading rather than file-format names.
+- Created `docs/design/mockups.html` and `render-mockups.mjs`; seven PNG previews cover desktop sign-in/sign-up, mobile sign-up, dark auth, landing, desktop study, and mobile reader. These are authored HTML/CSS previews with embedded existing project fonts, not AI-generated images or application screenshots.
+- Prototype-only verification: 40 view/theme/width combinations without horizontal overflow, no JavaScript errors, and working preview consent gating. Application tests were not rerun because application source was not changed.
+- Next: review visuals, then implement foundation plus auth when requested. Catalog/API keys remain deferred. Existing app tokens and house skill still need the planned migration.
+
+### Impeccable initialization (2026-12-10)
+
+- Target: `apps/web`, the repository's only UI workspace. Created `apps/web/PRODUCT.md` with confirmed product context; the owner selected equal priority for reading and studying (D104).
+- Configured `apps/web/.impeccable/live/config.json` for the existing Next.js root layout. Impeccable's CSP detector reported no policy signals; no source/security changes or live session were started.
+- Updated `PRODUCT.md` and D104 to the owner's reference-image palette: orange `#F0944F`, near-black `#0D0D0D`, and light gray `#EFF0F3`, superseding cobalt blue. Mobile, tablet and desktop support, stronger reading usability, and useful public SEO pages remain priorities. UI implementation and `DESIGN.md` are outside this documentation update.
+- Context separates existing functionality from proposed SEO/settings routes and preserves catalog/API-key deferrals. No build-path preference was stored and no application code changed.
 
 ### Google-only auth change (D103)
 
@@ -105,6 +180,9 @@ Status keys: ✅ done · 🟡 written, awaiting human review · ⬜ not started
 | 2026-12-08 | Reader key fixes + device-race fix: typecheck, lint, api 66 + web 64 unit, Playwright 11/11 | ✅ green |
 | 2026-12-08 | CI Playwright flake: `/settings` heading assertion got the default 5s on a cold dev server; raised that one wait to 15s | ✅ rerun of same commit green |
 | 2026-12-09 | PR #8 merged. Beta deploy prep: `render.yaml` (API on Render Free) + DEPLOYMENT.md section for the chosen free stack (Neon Postgres, Cloudflare R2 files, Vercel web) | ⏳ configs written; deployment needs owner accounts/secrets |
+| 2026-12-10 | UI redesign pass 2 (impeccable critique): auth book with tighter left plate, larger type, single-tone binding seam, Back to home link; landing rebuilt around one open-book passage with highlight and note, three plain pillars, shelf row, final CTA; 404 copy. Checks: typecheck, oxlint, impeccable detect (0 findings on changed files), Playwright 11/11, 64 unit tests; reader docked annotations panel verified against mocked API (stays open after jump) at 1440px and sheet at 390px | ✅ green; not yet reviewed by owner |
+| 2026-12-10 | UI redesign pass 3 (de-boxed): removed card frames, borders, and outlined controls from landing and auth; pill buttons; auth book uses paper shadow only, mobile has no page surface; text uses theme tokens. Checks: typecheck, oxlint, impeccable detect (0 findings), Playwright 11/11 (one settings test was flaky on cold compile and passes on rerun) | ✅ green; not yet reviewed by owner |
+| 2026-12-10 | Settings reference: real reading defaults wired to the reader (global + per-book override), real account/showcase/devices/webhooks retained, appearance uses saved theme, collapsed integrations disclosure, restrained danger zone. Checks: web typecheck/lint, 69 web unit tests, Playwright 23/23 (5 new Settings tests), 375/768/1024/1440 both themes | ✅ green; not committed or deployed; owner review pending |
 
 Not verified yet: a human completing Google consent and landing signed in (needs a real Google account in the browser); full browser click-through of upload → open reader → save/restore; cleanup job on its 5-minute timer.
 
@@ -172,6 +250,7 @@ The API maps Neon's names onto its own (`apps/api/src/load-env.ts`): `DATABASE_U
 | ~~Better Auth couldn't determine the client IP behind the Next.js proxy; clients could fake `X-Forwarded-For`~~ | **Fixed 2026-11-25 (module 3):** `proxy.ts` strips client `X-Forwarded-For` on `/api` (kept on Vercel); Express resolves one IP and passes it as `x-client-ip` to Better Auth | Verified: faked IPs share the real client's 5/min login limit (429 + retry-after) |
 | ~~"You reached … on Android" banner on a single-device account; duplicate Device rows~~ | **Fixed 2026-12-08:** the app-shell devices query and the reader sync poll both called `ensureDeviceRegistered` before either stored an id, so two POSTs created two Device rows for one browser; the poll then matched the *other* row and blamed the user's own page turns. Registration is now a single shared in-flight request, and the poll skips the banner until the self device id is known or when a row has no attribution (`use-sync-poll.ts`) | Covered by `apps/web/tests/device-registration.test.ts`; the duplicate row created during testing was deleted (all Device relations are `onDelete: SetNull`) |
 | ~~Arrow keys did nothing in the readers' Scroll mode~~ | **Fixed 2026-12-08:** the key handler returned early unless mode was `pages`, and EPUB keys pressed inside the book iframe never bubbled to the window listener. Arrow/Page/Home/End now scroll the stage (PDF) or the chapter's real scroller (EPUB), and the iframe gets its own `keydown` handler | Covered by `apps/web/tests/reader-keys.test.ts`; shared logic in `components/reader/reader-keys.ts` |
+| ~~Google sign-in failed locally with `{"message":"Invalid origin","code":"INVALID_ORIGIN"}`~~ | **Fixed 2026-12-10:** a duplicated `WEB_ORIGIN` in `apps/api/.env` (last value wins in dotenv) pointed the local API at the Vercel URL, so Better Auth's origin check rejected `http://localhost:3000`. `env.ts` now normalizes `WEB_ORIGIN` to a bare origin, and only one `WEB_ORIGIN` line remains active in `.env` | Restart the API after editing `.env` (`node --watch` does not watch env files), then sign in from `http://localhost:3000` — `http://127.0.0.1:3000` is a different origin and is still rejected by design |
 | ~~`pg` SSL-mode notice for `sslmode=require`~~ | **Fixed 2026-11-25:** `db.ts` asks for `verify-full` explicitly (same secure behaviour) | — |
 | ~~`npm run dev`: API never started (`tsx watch` hung silently on this PC; web showed `ECONNREFUSED :4000`)~~ | **Fixed 2026-11-25:** API `dev` script is now `node --watch --import tsx src/index.ts` (Node's own watcher + tsx loader) | Verified: starts in ~2 s, restarts on file change. One-shot `tsx scripts/…` commands still work |
 | ~~Dev console: Next.js 16 instant-nav warning for `/library`~~ | **Fixed 2026-11-27:** `export const instant = false` on library page | — |

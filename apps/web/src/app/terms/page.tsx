@@ -1,56 +1,79 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { LegalSection, LegalShell } from "@/components/legal/legal-shell";
 
-export const metadata: Metadata = { title: "Terms of use" };
+export const metadata: Metadata = {
+  title: "Terms of use",
+  description: "Plain-English rules for storing and reading books on Readshelf.",
+};
+
+const SECTIONS = [
+  { id: "private-library", title: "Your library is private" },
+  { id: "upload-rights", title: "Only upload what you may store" },
+  { id: "limits", title: "Limits" },
+  { id: "public-showcase", title: "Optional public showcase" },
+  { id: "integrations", title: "Integrations" },
+  { id: "complaints", title: "Complaints and takedowns" },
+  { id: "deleting-account", title: "Deleting your account" },
+  { id: "acceptable-use", title: "Acceptable use" },
+] as const;
+
+const inlineLinkClass =
+  "text-foreground font-medium underline decoration-[var(--border)] underline-offset-[3px] transition-colors hover:decoration-current";
 
 /** Product terms from locked decisions (D011, D068, D094, D095). */
 export default function TermsPage() {
   return (
-    <LegalShell title="Terms of use">
-      <LegalSection title="Your library is private">
+    <LegalShell
+      current="terms"
+      title="Terms of use"
+      subtitle="Plain-English rules for keeping your personal books, notes, and reading progress on Readshelf."
+      sections={SECTIONS}
+    >
+      <LegalSection id="private-library" title="Your library is private">
         <p>
           Files you upload are visible only to your account. There is no file sharing, no public
           download links to your books, and no search across other people&apos;s uploads.
         </p>
       </LegalSection>
-      <LegalSection title="Only upload what you may store">
+      <LegalSection id="upload-rights" title="Only upload what you may store">
         <p>
           Upload only PDF or EPUB files you own or have the right to keep. Password-protected or
           DRM-locked files are not accepted. You confirm this when you upload.
         </p>
       </LegalSection>
-      <LegalSection title="Limits">
+      <LegalSection id="limits" title="Limits">
         <p>PDF and EPUB only, up to 50 MB per file and 250 MB per account (product quotas).</p>
       </LegalSection>
-      <LegalSection title="Optional public showcase">
+      <LegalSection id="public-showcase" title="Optional public showcase">
         <p>
           A public profile is off by default. If you turn it on and pick books, visitors can see
           those titles, covers, and reading progress — not your files, highlights, or notes.
         </p>
       </LegalSection>
-      <LegalSection title="Integrations">
+      <LegalSection id="integrations" title="Integrations">
         <p>
           You may register HTTPS webhooks to receive activity notifications on a URL you control.
           You are responsible for that endpoint and for keeping any signing secret private.
         </p>
       </LegalSection>
-      <LegalSection title="Complaints and takedowns">
+      <LegalSection id="complaints" title="Complaints and takedowns">
         <p>
           If you believe content infringes your rights, use{" "}
-          <a className="text-primary hover:underline" href="/report">
+          <Link className={inlineLinkClass} href="/report">
             Report content
-          </a>
+          </Link>
           . Valid complaints lead to removal; accounts with repeated valid complaints may be
           disabled.
         </p>
       </LegalSection>
-      <LegalSection title="Deleting your account">
+      <LegalSection id="deleting-account" title="Deleting your account">
         <p>
           You can delete your account from Settings after signing in again with Google and
           confirming the account. Your files and reading data are removed from the service.
         </p>
       </LegalSection>
-      <LegalSection title="Acceptable use">
+      <LegalSection id="acceptable-use" title="Acceptable use">
         <p>
           Do not use the service to redistribute copyrighted books, attack other systems (including
           via webhooks), or bypass security controls. We may disable accounts that abuse the

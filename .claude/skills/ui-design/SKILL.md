@@ -16,13 +16,15 @@ titles, the reader) carries the personality; chrome stays out of the way. Reader
 - **Aceternity UI**: only for marketing/showcase moments, never inside the reader or app chrome
 - Every new open-source component/library → add a row to `CREDITS.md` (name, link, license, where used)
 
-## Tokens (see `apps/web/src/app/globals.css`)
+## Tokens (see `apps/web/src/app/globals.css` and `docs/DESIGN_PLAN.md`)
 
-- **Neutrals:** one warm "paper" ramp (`--background`, `--card`, `--muted`, `--border`) — no pure white, no cool grays
-- **Text roles:** `foreground` (ink), `muted-foreground` (secondary), and the accent for links only
-- **Accent:** one deep library green (`--primary`). Use it rarely: primary button, focus ring, links, the progress bar
+- **Palette (D104):** near-black `#0D0D0D` (main ink / dark app ground), light gray `#EFF0F3` (light app ground / light text on dark), single brand accent orange `#F0944F` (`--brand-accent`)
+- **Primary action:** near-black with light text in light mode; reversed in dark mode (`--primary` / `--primary-foreground`)
+- **Accent (`#F0944F`):** bookmark ribbon, selected control detail, progress, restrained emphasis. Never use orange for small text on light gray or white; use near-black text on orange
+- **Links & focus:** underlined ink on light surfaces; dark focus ring on light backgrounds, orange/light ring on dark backgrounds
+- **Auth book:** white pages intentionally stay light even on a dark app background; scope text/border/focus tokens to the book
 - **Danger:** `--destructive` only for destructive actions
-- **Radius:** small (`--radius` ≈ 6px); nest radii (inner = outer − padding); hairline borders over shadows
+- **Radius:** small (`--radius` = 6px; input 4px, button 6px, dialog/sheet 8px); hairline borders over shadows
 - **Fonts:** `font-serif` = Literata (book titles, page headings); `font-sans` = Source Sans 3 (UI)
 
 ## Do

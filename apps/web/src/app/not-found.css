@@ -1,0 +1,104 @@
+/*
+ * Not found (`404`) — restrained book-shelf motif with one empty dashed slot.
+ * Colors come from the shared tokens; the orange ribbon is the accent's only job.
+ */
+
+.notfound-card {
+  width: 100%;
+  max-width: 560px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--card);
+  padding: 40px 36px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.notfound-shelf {
+  display: inline-flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 5px;
+  padding: 0 14px 6px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 24px;
+}
+
+.notfound-spine {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  width: 14px;
+  padding: 6px 0;
+  border: 1px solid var(--border);
+  border-radius: 2px 2px 1px 1px;
+  background: color-mix(in oklab, var(--muted) 45%, var(--card));
+}
+
+.notfound-spine::before,
+.notfound-spine::after {
+  content: "";
+  display: block;
+  height: 1px;
+  margin: 0 3px;
+  background: var(--border);
+}
+
+.notfound-spine-tall {
+  height: 56px;
+}
+
+.notfound-spine-marked {
+  height: 52px;
+}
+
+.notfound-spine-med {
+  height: 48px;
+}
+
+.notfound-spine-short {
+  height: 42px;
+}
+
+.notfound-ribbon {
+  position: absolute;
+  top: -1px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 4px;
+  height: 11px;
+  background: var(--brand-accent);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 76%, 0 100%);
+}
+
+.notfound-missing {
+  width: 16px;
+  height: 52px;
+  border: 1px dashed var(--muted-foreground);
+  border-radius: 2px 2px 1px 1px;
+  background: transparent;
+  opacity: 0.65;
+}
+
+@media (max-width: 480px) {
+  .notfound-card {
+    padding: 28px 20px;
+  }
+
+  .notfound-shelf {
+    margin-bottom: 18px;
+  }
+}
+
+@media (max-height: 680px) and (max-width: 480px) {
+  .notfound-card {
+    padding: 22px 18px;
+  }
+
+  .notfound-shelf {
+    margin-bottom: 14px;
+  }
+}

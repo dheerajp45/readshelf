@@ -1321,7 +1321,43 @@ Format:
 
 ---
 
+## D104 — Redesign identity, responsive coverage, and equal reading/study priority
+
+- **Status:** approved by human in the redesign discussion; reader priority and revised reference-image palette confirmed 2026-12-10
+- **Date:** 2026-12-10
+- **Choice:**
+  - Use the owner's reference-image palette: orange `#F0944F` as the restrained brand accent, near-black `#0D0D0D` as the dark foundation, and light gray `#EFF0F3` as the light foundation. This supersedes the cobalt-blue proposal and the earlier warm-paper/green direction. Preserve accessible text contrast and separate book themes.
+  - Reading books comfortably and studying with highlights/notes have **equal priority**. Both must be easy to use across mobile, tablet, and desktop.
+  - Improve reader usability while preserving PDF/EPUB differences, Read/Skim, saved progress, annotations, and sync semantics.
+  - Public acquisition work should include useful SEO content; final keywords, feature-page routes, and showcase indexing policy still need definition.
+- **Scope:** Record durable context in `apps/web/PRODUCT.md` through Impeccable initialization. UI implementation follows in scoped design work; the existing house skill and tokens are not yet migrated. Catalog and personal API keys remain deferred.
+- **Why:** The owner selected the orange/near-black/light-gray reference palette after rejecting cobalt blue; requested full device support, a substantially better reader, and discoverable public pages; explicitly chose equal reading and studying priority.
+
+---
+
+## D105 — Open-book authentication, reading-first messaging, and confirmed reader behavior
+
+- **Status:** approved requirements from the owner; exact mockup pixels remain proposed for review
+- **Date:** 2026-12-10
+- **Choice:**
+  - Sign-in/sign-up are one open-book spread: left page explains the product; right page contains Google authentication. Mobile becomes one page. Preserve D103 consent and OAuth behavior.
+  - Position Readshelf around reading books and continuing across devices. File-format names remain in useful compatibility/control guidance, not the primary marketing/auth pitch. Earlier PDF/EPUB-focused SEO route ideas remain unapproved.
+  - Reading and studying retain equal priority (D104). Annotations open beside the book on demand and remain open during desktop/wide-tablet studying. Mobile defaults to vertical scroll, with page turning available.
+  - Produce a detailed repository design handoff and review visuals before implementation. First implementation slice: shared foundation and auth, followed by the confirmed reader plan.
+- **Artifacts:** `docs/DESIGN_PLAN.md`, `docs/design/mockups.html`, and `docs/design/previews/`; product context in `apps/web/PRODUCT.md`.
+- **Boundaries:** mockups use illustrative content and no backend connection. No application implementation, new auth provider, catalog, API keys, deployment, or commit is authorized by producing the plan. Existing privacy and reader progress rules remain binding.
+
+- **Implementation approval, 2026-12-10:** owner supplied `readshelf_sign_in_sign_up_open_book_spread.html` and asked to build both auth pages with consistent dark mode and responsive checks. Adopt the white book in both themes, single paper page on mobile, orange ribbon, stacked edges, compact wordmark, sans auth heading, and outlined Google action. Retain existing Literata / Source Sans 3. Use real OAuth/legal routes instead of reference demo interactions. This approval supersedes the earlier planning-only boundary for auth; unrelated scope remains deferred.
+
+- **Library reference approval, 2026-12-10:** owner supplied `readshelf_library_library.html` and requested implementation. Adopt its responsive sidebar/shelf, search, grid/list views, compact resume strip, neutral covers, orange progress, touch-accessible menus and theme-aware states. Keep real existing actions and omit demo controls/placeholder navigation. Resume uses the existing server-saved position and progress timestamp exposed additively on `GET /books`; no progress-write or schema changes.
+
+- **Public showcase reference approval, 2026-12-10:** owner supplied `public-showcase.html` and requested implementation. Adopt its minimal public top bar (wordmark, theme toggle, create-your-own-shelf link), profile header with a real factual summary, All / In progress / Finished filter, four calm paper-tone typographic covers, per-book progress line, and honest empty/not-found/error states. Keep D095 exactly as decided: profile off by default, per-book opt-in, books + progress only, and no files, highlights, notes, downloads, or in-app links from the public page. The reference's dev-only state switcher, mock data, and JetBrains Mono dependency are excluded; dates/percentages use the existing mono token. Public covers use dedicated `showcase-cover` styles instead of the library's cloth `BookCover`, whose only remaining usage was this page, so that component and its cloth tokens were removed. `robots: noindex` keeps a switchable shelf out of search results (showcase indexing policy remains open under D104).
+
+---
+
 ## Pending decisions (not locked)
+
+Reader implementation authorization (2026-12-10, D105): the owner supplied `Downloads/reader.html`, requested its implementation, and then requested completion and corrections. Adopt its compact reader chrome, single auxiliary panel, restrained annotation rows, display controls, current/furthest progress footer, and mobile reader tools. Keep real PDF.js/epub.js rendering, existing API contracts and Read/Skim semantics. The reference's demo controls, invented book content, and simulated saves are excluded from production. Fit width/page is included in this approved reader slice. No commit or deployment requested.
 
 | ID | Topic | When |
 |---|---|---|

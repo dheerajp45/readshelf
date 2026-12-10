@@ -16,11 +16,19 @@ import type { Book } from "@/lib/api";
 import { useDeleteBook } from "@/lib/queries";
 
 /** Delete = file + everything attached to it (D032). Said plainly before it happens. */
-export function DeleteBookDialog({ book, onOpenChange }: { book: Book | null; onOpenChange: (open: boolean) => void }) {
+export function DeleteBookDialog({
+  book,
+  onOpenChange,
+}: {
+  book: Book | null;
+  onOpenChange: (open: boolean) => void;
+}) {
   const remove = useDeleteBook();
 
   async function confirm() {
-    if (!book || remove.isPending) {return;}
+    if (!book || remove.isPending) {
+      return;
+    }
     try {
       await remove.mutateAsync(book.id);
       toast.success(`Deleted "${book.title}".`);
@@ -32,12 +40,14 @@ export function DeleteBookDialog({ book, onOpenChange }: { book: Book | null; on
 
   return (
     <AlertDialog open={book !== null} onOpenChange={onOpenChange}>
-      <AlertDialogContent>
+      <AlertDialogContent className="library-dialog">
         <AlertDialogHeader>
-          <AlertDialogTitle className="font-serif text-xl font-medium">Delete this book?</AlertDialogTitle>
+          <AlertDialogTitle className="font-serif text-xl font-medium">
+            Delete this book?
+          </AlertDialogTitle>
           <AlertDialogDescription>
-            &ldquo;{book?.title}&rdquo; and its file will be removed from your library, along with any progress,
-            highlights and notes for it. This can&apos;t be undone.
+            &ldquo;{book?.title}&rdquo; and its file will be removed from your library, along with
+            any progress, highlights and notes for it. This can&apos;t be undone.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

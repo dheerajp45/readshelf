@@ -17,10 +17,16 @@ import type { Book } from "@/lib/api";
 import { useRenameBook } from "@/lib/queries";
 
 /** Title and author are editable; page totals are not (D033, D034). */
-export function EditBookDialog({ book, onOpenChange }: { book: Book | null; onOpenChange: (open: boolean) => void }) {
+export function EditBookDialog({
+  book,
+  onOpenChange,
+}: {
+  book: Book | null;
+  onOpenChange: (open: boolean) => void;
+}) {
   return (
     <Dialog open={book !== null} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="library-dialog sm:max-w-md">
         {book ? <EditForm key={book.id} book={book} onDone={() => onOpenChange(false)} /> : null}
       </DialogContent>
     </Dialog>
@@ -33,7 +39,9 @@ function EditForm({ book, onDone }: { book: Book; onDone: () => void }) {
 
   async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (rename.isPending) {return;}
+    if (rename.isPending) {
+      return;
+    }
     const form = new FormData(event.currentTarget);
     const title = String(form.get("title")).trim();
     const author = String(form.get("author")).trim();
@@ -57,8 +65,22 @@ function EditForm({ book, onDone }: { book: Book; onDone: () => void }) {
         <DialogTitle className="font-serif text-xl font-medium">Edit details</DialogTitle>
         <DialogDescription>Change how this book appears in your library.</DialogDescription>
       </DialogHeader>
-      <Field id="title" name="title" label="Title" defaultValue={book.title} maxLength={300} required autoFocus />
-      <Field id="author" name="author" label="Author" defaultValue={book.author ?? ""} maxLength={300} />
+      <Field
+        id="title"
+        name="title"
+        label="Title"
+        defaultValue={book.title}
+        maxLength={300}
+        required
+        autoFocus
+      />
+      <Field
+        id="author"
+        name="author"
+        label="Author"
+        defaultValue={book.author ?? ""}
+        maxLength={300}
+      />
       <FormError message={error} />
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone}>

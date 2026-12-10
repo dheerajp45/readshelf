@@ -41,7 +41,7 @@ export function useRenameBook() {
       api<{ book: Book }>(`/books/${id}`, { method: "PATCH", body: { title, author } }),
     onSuccess: ({ book }) => {
       queryClient.setQueryData<Array<Book>>(queryKeys.books, (books) =>
-        books?.map((b) => (b.id === book.id ? book : b)),
+        books?.map((b) => (b.id === book.id ? { ...b, ...book } : b)),
       );
     },
   });

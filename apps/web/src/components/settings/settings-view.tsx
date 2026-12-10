@@ -1,181 +1,240 @@
 "use client";
 
-import { useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
-import { BadgeCheck, Loader2 } from "lucide-react";
-import { toast } from "sonner";
+import { useEffect, useState } from "react";
+import { ChevronDown } from "lucide-react";
+import { AccountPanel } from "@/components/settings/account-panel";
+import { AppearancePanel } from "@/components/settings/appearance-panel";
 import { DeleteAccountDialog } from "@/components/settings/delete-account-dialog";
+import { DevicesPanel } from "@/components/settings/devices-panel";
 import { IntegrationsPanel } from "@/components/settings/integrations-panel";
-import { ShowcasePanel } from "@/components/settings/showcase-panel";
-import { Button } from "@/components/ui/button";
+import { ReadingPanel } from "@/components/settings/reading-panel";
+import {
+  SettingsPanel,
+  SettingsRow,
+  SettingsSection,
+} from "@/components/settings/settings-ui";
 import { Skeleton } from "@/components/ui/skeleton";
-import { api } from "@/lib/api";
-import { readStoredDeviceId } from "@/lib/device";
-import { formatBytes, formatDate } from "@/lib/format";
-import { queryKeys, useDevices, useMe } from "@/lib/queries";
+import { useMe } from "@/lib/queries";
+import { cn } from "@/lib/utils";
 
-export function SettingsView() {
-  const me = useMe();
+const SECTIONS = [
+  { id: "settings-account", label: "Account" },
+  { id: "settings-reading", label: "Reading" },
+  { id: "settings-appearance", label: "Appearance" },
+  { id: "settings-devices", label: "Devices" },
+  { id: "settings-integrations", label: "Integrations" },
+  { id: "settings-danger", label: "Danger zone" },
+] as const;
 
-  return (
-    <div className="max-w-2xl">
-      <h1 className="font-serif text-[28px] leading-tight font-medium">Settings</h1>
+function useActiveSection() {
+  const [active, setActive] = useState<string>(SECTIONS[0].id);
+  useEffect(() => {
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      let current: string = SECTIONS[0].id;
+      for (const section of SECTIONS) {
+        const element = document.getElementById(section.id);
+        if (element && element.getBoundingClientRect().top <= 160) {
+          current = section.id;
+        }
+      }
+      setActive(current);
+    };
+    const onScroll = () => {
+      if (!frame) {
+        frame = window.requestAnimationFrame(update);
+      }
+    };
+    update();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      if (frame) {
+        window.cancelAnimationFrame(frame);
+      }
+    };
+  }, []);
 
-      <Section title="Account" description="Your Google account.">
-        {me.data ? (
-          <dl className="grid gap-4 text-sm sm:grid-cols-[140px_1fr]">
-            <dt className="text-muted-foreground">Name</dt>
-            <dd>{me.data.user.name}</dd>
-            <dt className="text-muted-foreground">Email</dt>
-            <dd className="flex items-center gap-1.5">
-              {me.data.user.email}
-              {me.data.user.emailVerified ? (
-                <span className="text-primary inline-flex items-center gap-1 text-[13px]">
-                  <BadgeCheck className="size-4" /> Confirmed
-                </span>
-              ) : null}
-            </dd>
-            <dt className="text-muted-foreground">Member since</dt>
-            <dd>{formatDate(me.data.user.createdAt)}</dd>
-            <dt className="text-muted-foreground">Storage</dt>
-            <dd>
-              {formatBytes(me.data.library.usedBytes)} of {formatBytes(me.data.library.quotaBytes)}{" "}
-              used
-            </dd>
-          </dl>
-        ) : (
-          <Skeleton className="h-28 w-full" />
-        )}
-      </Section>
-
-      <Section
-        title="Devices"
-        description="Browsers signed in for sync. Revoke one you no longer use (D048)."
-      >
-        <DevicesList />
-      </Section>
-
-      <Section
-        title="Install app"
-        description="Readshelf can sit on your home screen like an app. Book files still need the network — we don't store PDFs or EPUBs offline."
-      >
-        <p className="text-muted-foreground text-sm">
-          In Chrome or Edge on this device, open the browser menu and choose{" "}
-          <span className="text-foreground">Install app</span> or{" "}
-          <span className="text-foreground">Add to Home screen</span>. On iPhone/iPad use Share →
-          Add to Home Screen.
-        </p>
-      </Section>
-
-      <Section
-        title="Showcase"
-        description="Optional public page at /u/your_name. Off until you turn it on; each book is opt-in."
-      >
-        <ShowcasePanel />
-      </Section>
-
-      <Section
-        title="Integrations"
-        description="Webhooks notify your own HTTPS URL when reading activity happens. Personal API keys are not in V1."
-      >
-        <IntegrationsPanel />
-      </Section>
-
-      <Section
-        title="Delete account"
-        description="Removes your books, their files, and everything you've saved. This can't be undone."
-        danger
-      >
-        {me.data ? <DeleteAccountDialog email={me.data.user.email} /> : null}
-      </Section>
-    </div>
-  );
+  return [active, setActive] as const;
 }
 
-function Section({
-  title,
-  description,
-  danger,
-  children,
+function SectionNavLink({
+  id,
+  label,
+  active,
+  mobile,
+  onSelect,
 }: {
-  title: string;
-  description: string;
-  danger?: boolean;
-  children: React.ReactNode;
+  id: string;
+  label: string;
+  active: boolean;
+  mobile?: boolean;
+  onSelect: (id: string) => void;
 }) {
   return (
-    <section className="mt-10 border-t pt-8">
-      <h2 className={danger ? "text-destructive font-medium" : "font-medium"}>{title}</h2>
-      <p className="text-muted-foreground mt-1 mb-6 text-sm">{description}</p>
-      {children}
-    </section>
+    <a
+      href={`#${id}`}
+      aria-current={active ? "location" : undefined}
+      onClick={() => onSelect(id)}
+      className={cn(
+        "focus-visible:ring-ring relative inline-flex min-h-11 items-center rounded-md text-[14px] font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none",
+        mobile ? "px-3" : "w-full px-3.5",
+        active
+          ? "text-foreground"
+          : "text-muted-foreground hover:text-foreground",
+        mobile && active ? "bg-card shadow-sm" : "",
+      )}
+    >
+      {!mobile && active ? (
+        <span
+          aria-hidden="true"
+          className="bg-brand-accent absolute left-0 top-1/2 h-4 w-[3px] -translate-y-1/2 rounded-r-[2px]"
+        />
+      ) : null}
+      {label}
+    </a>
   );
 }
 
-function DevicesList() {
-  const queryClient = useQueryClient();
-  const devicesQuery = useDevices();
-  const [busyId, setBusyId] = useState<string | null>(null);
-  const selfId = readStoredDeviceId();
-  const devices = devicesQuery.data;
+function DangerZone() {
+  const me = useMe();
+  return (
+    <SettingsPanel>
+      <SettingsRow
+        label="Delete account"
+        description="Permanently deletes your account, uploaded books, reading progress, highlights, bookmarks, notes, devices, and webhooks."
+      >
+        {me.data ? (
+          <DeleteAccountDialog email={me.data.user.email} />
+        ) : (
+          <Skeleton className="h-11 w-36" />
+        )}
+      </SettingsRow>
+    </SettingsPanel>
+  );
+}
 
-  async function revoke(id: string) {
-    if (busyId) {
-      return;
-    }
-    setBusyId(id);
-    try {
-      await api(`/devices/${id}`, { method: "DELETE" });
-      toast.success("Device revoked.");
-      await queryClient.invalidateQueries({ queryKey: queryKeys.devices });
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Couldn't revoke that device.");
-    } finally {
-      setBusyId(null);
-    }
-  }
-
-  if (devicesQuery.isPending) {
-    return <Skeleton className="h-20 w-full" />;
-  }
-  if (devicesQuery.isError) {
-    return (
-      <p className="text-destructive text-sm">
-        {devicesQuery.error instanceof Error
-          ? devicesQuery.error.message
-          : "Couldn't load devices."}
-      </p>
-    );
-  }
-  if (!devices || devices.length === 0) {
-    return <p className="text-muted-foreground text-sm">No devices registered yet.</p>;
-  }
+export function SettingsView() {
+  const [active, setActive] = useActiveSection();
 
   return (
-    <ul className="divide-y rounded-md border">
-      {devices.map((d) => (
-        <li key={d.id} className="flex items-center justify-between gap-3 px-3 py-3 text-sm">
-          <div className="min-w-0">
-            <p className="truncate font-medium">
-              {d.label}
-              {d.id === selfId ? (
-                <span className="text-muted-foreground ml-2 text-xs font-normal">This browser</span>
-              ) : null}
-            </p>
-            <p className="text-muted-foreground text-xs">Last seen {formatDate(d.lastSeenAt)}</p>
-          </div>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            disabled={busyId === d.id || d.id === selfId}
-            onClick={() => void revoke(d.id)}
+    <div className="mx-auto w-full max-w-[1040px]">
+      <header className="max-w-[856px] border-b pb-7">
+        <h1 className="font-serif text-[30px] leading-[1.15] font-medium tracking-[-0.02em] sm:text-[34px]">
+          Settings
+        </h1>
+        <p className="text-muted-foreground mt-1.5 text-[15.5px]">
+          Make Readshelf feel right for you.
+        </p>
+      </header>
+
+      <nav
+        aria-label="Settings sections"
+        className="flex flex-wrap items-center gap-1 border-b py-3 lg:hidden"
+      >
+        {SECTIONS.map((section) => (
+          <SectionNavLink
+            key={section.id}
+            id={section.id}
+            label={section.label}
+            active={active === section.id}
+            mobile
+            onSelect={setActive}
+          />
+        ))}
+      </nav>
+
+      <div className="flex flex-col items-start gap-10 pt-7 lg:flex-row lg:pt-9">
+        <nav
+          aria-label="Settings sections"
+          className="hidden w-[176px] shrink-0 flex-col gap-1 lg:sticky lg:top-8 lg:flex"
+        >
+          {SECTIONS.map((section) => (
+            <SectionNavLink
+              key={section.id}
+              id={section.id}
+              label={section.label}
+              active={active === section.id}
+              onSelect={setActive}
+            />
+          ))}
+        </nav>
+
+        <div className="w-full min-w-0 max-w-[640px] space-y-12">
+          <SettingsSection
+            id="settings-account"
+            title="Account"
+            description="Your identity, profile name, and private-by-default shelf visibility."
           >
-            {busyId === d.id ? <Loader2 className="animate-spin" /> : null}
-            Revoke
-          </Button>
-        </li>
-      ))}
-    </ul>
+            <AccountPanel />
+          </SettingsSection>
+
+          <SettingsSection
+            id="settings-reading"
+            title="Reading"
+            description="Defaults used when a reflowable book opens. Changes you make inside a book apply immediately and are remembered for that book, overriding these defaults. Fixed-page PDFs keep their own layout and zoom."
+          >
+            <ReadingPanel />
+          </SettingsSection>
+
+          <SettingsSection
+            id="settings-appearance"
+            title="Appearance"
+            description="The app theme for your library, notes, and settings. Your book reading paper is configured separately under Reading."
+          >
+            <AppearancePanel />
+          </SettingsSection>
+
+          <SettingsSection
+            id="settings-devices"
+            title="Devices"
+            description="Browsers and devices signed in to your Readshelf account."
+          >
+            <DevicesPanel />
+            <p className="text-muted-foreground mt-2 text-[13px] leading-[1.55]">
+              <span className="text-foreground font-medium">Install Readshelf:</span> in Chrome or
+              Edge, choose <span className="text-foreground">Install app</span> or{" "}
+              <span className="text-foreground">Add to Home screen</span>; on iPhone or iPad, use
+              Share → <span className="text-foreground">Add to Home Screen</span>. Book files still
+              need the network — books aren&apos;t stored offline.
+            </p>
+          </SettingsSection>
+
+          <SettingsSection
+            id="settings-integrations"
+            title="Integrations"
+            description="Optional outgoing event delivery for your personal tools. Personal API keys are not part of this release."
+          >
+            <details className="bg-card group overflow-hidden rounded-lg border">
+              <summary className="hover:bg-secondary/30 focus-visible:ring-ring flex min-h-16 cursor-pointer list-none items-center justify-between gap-4 px-5 py-4 transition-colors focus-visible:ring-2 focus-visible:outline-none sm:px-6 [&::-webkit-details-marker]:hidden">
+                <div className="min-w-0">
+                  <p className="text-[15px] font-medium">Webhooks</p>
+                  <p className="text-muted-foreground mt-0.5 text-[13.5px] leading-[1.55]">
+                    Send highlight, bookmark, note, progress, and reading-session events to your
+                    own HTTPS endpoint.
+                  </p>
+                </div>
+                <ChevronDown
+                  className="text-muted-foreground size-4 shrink-0 transition-transform duration-150 group-open:rotate-180 motion-reduce:transition-none"
+                  aria-hidden="true"
+                />
+              </summary>
+              <div className="border-t">
+                <IntegrationsPanel />
+              </div>
+            </details>
+          </SettingsSection>
+
+          <SettingsSection
+            id="settings-danger"
+            title="Danger zone"
+            className="border-t pt-8"
+          >
+            <DangerZone />
+          </SettingsSection>
+        </div>
+      </div>
+    </div>
   );
 }

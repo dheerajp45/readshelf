@@ -2,10 +2,28 @@ import type { HighlightColor } from "@/lib/api";
 
 /** Soft fills so black ink stays readable on the page. */
 export const HIGHLIGHT_FILL: Record<HighlightColor, string> = {
-  yellow: "rgba(255, 236, 130, 0.45)",
-  green: "rgba(187, 247, 208, 0.5)",
-  blue: "rgba(191, 219, 254, 0.5)",
-  pink: "rgba(251, 207, 232, 0.5)",
+  yellow: "rgba(255, 214, 84, 0.42)",
+  green: "rgba(134, 222, 172, 0.42)",
+  blue: "rgba(147, 197, 253, 0.42)",
+  pink: "rgba(249, 168, 212, 0.4)",
+};
+
+/** Functional annotation colours — deliberately separate from the orange brand accent. */
+export const HIGHLIGHT_ORDER: ReadonlyArray<HighlightColor> = ["yellow", "green", "blue", "pink"];
+
+export const HIGHLIGHT_LABEL: Record<HighlightColor, string> = {
+  yellow: "Yellow",
+  green: "Green",
+  blue: "Blue",
+  pink: "Pink",
+};
+
+/** Dot / swatch colour in the UI chrome (annotation rows and pickers). */
+export const HIGHLIGHT_DOT: Record<HighlightColor, string> = {
+  yellow: "#d99a1f",
+  green: "#2f9e6a",
+  blue: "#3b82f6",
+  pink: "#e05589",
 };
 
 export type PdfHighlightRect = { x: number; y: number; w: number; h: number };
@@ -44,6 +62,15 @@ export function selectionRectsFromTextLayer(textLayer: HTMLElement): Array<PdfHi
   }
 
   return mergeNearRects(raw);
+}
+
+/** Viewport bounding box of the current selection (for the contextual toolbar). */
+export function selectionViewportRect(): DOMRect | null {
+  const sel = window.getSelection();
+  if (!sel || sel.isCollapsed || sel.rangeCount === 0) {return null;}
+  const rect = sel.getRangeAt(0).getBoundingClientRect();
+  if (rect.width < 1 && rect.height < 1) {return null;}
+  return rect;
 }
 
 /**

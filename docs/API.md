@@ -44,7 +44,7 @@ Not mounted. Design: `GET/POST/DELETE /api-keys` (session only) when/if keys shi
 
 | Method | Path | Notes |
 |---|---|---|
-| GET | `/books` | Library (+ % from furthest) |
+| GET | `/books` | Library: furthest `percentComplete`, saved `currentPosition`, and `progressUpdatedAt` (null without progress) |
 | GET | `/books/:id` | Metadata |
 | POST | `/books/upload-request` | Requires verified email; quota check (books + pending); creates PendingUpload; returns presigned PUT (D088) |
 | POST | `/books/finalize` | Verify pending upload + object size, extract totals, create row (D088) |
