@@ -18,8 +18,8 @@ import { Progress } from "@/components/ui/progress";
 import type { Me } from "@/lib/api";
 import { formatBytes } from "@/lib/format";
 import { queryKeys } from "@/lib/queries";
-import { uploadBook } from '@/lib/upload';
-import type { UploadStage } from '@/lib/upload';
+import { uploadBook } from "@/lib/upload";
+import type { UploadStage } from "@/lib/upload";
 import { cn } from "@/lib/utils";
 
 type Item = {
@@ -79,13 +79,19 @@ export function UploadDialog({
   }
 
   async function start() {
-    if (running || !acknowledged) {return;}
+    if (running || !acknowledged) {
+      return;
+    }
     setRunning(true);
     // One at a time: keeps quota checks honest and progress readable
     for (const item of items) {
-      if (item.status !== "waiting") {continue;}
+      if (item.status !== "waiting") {
+        continue;
+      }
       try {
-        await uploadBook(item.file, (stage, percent) => update(item.id, { status: stage, percent }));
+        await uploadBook(item.file, (stage, percent) =>
+          update(item.id, { status: stage, percent }),
+        );
         update(item.id, { status: "done", percent: 100 });
       } catch (error) {
         update(item.id, {
@@ -100,7 +106,9 @@ export function UploadDialog({
   }
 
   function close(nextOpen: boolean) {
-    if (running) {return;} // don't lose an upload in flight
+    if (running) {
+      return;
+    } // don't lose an upload in flight
     onOpenChange(nextOpen);
     if (!nextOpen) {
       setItems([]);
@@ -109,16 +117,22 @@ export function UploadDialog({
   }
 
   const waiting = items.filter((i) => i.status === "waiting").length;
-  const finished = items.length > 0 && items.every((i) => i.status === "done" || i.status === "error");
+  const finished =
+    items.length > 0 && items.every((i) => i.status === "done" || i.status === "error");
   const remaining = Math.max(0, library.quotaBytes - library.usedBytes);
 
   return (
     <Dialog open={open} onOpenChange={close}>
-      <DialogContent className="sm:max-w-lg" onInteractOutside={(e) => running && e.preventDefault()}>
+      <DialogContent
+        className="library-dialog sm:max-w-lg"
+        showCloseButton={!running}
+        onInteractOutside={(e) => running && e.preventDefault()}
+      >
         <DialogHeader>
           <DialogTitle className="font-serif text-xl font-medium">Upload books</DialogTitle>
           <DialogDescription>
-            PDF or EPUB, up to {formatBytes(library.maxFileBytes)} each. {formatBytes(remaining)} of space left.
+            PDF or EPUB, up to {formatBytes(library.maxFileBytes)} each. {formatBytes(remaining)} of
+            space left.
           </DialogDescription>
         </DialogHeader>
 
@@ -133,16 +147,18 @@ export function UploadDialog({
           onDrop={(e) => {
             e.preventDefault();
             setDragging(false);
-            if (!running) {addFiles(e.dataTransfer.files);}
+            if (!running) {
+              addFiles(e.dataTransfer.files);
+            }
           }}
           disabled={running}
           className={cn(
             "flex flex-col items-center justify-center gap-2 rounded-md border border-dashed px-4 py-8 text-center transition-colors duration-150",
-            "focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none disabled:opacity-60",
-            dragging ? "border-primary bg-primary/5" : "hover:bg-muted/60",
+            "focus-visible:ring-ring/50 focus-visible:ring-3 focus-visible:outline-none disabled:opacity-60",
+            dragging ? "border-brand-accent bg-brand-accent/10" : "hover:bg-muted/60",
           )}
         >
-          <Upload className="size-5 text-muted-foreground" />
+          <Upload className="text-muted-foreground size-5" />
           <span className="text-sm">
             <span className="text-primary">Choose files</span> or drop them here
           </span>
@@ -150,34 +166,48 @@ export function UploadDialog({
         <input
           ref={inputRef}
           type="file"
+          aria-label="Choose books to upload"
+          tabIndex={-1}
+          disabled={running}
           accept=".pdf,.epub,application/pdf,application/epub+zip"
           multiple
           className="sr-only"
           onChange={(e) => {
-            if (e.target.files) {addFiles(e.target.files);}
+            if (e.target.files) {
+              addFiles(e.target.files);
+            }
             e.target.value = "";
           }}
         />
 
         {items.length > 0 ? (
-          <ul className="grid max-h-64 gap-3 overflow-y-auto">
+          <ul className="grid max-h-64 gap-3 overflow-y-auto" aria-live="polite">
             {items.map((item) => (
               <li key={item.id} className="rounded-md border px-3 py-2.5">
                 <div className="flex items-center gap-2.5">
                   <StatusIcon status={item.status} />
                   <span className="min-w-0 flex-1 truncate text-sm">{item.file.name}</span>
-                  <span className="shrink-0 text-[13px] text-muted-foreground">{formatBytes(item.file.size)}</span>
+                  <span className="text-muted-foreground shrink-0 text-[13px]">
+                    {formatBytes(item.file.size)}
+                  </span>
                 </div>
                 {item.status === "error" ? (
-                  <p className="mt-1.5 pl-6.5 text-[13px] text-destructive">{item.error}</p>
+                  <p role="alert" className="text-destructive mt-1.5 pl-6.5 text-[13px]">
+                    {item.error}
+                  </p>
                 ) : item.status !== "waiting" && item.status !== "done" ? (
                   <div className="mt-2 pl-6.5">
-                    <Progress value={item.status === "uploading" ? item.percent : null} className="h-1" />
-                    <p className="mt-1 text-[13px] text-muted-foreground">
+                    <Progress
+                      value={item.status === "uploading" ? item.percent : null}
+                      className="h-1"
+                    />
+                    <p className="text-muted-foreground mt-1 text-[13px]">
                       {STAGE_LABEL[item.status]}
                       {item.status === "uploading" ? ` ${item.percent}%` : ""}
                     </p>
                   </div>
+                ) : item.status === "done" ? (
+                  <p className="text-muted-foreground mt-2 text-sm">Added to your library</p>
                 ) : null}
               </li>
             ))}
@@ -192,9 +222,12 @@ export function UploadDialog({
             disabled={running}
             className="mt-0.5"
           />
-          <Label htmlFor="rights" className="text-sm leading-snug font-normal text-muted-foreground">
-            I own these files or have the right to store them. They stay private to my account. A valid
-            complaint may remove a file; we&apos;ll email the address on this account.
+          <Label
+            htmlFor="rights"
+            className="text-muted-foreground text-sm leading-snug font-normal"
+          >
+            I own these files or have the right to store them. They stay private to my account. A
+            valid complaint may remove a file; we&apos;ll email the address on this account.
           </Label>
         </div>
 
@@ -213,8 +246,14 @@ export function UploadDialog({
 }
 
 function StatusIcon({ status }: { status: Item["status"] }) {
-  if (status === "done") {return <Check className="size-4 shrink-0 text-primary" />;}
-  if (status === "error") {return <CircleAlert className="size-4 shrink-0 text-destructive" />;}
-  if (status === "waiting") {return <FileText className="size-4 shrink-0 text-muted-foreground" />;}
-  return <Loader2 className="size-4 shrink-0 animate-spin text-muted-foreground" />;
+  if (status === "done") {
+    return <Check className="text-primary size-4 shrink-0" />;
+  }
+  if (status === "error") {
+    return <CircleAlert className="text-destructive size-4 shrink-0" />;
+  }
+  if (status === "waiting") {
+    return <FileText className="text-muted-foreground size-4 shrink-0" />;
+  }
+  return <Loader2 className="text-muted-foreground size-4 shrink-0 animate-spin" />;
 }

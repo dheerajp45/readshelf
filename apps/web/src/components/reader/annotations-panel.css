@@ -1,0 +1,507 @@
+/*
+ * Annotations panel — restrained rows with dividers, no stacked cards.
+ * Shared by the docked desktop panel and the mobile sheet.
+ */
+
+.annotation-panel-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.annotation-sheet .annotation-panel-header {
+  padding-right: 48px;
+}
+
+.annotation-tabs {
+  display: flex;
+  gap: 2px;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.annotation-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.annotation-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 42px;
+  padding: 0 9px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--muted-foreground);
+  font-size: 13.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 150ms var(--ease-quiet);
+}
+
+.annotation-tab svg {
+  width: 15px;
+  height: 15px;
+}
+
+.annotation-tab:hover {
+  color: var(--foreground);
+}
+
+.annotation-tab[aria-selected="true"] {
+  color: var(--foreground);
+  font-weight: 600;
+  border-bottom-color: var(--brand-accent);
+}
+
+.annotation-tab[aria-selected="true"] svg {
+  color: var(--brand-accent);
+}
+
+.annotation-tab:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+.annotation-count {
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted-foreground);
+}
+
+.annotation-subbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in oklab, var(--muted) 45%, var(--card));
+  flex-shrink: 0;
+}
+
+.annotation-subbar-hint {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+
+.annotation-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.annotation-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.annotation-row {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 13px 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+.annotation-row:last-child {
+  border-bottom: 0;
+}
+
+.annotation-row:hover {
+  background: color-mix(in oklab, var(--foreground) 3%, transparent);
+}
+
+.annotation-row-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 22px;
+}
+
+.annotation-place {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.annotation-place:hover:not(:disabled) {
+  color: var(--foreground);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.annotation-place:disabled {
+  cursor: default;
+}
+
+.annotation-place:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+.annotation-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  display: inline-block;
+}
+
+.annotation-bookmark-icon {
+  width: 13px;
+  height: 13px;
+  color: var(--brand-accent);
+  flex-shrink: 0;
+}
+
+.annotation-note-icon {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+}
+
+.annotation-swatches {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.annotation-swatch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+}
+
+.annotation-swatch:hover {
+  border-color: var(--border);
+}
+
+.annotation-swatch.is-selected {
+  border-color: var(--foreground);
+  box-shadow: 0 0 0 1px var(--foreground);
+}
+
+.annotation-swatch:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.annotation-quote {
+  margin: 0;
+  padding-left: 9px;
+  border-left: 2px solid var(--border);
+  font-family: var(--font-serif);
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--foreground);
+  cursor: pointer;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.annotation-note-body {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--foreground);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.annotation-bookmark-title {
+  border: 0;
+  background: none;
+  padding: 0;
+  text-align: left;
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1.45;
+  color: var(--foreground);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.annotation-bookmark-title:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.annotation-kind {
+  font-size: 11.5px;
+  color: var(--muted-foreground);
+  white-space: nowrap;
+}
+
+.annotation-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.annotation-actions-inline {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.annotation-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 26px;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: var(--muted-foreground);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.annotation-link svg {
+  width: 13px;
+  height: 13px;
+}
+
+.annotation-link:hover {
+  color: var(--foreground);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.annotation-link.is-danger:hover {
+  color: var(--destructive);
+}
+
+.annotation-link:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+.annotation-icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--muted-foreground);
+  cursor: pointer;
+}
+
+.annotation-icon-button svg {
+  width: 14px;
+  height: 14px;
+}
+
+.annotation-icon-button:hover {
+  background: var(--muted);
+  color: var(--foreground);
+}
+
+.annotation-icon-button.is-danger:hover {
+  color: var(--destructive);
+}
+
+.annotation-icon-button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+.annotation-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.annotation-editor-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted-foreground);
+}
+
+.annotation-textarea {
+  width: 100%;
+  min-height: 96px;
+  padding: 9px 10px;
+  border: 1px solid var(--input);
+  border-radius: 5px;
+  background: var(--background);
+  color: var(--foreground);
+  font-size: 13.5px;
+  line-height: 1.55;
+  resize: vertical;
+}
+
+.annotation-textarea:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+.annotation-editor-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.annotation-inline-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0;
+  padding: 6px 8px;
+  border: 1px solid color-mix(in oklab, var(--destructive) 35%, transparent);
+  border-radius: 4px;
+  background: color-mix(in oklab, var(--destructive) 8%, transparent);
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--destructive);
+}
+
+.annotation-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 40px 24px;
+  text-align: center;
+}
+
+.annotation-empty-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  color: var(--muted-foreground);
+  margin-bottom: 4px;
+}
+
+.annotation-empty-icon svg {
+  width: 17px;
+  height: 17px;
+}
+
+.annotation-empty-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--foreground);
+}
+
+.annotation-empty-body {
+  margin: 0;
+  max-width: 260px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--muted-foreground);
+}
+
+.annotation-error {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 20px 16px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--destructive);
+}
+
+.annotation-skeletons {
+  padding: 4px 14px;
+}
+
+.annotation-skeleton {
+  padding: 13px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.annotation-skeleton:last-child {
+  border-bottom: 0;
+}
+
+@media (max-width: 640px) {
+  .annotation-tab {
+    min-height: 46px;
+  }
+
+  .annotation-link {
+    min-height: 44px;
+  }
+
+  .annotation-swatch,
+  .annotation-icon-button,
+  .annotation-place,
+  .annotation-subbar button {
+    min-height: 44px;
+    min-width: 44px;
+  }
+
+  .annotation-row-top {
+    flex-wrap: wrap;
+  }
+}
+
+.annotation-row {
+  overflow-wrap: anywhere;
+}
+.annotation-sheet {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+.annotation-quote {
+  text-wrap: pretty;
+}
+.annotation-body button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}

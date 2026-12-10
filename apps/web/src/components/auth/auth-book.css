@@ -1,0 +1,156 @@
+.auth-book {
+  /* Light theme island, including native controls, inside either app theme. */
+  --background: #fff;
+  --foreground: #0d0d0d;
+  --muted-foreground: #595b62;
+  --primary: #0d0d0d;
+  --primary-foreground: #fff;
+  --input: #76777c;
+  --border: #dedfe2;
+  --ring: #0d0d0d;
+  --destructive: #b3261e;
+  color-scheme: light;
+  position: relative;
+  display: grid;
+  width: 100%;
+  max-width: 420px;
+  border-radius: 8px;
+  background: var(--background);
+  color: var(--foreground);
+  box-shadow:
+    0 3px 0 -1px #fff,
+    0 4px 0 -1px #cfd0d3,
+    0 7px 0 -2px #fff,
+    0 8px 0 -2px #d9dade,
+    0 24px 54px -12px rgb(13 13 13 / 14%),
+    0 10px 24px -6px rgb(13 13 13 / 7%);
+}
+
+.dark .auth-book {
+  box-shadow:
+    0 3px 0 -1px #f6f6f7,
+    0 4px 0 -1px #8c8c8e,
+    0 7px 0 -2px #ececee,
+    0 8px 0 -2px #656568,
+    0 32px 72px -12px rgb(0 0 0 / 78%),
+    0 12px 28px -6px rgb(0 0 0 / 55%);
+}
+
+.auth-book ::selection {
+  background: #f0944f;
+  color: #0d0d0d;
+}
+.auth-leftPage {
+  display: none;
+}
+.auth-rightPage {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  padding: 48px 32px 24px;
+}
+.auth-ribbon {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  right: 32px;
+  width: 20px;
+  height: 40px;
+  background: var(--brand-accent);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 78%, 0 100%);
+  pointer-events: none;
+}
+.auth-pageNumber {
+  display: none;
+}
+.auth-formContent {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+.auth-book .auth-consentCheckbox[data-slot="checkbox"] {
+  width: 20px;
+  height: 20px;
+  margin-top: 4px;
+  border-color: var(--input);
+  background: #fff;
+  color: #0d0d0d;
+}
+.auth-book .auth-consentCheckbox[data-state="checked"] {
+  background: var(--brand-accent);
+  border-color: #a3541b;
+}
+.auth-book .auth-consentCheckbox::after {
+  inset: -12px;
+}
+
+@media (min-width: 768px) {
+  .auth-book {
+    max-width: 960px;
+    min-height: 600px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  /* Paper leaves at the outer edges; shading only at the binding. */
+  .auth-book::before,
+  .auth-book::after {
+    content: "";
+    position: absolute;
+    top: 8px;
+    bottom: 8px;
+    width: 6px;
+    border-inline: 1px solid #e8e8ea;
+    pointer-events: none;
+  }
+  .auth-book::before {
+    left: 3px;
+  }
+  .auth-book::after {
+    right: 3px;
+  }
+  .auth-leftPage,
+  .auth-rightPage {
+    padding: 48px 32px 24px;
+  }
+  .auth-leftPage {
+    display: flex;
+    flex-direction: column;
+    background: linear-gradient(
+      90deg,
+      transparent 86%,
+      rgb(13 13 13 / 2%) 94%,
+      rgb(13 13 13 / 6%) 99%,
+      rgb(13 13 13 / 12%)
+    );
+  }
+  .auth-rightPage {
+    background: linear-gradient(
+      270deg,
+      transparent 86%,
+      rgb(13 13 13 / 2%) 94%,
+      rgb(13 13 13 / 6%) 99%,
+      rgb(13 13 13 / 10%)
+    );
+  }
+  .auth-pageNumber {
+    display: block;
+    margin-top: 16px;
+    text-align: center;
+    font-family: var(--font-serif), serif;
+    font-size: 12px;
+    color: var(--muted-foreground);
+  }
+}
+@media (min-width: 1024px) {
+  .auth-leftPage,
+  .auth-rightPage {
+    padding-inline: 48px;
+  }
+  .auth-ribbon {
+    right: 48px;
+  }
+}
+@media (max-width: 359px) {
+  .auth-rightPage {
+    padding-inline: 24px;
+  }
+}

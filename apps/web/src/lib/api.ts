@@ -76,6 +76,9 @@ export type Book = {
   totalChars: number | null;
   /** 0–100 from furthest progress; 0 when never opened */
   percentComplete?: number;
+  /** Last server-saved place and its update time, supplied by the library endpoint. */
+  currentPosition?: unknown;
+  progressUpdatedAt?: string | null;
   spineCharCounts?: Array<number>;
   createdAt: string;
   updatedAt: string;

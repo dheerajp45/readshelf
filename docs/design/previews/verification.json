@@ -1,0 +1,15 @@
+{
+  "artifact": "Planning prototype only; not application verification",
+  "screenshots": [
+    "sign-in-desktop.png",
+    "sign-up-desktop.png",
+    "sign-up-mobile.png",
+    "sign-in-dark.png",
+    "landing-desktop.png",
+    "reader-study-desktop.png",
+    "reader-mobile.png"
+  ],
+  "responsiveChecks": 40,
+  "javascriptErrors": [],
+  "consentPreview": "passed"
+}

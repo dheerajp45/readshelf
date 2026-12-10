@@ -87,12 +87,14 @@ booksRouter.get("/", async (req, res) => {
     orderBy: { createdAt: "desc" },
     select: {
       ...bookSelect,
-      progress: { select: { percentComplete: true } },
+      progress: { select: { percentComplete: true, currentPosition: true, updatedAt: true } },
     },
   });
   const books = rows.map(({ progress, ...book }) => ({
     ...book,
     percentComplete: progress?.percentComplete ?? 0,
+    currentPosition: progress?.currentPosition ?? null,
+    progressUpdatedAt: progress?.updatedAt ?? null,
   }));
   res.json({ books });
 });

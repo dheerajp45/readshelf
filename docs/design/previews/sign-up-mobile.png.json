@@ -1,0 +1,10 @@
+{
+  "approved": false,
+  "origin": "Authored HTML/CSS planning prototype rendered by Chromium; no image-generation API used",
+  "source": "../mockups.html",
+  "renderer": "../render-mockups.mjs",
+  "view": "signup",
+  "theme": "light",
+  "viewportWidth": 375,
+  "illustrationNotice": "Any book, passage, progress and note content is fictional demonstration material"
+}

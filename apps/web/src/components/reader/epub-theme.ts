@@ -1,4 +1,9 @@
-import type { EpubBookTheme, EpubDisplaySettings, EpubFontFace } from "@/components/reader/epub-types";
+import type {
+  EpubBookTheme,
+  EpubDisplaySettings,
+  EpubFontFace,
+  EpubMargin,
+} from "@/components/reader/epub-types";
 
 export const THEME_STYLE_ID = "readshelf-book-theme";
 /** Marks elements whose ink we rewrote for dark/sepia (restored in light). */
@@ -12,65 +17,88 @@ export const FONT_STACKS: Record<EpubFontFace, string | null> = {
   publisher: null,
 };
 
+/**
+ * Book surfaces are independent of the app theme (DESIGN_PLAN §7): a dark app may
+ * surround a light book page. The desk colour fills whatever the page does not.
+ */
 export const THEME_STYLES: Record<
   EpubBookTheme,
   { host: string; desk: string; bg: string; fg: string }
 > = {
-  light: { host: "bg-[#e8e4dc]", desk: "#e8e4dc", bg: "#f7f4ef", fg: "#1c1917" },
-  dark: { host: "bg-[#0c0a09]", desk: "#0c0a09", bg: "#1c1917", fg: "#f5f5f4" },
-  sepia: { host: "bg-[#ddd0b8]", desk: "#ddd0b8", bg: "#f0e6d2", fg: "#3f2e1f" },
+  light: { host: "bg-[#e6e7ea]", desk: "#e6e7ea", bg: "#fdfdfb", fg: "#141517" },
+  sepia: { host: "bg-[#ded3bf]", desk: "#ded3bf", bg: "#f6efe2", fg: "#2a231b" },
+  dark: { host: "bg-[#0d0d0d]", desk: "#0d0d0d", bg: "#181a1f", fg: "#e5e7eb" },
+};
+
+/** Gutter + page width per margin choice. Narrow margins hold more characters per line. */
+export const MARGIN_METRICS: Record<EpubMargin, { pageWidth: number; gutter: number }> = {
+  narrow: { pageWidth: 860, gutter: 26 },
+  medium: { pageWidth: 780, gutter: 52 },
+  wide: { pageWidth: 700, gutter: 92 },
 };
 
 export type Rgb = { r: number; g: number; b: number; a: number };
 
 /**
  * Theme CSS that keeps publisher layout (colors, panels, images).
- * Light = original publisher colors. Dark/sepia only flip the paper + default ink;
+ * Light = publisher ink on our paper. Dark/sepia flip the paper + neutral ink;
  * accent colors are preserved by retintNeutralInk() (not blanket-whitened).
  */
 export function themeCss(settings: EpubDisplaySettings): string {
-  const { theme, fontFace, lineHeightPct, letterSpacing, align } = settings;
+  const { theme, fontFace, lineHeightPct, letterSpacing, align, margin, layout } = settings;
   const { bg, fg, desk } = THEME_STYLES[theme];
   const stack = FONT_STACKS[fontFace];
   const fontRule = stack ? `font-family: ${stack} !important;` : "";
   const lineHeight = (BASE_LINE_HEIGHT * (lineHeightPct / 100)).toFixed(3);
   const tracking = `${letterSpacing}px`;
-  const paper =
+  const metrics = MARGIN_METRICS[margin] ?? MARGIN_METRICS.medium;
+  // epub.js owns column dimensions and horizontal overflow in Pages mode.
+  const scrollGeometry =
+    layout === "scroll"
+      ? `
+      margin: 0 auto !important;
+      padding: 2.5rem ${metrics.gutter}px 4rem !important;
+      max-width: ${metrics.pageWidth}px !important;
+      width: 100% !important;
+      min-height: 100% !important;
+      overflow-x: hidden !important;`
+      : "";
+  const inkRule =
     theme === "light"
       ? ""
       : `
-    html {
-      background: ${desk} !important;
-      background-color: ${desk} !important;
-    }
     body, .body, #body {
-      background: ${bg} !important;
-      background-color: ${bg} !important;
       color: ${fg} !important;
     }
   `;
 
   return `
     html {
-      width: 100% !important;
-      max-width: 100% !important;
-      overflow-x: hidden !important;
+      ${layout === "scroll" ? "width: 100% !important; max-width: 100% !important; overflow-x: hidden !important;" : ""}
       box-sizing: border-box !important;
+      background: ${layout === "scroll" ? desk : bg} !important;
+      background-color: ${layout === "scroll" ? desk : bg} !important;
     }
     body, .body, #body {
       ${fontRule}
       line-height: ${lineHeight} !important;
       letter-spacing: ${tracking} !important;
       text-align: ${align} !important;
-      margin: 0 auto !important;
-      padding: 1rem 5% !important;
-      max-width: 48rem !important;
-      width: 100% !important;
-      min-height: 100% !important;
-      overflow-x: hidden !important;
+      ${scrollGeometry}
       box-sizing: border-box !important;
       word-wrap: break-word !important;
       overflow-wrap: anywhere !important;
+      background: ${bg} !important;
+      background-color: ${bg} !important;
+    }
+    ${
+      layout === "scroll"
+        ? `@media (max-width: 640px) {
+      body, .body, #body {
+        padding: 1.5rem ${margin === "narrow" ? 16 : margin === "wide" ? 32 : 24}px 3.5rem !important;
+      }
+    }`
+        : ""
     }
     *, *::before, *::after { box-sizing: border-box !important; }
     body p, body li, body td, body th, body h1, body h2, body h3, body h4, body h5, body h6 {
@@ -85,7 +113,7 @@ export function themeCss(settings: EpubDisplaySettings): string {
       max-width: 100% !important;
       height: auto !important;
     }
-    ${paper}
+    ${inkRule}
   `;
 }
 
@@ -93,7 +121,9 @@ export function parseCssColor(value: string): Rgb | null {
   const m = value.match(
     /rgba?\(\s*([\d.]+)[%]?\s*[, ]\s*([\d.]+)[%]?\s*[, ]\s*([\d.]+)[%]?(?:\s*[,/]\s*([\d.]+)%?)?\s*\)/i,
   );
-  if (!m) {return null;}
+  if (!m) {
+    return null;
+  }
   return {
     r: Number(m[1]),
     g: Number(m[2]),
@@ -115,12 +145,22 @@ export function relativeLuminance(rgb: Rgb): number {
 
 export function restoreNeutralInk(doc: Document) {
   for (const node of doc.querySelectorAll(`[${RS_INK_ATTR}]`)) {
-    if (!(node instanceof HTMLElement)) {continue;}
-    node.style.removeProperty("color");
-    node.style.removeProperty("-webkit-text-fill-color");
+    if (!("style" in node)) {
+      continue;
+    }
+    const element = node as HTMLElement;
+    const original = originalInk.get(node);
+    if (original?.value) {
+      element.style.setProperty("color", original.value, original.priority);
+    } else {
+      element.style.removeProperty("color");
+    }
+    originalInk.delete(node);
     node.removeAttribute(RS_INK_ATTR);
   }
 }
+
+const originalInk = new WeakMap<Element, { value: string; priority: string }>();
 
 /**
  * Dark/sepia: rewrite only gray/black publisher ink so it stays readable.
@@ -130,20 +170,35 @@ export function retintNeutralInk(doc: Document, fg: string) {
   restoreNeutralInk(doc);
   const view = doc.defaultView;
   const root = doc.body;
-  if (!view || !root) {return;}
+  if (!view || !root) {
+    return;
+  }
 
   for (const node of root.querySelectorAll("*")) {
-    if (!(node instanceof HTMLElement)) {continue;}
+    if (!("style" in node)) {
+      continue;
+    }
+    const element = node as HTMLElement;
     const tag = node.tagName;
     if (tag === "IMG" || tag === "SVG" || tag === "VIDEO" || tag === "CANVAS" || tag === "SOURCE") {
       continue;
     }
     const computed = view.getComputedStyle(node);
     const rgb = parseCssColor(computed.color);
-    if (!rgb || rgb.a < 0.05) {continue;}
-    if (!isNeutralInk(rgb)) {continue;}
-    if (relativeLuminance(rgb) >= 0.55) {continue;}
-    node.style.setProperty("color", fg, "important");
+    if (!rgb || rgb.a < 0.05) {
+      continue;
+    }
+    if (!isNeutralInk(rgb)) {
+      continue;
+    }
+    if (relativeLuminance(rgb) >= 0.55) {
+      continue;
+    }
+    originalInk.set(node, {
+      value: element.style.getPropertyValue("color"),
+      priority: element.style.getPropertyPriority("color"),
+    });
+    element.style.setProperty("color", fg, "important");
     node.setAttribute(RS_INK_ATTR, "1");
   }
 }
@@ -152,6 +207,33 @@ export type EpubContentsLike = {
   document?: Document | null;
   addStylesheetCss?: (css: string, key: string) => Promise<unknown> | void;
 };
+
+/** An iframe has its own font registry. Reuse the app's self-hosted font faces. */
+export function readerFontCss(source: Document): string {
+  const faces: Array<string> = [];
+  const collect = (rules: CSSRuleList, base: string) => {
+    for (const rule of Array.from(rules)) {
+      if (rule.type === 5 && /Literata|Source Sans 3/.test(rule.cssText)) {
+        faces.push(
+          rule.cssText.replaceAll(
+            /url\(["']?([^"')]+)["']?\)/g,
+            (_match, url: string) => `url("${new URL(url, base).href}")`,
+          ),
+        );
+      } else if ("cssRules" in rule) {
+        collect((rule as CSSGroupingRule).cssRules, base);
+      }
+    }
+  };
+  for (const sheet of Array.from(source.styleSheets)) {
+    try {
+      collect(sheet.cssRules, sheet.href ?? source.baseURI);
+    } catch {
+      /* Cross-origin publisher styles stay untouched. */
+    }
+  }
+  return faces.join("\n");
+}
 
 export function paintThemeIntoContents(contents: EpubContentsLike, settings: EpubDisplaySettings) {
   const css = themeCss(settings);

@@ -100,17 +100,23 @@ export function DeleteAccountDialog({ email }: { email: string }) {
       }}
     >
       <DialogTrigger asChild>
-        <Button variant="destructive">Delete my account</Button>
+        <Button
+          variant="outline"
+          className="text-destructive hover:bg-destructive/10 hover:text-destructive border-destructive/40 min-h-11 px-4"
+        >
+          Delete account
+        </Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md">
         <form onSubmit={onSubmit} className="grid gap-5">
           <DialogHeader>
             <DialogTitle className="font-serif text-xl font-medium">
               Delete your account?
             </DialogTitle>
             <DialogDescription>
-              Every book file, your reading progress, highlights and notes will be permanently
-              deleted, and you&apos;ll be signed out on all devices.
+              This permanently deletes your Readshelf account, every uploaded book file, your
+              reading progress, device sessions, webhooks, highlights, bookmarks, and notes. You
+              will be signed out on all devices. This cannot be undone.
             </DialogDescription>
           </DialogHeader>
           <p className="text-sm break-all">Account: {email}</p>

@@ -38,15 +38,42 @@ export function scrollTargetFor(key: string, metrics: ScrollMetrics): number | n
 
 /** Page-turn direction for the paged modes, or 0 for other keys. */
 export function pageTurnFor(key: string): -1 | 0 | 1 {
-  if (key === "ArrowRight" || key === "PageDown") {return 1;}
-  if (key === "ArrowLeft" || key === "PageUp") {return -1;}
+  if (key === "ArrowRight" || key === "PageDown") {
+    return 1;
+  }
+  if (key === "ArrowLeft" || key === "PageUp") {
+    return -1;
+  }
   return 0;
 }
 
 /** Typing in a field must not be hijacked by reader navigation. */
 export function isTypingTarget(target: unknown): boolean {
-  if (!target || typeof target !== "object") {return false;}
+  if (!target || typeof target !== "object") {
+    return false;
+  }
   const el = target as { tagName?: unknown; isContentEditable?: unknown };
   const tag = typeof el.tagName === "string" ? el.tagName : "";
   return tag === "INPUT" || tag === "TEXTAREA" || el.isContentEditable === true;
+}
+
+/** Native controls and open overlays own their keys, including Space and arrows. */
+export function shouldIgnoreReaderKey(event: KeyboardEvent): boolean {
+  if (
+    event.defaultPrevented ||
+    event.altKey ||
+    event.ctrlKey ||
+    event.metaKey ||
+    isTypingTarget(event.target)
+  ) {
+    return true;
+  }
+  const target = event.target as Element | null;
+  return (
+    Boolean(
+      target?.closest?.(
+        'button, a, select, [role="tab"], [role="menu"], [role="dialog"], [role="toolbar"]',
+      ),
+    ) || Boolean(document.querySelector('[role="dialog"], [role="menu"], [data-reader-overlay]'))
+  );
 }

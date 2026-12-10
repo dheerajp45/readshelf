@@ -20,11 +20,11 @@ const sans = Source_Sans_3({
 export const metadata: Metadata = {
   applicationName: "Readshelf",
   title: {
-    default: "Readshelf — your private PDF and EPUB library",
+    default: "Readshelf — Your books, wherever you read",
     template: "%s · Readshelf",
   },
   description:
-    "Upload the PDFs and EPUBs you own, read them in the browser, and keep your place across devices.",
+    "Keep your books, notes, and reading progress together. Read on your devices and pick up where you left off.",
   appleWebApp: {
     title: "Readshelf",
     statusBarStyle: "default",
@@ -37,8 +37,8 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f8f5ef" },
-    { media: "(prefers-color-scheme: dark)", color: "#1f1c19" },
+    { media: "(prefers-color-scheme: light)", color: "#eff0f3" },
+    { media: "(prefers-color-scheme: dark)", color: "#0d0d0d" },
   ],
 };
 

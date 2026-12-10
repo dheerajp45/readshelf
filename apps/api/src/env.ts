@@ -8,7 +8,13 @@ import { z } from "zod";
 const schema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   PORT: z.coerce.number().int().positive().default(4000),
-  WEB_ORIGIN: z.url().default("http://localhost:3000"),
+  // A bare origin (scheme + host + port): no path, no trailing slash. Browsers send the Origin
+  // header in that form, and Better Auth compares it literally, so `https://app.example/` would
+  // otherwise never match and every POST (Google sign-in, account deletion) would be rejected.
+  WEB_ORIGIN: z
+    .url()
+    .default("http://localhost:3000")
+    .transform((value) => new URL(value).origin),
   TRUST_PROXY: z.coerce.number().int().min(0).default(1),
 
   DATABASE_URL: z.string().min(1, "DATABASE_URL is required (Neon pooled connection string)"),

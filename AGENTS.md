@@ -8,6 +8,7 @@ Read this first. Then follow `docs/RULES.md` → "Agent startup protocol".
 |---|---|
 | `docs/` | Source of truth: decisions (D001–D099), API, database, flows, progress. **Read before coding.** |
 | `docs/PROGRESS.md` | Current step and the exact next step — obey it |
+| `docs/DESIGN_PLAN.md` | UI/UX redesign handoff: approved requirements, proposed visuals, auth book spread, reader behavior, responsive rules, and implementation slices |
 | `docs/STATUS.md` | What's built / verified / not built, what's installed, Neon setup, env file names, known issues — **update it after every change** |
 | `neon.ts`, `.neon` | Neon infrastructure as code (Postgres + private bucket `books`); `.neon` = linked org/project/branch (gitignored) |
 | `apps/api` | Express 5 + Better Auth + Prisma 7 (Neon Postgres) + S3-compatible storage |

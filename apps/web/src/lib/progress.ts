@@ -47,7 +47,10 @@ export function percentFromPosition(args: {
 }
 
 /** Human place for a bookmark/note when no custom label (D093). */
-export function formatPlaceLabel(position: unknown): string {
+export function formatPlaceLabel(
+  position: unknown,
+  spineLabels?: Readonly<Record<number, string>>,
+): string {
   if (position && typeof position === "object") {
     if ("page" in position && typeof (position as { page: unknown }).page === "number") {
       return `Page ${(position as PdfPosition).page}`;
@@ -56,7 +59,9 @@ export function formatPlaceLabel(position: unknown): string {
       "spineIndex" in position &&
       typeof (position as { spineIndex: unknown }).spineIndex === "number"
     ) {
-      return `Chapter ${(position as EpubPosition).spineIndex + 1}`;
+      const index = (position as EpubPosition).spineIndex;
+      const name = spineLabels?.[index]?.trim();
+      return name ? name : `Chapter ${index + 1}`;
     }
   }
   return "Saved place";

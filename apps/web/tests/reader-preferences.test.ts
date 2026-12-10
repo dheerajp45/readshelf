@@ -1,0 +1,96 @@
+import { describe, expect, it } from "vitest";
+import {
+  DEFAULT_READER_DISPLAY,
+  READER_FONT_PRESETS,
+  closestPreset,
+  readReaderDisplay,
+  readPdfDisplay,
+  readerPreferences,
+} from "@/lib/reader-preferences";
+
+describe("reading preferences", () => {
+  it("returns defaults for missing or malformed data", () => {
+    expect(readReaderDisplay(null)).toEqual(DEFAULT_READER_DISPLAY);
+    expect(readReaderDisplay({ epub: "nope" })).toEqual(DEFAULT_READER_DISPLAY);
+    expect(readReaderDisplay({})).toEqual(DEFAULT_READER_DISPLAY);
+  });
+
+  it("reads saved EPUB display settings", () => {
+    expect(
+      readReaderDisplay({
+        version: 1,
+        epub: {
+          theme: "sepia",
+          fontFace: "sans",
+          fontPct: 115,
+          lineHeightPct: 120,
+          letterSpacing: 1,
+          align: "justify",
+        },
+      }),
+    ).toEqual({
+      ...DEFAULT_READER_DISPLAY,
+      theme: "sepia",
+      fontFace: "sans",
+      fontPct: 115,
+      lineHeightPct: 120,
+      letterSpacing: 1,
+      align: "justify",
+    });
+  });
+
+  it("clamps out-of-range values and rejects unknown enums", () => {
+    expect(
+      readReaderDisplay({
+        epub: {
+          theme: "purple",
+          fontFace: "comic",
+          fontPct: 900,
+          lineHeightPct: 10,
+          letterSpacing: -4,
+          align: "center",
+        },
+      }),
+    ).toEqual({
+      ...DEFAULT_READER_DISPLAY,
+      fontPct: 160,
+      lineHeightPct: 80,
+    });
+  });
+
+  it("round-trips through the stored shape", () => {
+    const display = {
+      ...DEFAULT_READER_DISPLAY,
+      theme: "dark" as const,
+      fontPct: 130,
+      margin: "wide" as const,
+      layout: "pages" as const,
+    };
+    expect(readReaderDisplay(readerPreferences(display))).toEqual(display);
+  });
+
+  it("uses scroll and safe margins for legacy or malformed EPUB preferences", () => {
+    expect(readReaderDisplay({ epub: { margin: "huge", layout: "spread" } })).toMatchObject({
+      margin: "medium",
+      layout: "scroll",
+    });
+  });
+
+  it("restores PDF settings and bounds malformed values", () => {
+    expect(readPdfDisplay(null)).toMatchObject({ mode: "scroll", fit: "width", darkRender: false });
+    expect(
+      readPdfDisplay({ pdf: { mode: "pages", fit: "custom", zoom: 1.35, darkRender: true } }),
+    ).toEqual({ mode: "pages", fit: "custom", zoom: 1.35, darkRender: true });
+    expect(
+      readPdfDisplay({
+        pdf: { mode: "spread", fit: "stretch", zoom: Infinity, darkRender: "true" },
+      }),
+    ).toEqual(readPdfDisplay(null));
+  });
+
+  it("maps saved percentages to the nearest preset", () => {
+    expect(closestPreset(READER_FONT_PRESETS, 112)).toBe(115);
+    expect(closestPreset(READER_FONT_PRESETS, 87)).toBe(90);
+    expect(closestPreset(READER_FONT_PRESETS, 126)).toBe(130);
+  });
+});

@@ -1,0 +1,156 @@
+/*
+ * Public showcase (`/u/[username]`) — a quiet shelf of neutral typographic covers.
+ * Every colour comes from the shared tokens except the four paper/stone/slate/linen surfaces.
+ */
+
+.showcase-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 28px 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+@media (min-width: 768px) {
+  .showcase-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 32px 24px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .showcase-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 36px 28px;
+  }
+}
+
+.showcase-cover {
+  --tone-bg: #faf9f6;
+  --tone-border: #d8d5cd;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 16px;
+  aspect-ratio: 2 / 3;
+  overflow: hidden;
+  padding: 18px 14px 14px 22px;
+  border: 1px solid var(--tone-border);
+  border-radius: 5px;
+  background: var(--tone-bg);
+  color: var(--foreground);
+}
+
+/* Spine crease, one hairline — the only "book" detail on a cover. */
+.showcase-cover::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  left: 10px;
+  width: 1px;
+  background: var(--tone-border);
+}
+
+.showcase-cover[data-tone="stone"] {
+  --tone-bg: #f3f2ee;
+  --tone-border: #d2cfc7;
+}
+
+.showcase-cover[data-tone="slate"] {
+  --tone-bg: #f4f5f7;
+  --tone-border: #d2d5dd;
+}
+
+.showcase-cover[data-tone="linen"] {
+  --tone-bg: #f7f5f0;
+  --tone-border: #d6d1c7;
+}
+
+.dark .showcase-cover {
+  --tone-bg: #18191c;
+  --tone-border: #2c2e35;
+}
+
+.dark .showcase-cover[data-tone="stone"] {
+  --tone-bg: #1a1a19;
+  --tone-border: #2e2d2b;
+}
+
+.dark .showcase-cover[data-tone="slate"] {
+  --tone-bg: #17191d;
+  --tone-border: #2a2d36;
+}
+
+.dark .showcase-cover[data-tone="linen"] {
+  --tone-bg: #1b1a18;
+  --tone-border: #302e2a;
+}
+
+.showcase-cover-rule {
+  display: block;
+  width: 24px;
+  height: 1px;
+  margin-bottom: 8px;
+  background: var(--tone-border);
+}
+
+.showcase-cover-title {
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+@media (min-width: 768px) {
+  .showcase-cover-title {
+    font-size: 17px;
+  }
+}
+
+.showcase-cover-author {
+  overflow: hidden;
+  color: var(--muted-foreground);
+  font-size: 13px;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.showcase-cover-format {
+  display: inline-block;
+  margin-top: 8px;
+  padding: 1px 6px;
+  border: 1px solid var(--tone-border);
+  border-radius: 4px;
+  background: var(--card);
+  color: var(--muted-foreground);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+/* Finished marker: a quiet bookmark ribbon, the accent's only job on this page. */
+.showcase-ribbon {
+  position: absolute;
+  top: 0;
+  right: 14px;
+  width: 8px;
+  height: 16px;
+  background: var(--brand-accent);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 76%, 0 100%);
+}
+
+/* Empty, filtered-empty, not-found and error share one centred panel. */
+.showcase-state {
+  margin-top: 32px;
+  padding: 48px 24px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--card);
+  text-align: center;
+}
