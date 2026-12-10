@@ -1,7 +1,10 @@
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
 import { Brand } from "@/components/brand";
 import { ThemeToggle } from "@/components/theme-toggle";
+import {
+  LandingHeaderActions,
+  LandingPrimaryCta,
+} from "@/components/landing/landing-auth-actions";
 import {
   CrossDeviceShowcase,
   HeroReadingStage,
@@ -40,19 +43,7 @@ export default function LandingPage() {
         </nav>
         <div className="flex items-center gap-1.5 sm:gap-2">
           <ThemeToggle />
-          <Link
-            href="/sign-in"
-            className="inline-flex h-10 items-center rounded-full px-3.5 text-[14px] font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none sm:px-4"
-          >
-            Sign in
-          </Link>
-          <Link
-            href="/sign-up"
-            className="inline-flex h-10 items-center gap-1.5 rounded-full bg-primary px-4 text-[14px] font-medium text-primary-foreground transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-          >
-            <span>Start your shelf</span>
-            <ArrowRight className="size-3.5" aria-hidden="true" />
-          </Link>
+          <LandingHeaderActions />
         </div>
       </header>
 
@@ -69,13 +60,7 @@ export default function LandingPage() {
               you&apos;re ready.
             </p>
             <div className="mt-9 flex flex-wrap items-center gap-4">
-              <Link
-                href="/sign-up"
-                className="inline-flex h-12 items-center gap-2 rounded-full bg-primary px-6 text-[15px] font-medium text-primary-foreground transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-              >
-                <span>Start your shelf</span>
-                <ArrowRight className="size-4" aria-hidden="true" />
-              </Link>
+              <LandingPrimaryCta variant="hero" />
               <a
                 href="#reading"
                 className="inline-flex h-12 items-center gap-1.5 rounded-full px-4 text-[15px] font-medium text-foreground underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
@@ -155,13 +140,7 @@ export default function LandingPage() {
               ready on any screen.
             </p>
             <div className="mt-8 flex justify-center">
-              <Link
-                href="/sign-up"
-                className="inline-flex h-12 items-center gap-2 rounded-full bg-[#eff0f3] px-6 text-[15px] font-medium text-[#0d0d0d] transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-[#f0944f] focus-visible:outline-none"
-              >
-                <span>Start your shelf</span>
-                <ArrowRight className="size-4" aria-hidden="true" />
-              </Link>
+              <LandingPrimaryCta variant="banner" />
             </div>
           </div>
         </section>
