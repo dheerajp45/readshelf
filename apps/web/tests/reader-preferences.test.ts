@@ -77,15 +77,40 @@ describe("reading preferences", () => {
   });
 
   it("restores PDF settings and bounds malformed values", () => {
-    expect(readPdfDisplay(null)).toMatchObject({ mode: "scroll", fit: "width", darkRender: false });
+    expect(readPdfDisplay(null)).toMatchObject({
+      mode: "scroll",
+      fit: "width",
+      darkRender: false,
+      pageLayout: "single",
+    });
     expect(
-      readPdfDisplay({ pdf: { mode: "pages", fit: "custom", zoom: 1.35, darkRender: true } }),
-    ).toEqual({ mode: "pages", fit: "custom", zoom: 1.35, darkRender: true });
+      readPdfDisplay({
+        pdf: { mode: "pages", fit: "custom", zoom: 1.35, darkRender: true, pageLayout: "double" },
+      }),
+    ).toEqual({
+      mode: "pages",
+      fit: "custom",
+      zoom: 1.35,
+      darkRender: true,
+      pageLayout: "double",
+    });
     expect(
       readPdfDisplay({
         pdf: { mode: "spread", fit: "stretch", zoom: Infinity, darkRender: "true" },
       }),
     ).toEqual(readPdfDisplay(null));
+  });
+
+  it("keeps pageLayout on EPUB round-trip and rejects unknown values", () => {
+    const display = {
+      ...DEFAULT_READER_DISPLAY,
+      layout: "pages" as const,
+      pageLayout: "double" as const,
+    };
+    expect(readReaderDisplay(readerPreferences(display))).toEqual(display);
+    expect(readReaderDisplay({ epub: { pageLayout: "triple" } })).toMatchObject({
+      pageLayout: "single",
+    });
   });
 
   it("maps saved percentages to the nearest preset", () => {

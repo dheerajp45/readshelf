@@ -5,6 +5,8 @@ import { ChevronLeft, ChevronRight, Minus, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { EpubDisplaySettings, EpubFontFace } from "@/components/reader/epub-types";
+import { pdfSpreadPages, turnPdfPage } from "@/components/reader/page-layout";
+import type { PageLayout } from "@/components/reader/page-layout";
 import type { PdfFit, PdfReadMode } from "@/components/reader/reader-contract";
 import { READER_MARGIN_PRESETS, READER_THEME_PRESETS } from "@/lib/reader-preferences";
 import { cn } from "@/lib/utils";
@@ -127,9 +129,11 @@ const LINE_MAX = 160;
 export function EpubDisplayControls({
   display,
   onChange,
+  canSpread,
 }: {
   display: EpubDisplaySettings;
   onChange: (next: EpubDisplaySettings) => void;
+  canSpread: boolean;
 }) {
   return (
     <div className="grid gap-4">
@@ -205,6 +209,30 @@ export function EpubDisplayControls({
         />
       </ControlGroup>
 
+      {display.layout === "pages" ? (
+        <ControlGroup label="Pages per view">
+          <Segmented
+            label="Pages per view"
+            value={!canSpread ? "single" : display.pageLayout}
+            options={[
+              { value: "single", label: "1 page" },
+              { value: "double", label: "2 pages" },
+            ]}
+            onChange={(pageLayout) => {
+              if (pageLayout === "double" && !canSpread) {
+                return;
+              }
+              onChange({ ...display, pageLayout: pageLayout as PageLayout });
+            }}
+          />
+          {!canSpread ? (
+            <p className="text-muted-foreground text-[12px] leading-[1.45]">
+              Widen the reading area to show two pages.
+            </p>
+          ) : null}
+        </ControlGroup>
+      ) : null}
+
       <p className="text-muted-foreground border-t pt-3 text-[12px] leading-[1.5]">
         New books inherit your account reading defaults. Changes here apply only to this book.
       </p>
@@ -222,6 +250,9 @@ export function PdfDisplayControls({
   onFitChange,
   mode,
   onModeChange,
+  pageLayout,
+  onPageLayoutChange,
+  canSpread,
   darkRender,
   onDarkRenderChange,
 }: {
@@ -234,9 +265,15 @@ export function PdfDisplayControls({
   onFitChange: (fit: PdfFit) => void;
   mode: PdfReadMode;
   onModeChange: (mode: PdfReadMode) => void;
+  pageLayout: PageLayout;
+  onPageLayoutChange: (layout: PageLayout) => void;
+  canSpread: boolean;
   darkRender: boolean;
   onDarkRenderChange: (on: boolean) => void;
 }) {
+  const navLayout = mode === "pages" && canSpread ? pageLayout : "single";
+  const lastVisible = pdfSpreadPages(page, pageCount, navLayout).at(-1) ?? page;
+
   return (
     <div className="grid gap-4">
       <ControlGroup label="Page navigation">
@@ -247,7 +284,7 @@ export function PdfDisplayControls({
             size="icon-sm"
             aria-label="Previous page"
             disabled={page <= 1}
-            onClick={() => onGoToPage(page - 1)}
+            onClick={() => onGoToPage(turnPdfPage(page, pageCount, navLayout, -1))}
             className="size-9"
           >
             <ChevronLeft />
@@ -283,8 +320,8 @@ export function PdfDisplayControls({
             variant="outline"
             size="icon-sm"
             aria-label="Next page"
-            disabled={!pageCount || page >= pageCount}
-            onClick={() => onGoToPage(page + 1)}
+            disabled={!pageCount || lastVisible >= pageCount}
+            onClick={() => onGoToPage(turnPdfPage(page, pageCount, navLayout, 1))}
             className="size-9"
           >
             <ChevronRight />
@@ -334,6 +371,30 @@ export function PdfDisplayControls({
           onChange={onModeChange}
         />
       </ControlGroup>
+
+      {mode === "pages" ? (
+        <ControlGroup label="Pages per view">
+          <Segmented
+            label="Pages per view"
+            value={!canSpread ? "single" : pageLayout}
+            options={[
+              { value: "single", label: "1 page" },
+              { value: "double", label: "2 pages" },
+            ]}
+            onChange={(next) => {
+              if (next === "double" && !canSpread) {
+                return;
+              }
+              onPageLayoutChange(next as PageLayout);
+            }}
+          />
+          {!canSpread ? (
+            <p className="text-muted-foreground text-[12px] leading-[1.45]">
+              Widen the reading area to show two pages.
+            </p>
+          ) : null}
+        </ControlGroup>
+      ) : null}
 
       <label className="flex items-start justify-between gap-3 text-[13.5px]">
         <span className="font-medium">Dark reading room</span>

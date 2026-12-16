@@ -35,11 +35,10 @@ Where we are and the exact next step. **Detailed tracker: [STATUS.md](STATUS.md)
 
 ## Next exact step
 
-1. Review D106 in the browser: email/password signup/signin, Google signup for a new account, Set password
-   for an existing Google-only user, Connect Google for a password user, and confirm both methods open the
-   same shelf. Automated checks mock OAuth; live Google consent still needs a human pass.
-2. Auth, Library, and Settings reference implementations remain complete otherwise. Continue supporting-page
-   design slices when requested (DESIGN_PLAN.md). Keep deployment separate.
+1. Finish verifying D107 (reader fullscreen + 1/2-page for EPUB/PDF) on `feat/reader-fullscreen-spread`:
+   local Chromium QA passed for EPUB spread rendering, narrow fallback and restoration, and PDF spread navigation and exact page jumps. In-app fullscreen fallback Escape passed; native fullscreen physical Escape remains a manual check.
+2. Review D106 in the browser when convenient (live Google consent still needs a human pass).
+3. Keep deployment separate.
 
 ## Deployment track — resume only when requested
 

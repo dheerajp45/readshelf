@@ -11,6 +11,7 @@ import type {
   ReaderSearchHit,
 } from "@/components/reader/reader-contract";
 import type { EpubDisplaySettings } from "@/components/reader/epub-types";
+import type { PageLayout } from "./page-layout";
 import {
   chapterLengthAt,
   charOffsetFromContents,
@@ -58,6 +59,9 @@ type Props = {
   data: ArrayBuffer;
   initial: EpubPosition | null;
   display: EpubDisplaySettings;
+  /** Effective pages-per-view after width clamping (saved preference lives on `display`). */
+  pageLayout?: PageLayout;
+  onReaderInteraction?: () => void;
   /** Server spine character counts (D084) — needed for in-chapter save/compare. */
   spineCharCounts?: Array<number>;
   highlights: Array<EpubHighlight>;
@@ -224,6 +228,8 @@ export function EpubReader({
   data,
   initial,
   display,
+  pageLayout = "single",
+  onReaderInteraction,
   spineCharCounts = [],
   highlights,
   onPosition,
@@ -314,7 +320,8 @@ export function EpubReader({
           // scrolled-doc is far more reliable than continuous (avoids empty container races)
           manager: "default",
           flow: layout === "scroll" ? "scrolled-doc" : "paginated",
-          spread: "none",
+          spread:
+            layout === "pages" && pageLayout === "double" ? "always" : "none",
           allowScriptedContent: false,
         });
         if (cancelled) {
@@ -549,7 +556,37 @@ export function EpubReader({
       host.replaceChildren();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
+    // pageLayout updates go through rendition.spread() below — remounting would lose place.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, layout]);
+
+  // Update facing pages without reopening the book when only the spread preference changes.
+  useEffect(() => {
+    const rendition = renditionRef.current;
+    const host = hostRef.current;
+    if (!rendition || !host || !ready || layout !== "pages") {
+      return;
+    }
+    rendition.spread(pageLayout === "double" ? "always" : "none");
+    const rect = host.getBoundingClientRect();
+    if (rect.width > 0 && rect.height > 0) {
+      rendition.resize(rect.width, rect.height);
+    }
+  }, [pageLayout, layout, ready]);
+
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!host || !onReaderInteraction) {
+      return;
+    }
+    const notify = () => onReaderInteraction();
+    host.addEventListener("pointerdown", notify);
+    host.addEventListener("wheel", notify, { passive: true });
+    return () => {
+      host.removeEventListener("pointerdown", notify);
+      host.removeEventListener("wheel", notify);
+    };
+  }, [onReaderInteraction, ready]);
 
   const previousDisplayRef = useRef(display);
   useEffect(() => {
@@ -955,7 +992,10 @@ export function EpubReader({
       className={`epub-host min-h-0 flex-1 ${THEME_STYLES[display.theme].host}`}
       style={
         display.layout === "pages"
-          ? { maxWidth: MARGIN_METRICS[display.margin].pageWidth, marginInline: "auto" }
+          ? {
+              maxWidth: MARGIN_METRICS[display.margin].pageWidth * (pageLayout === "double" ? 2 : 1),
+              marginInline: "auto",
+            }
           : undefined
       }
       aria-busy={!ready}

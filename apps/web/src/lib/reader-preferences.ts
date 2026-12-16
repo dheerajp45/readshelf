@@ -7,12 +7,14 @@ import type {
   EpubReadMode,
 } from "@/components/reader/epub-types";
 import type { PdfFit, PdfReadMode } from "@/components/reader/reader-contract";
+import type { PageLayout } from "@/components/reader/page-layout";
 
 export type PdfDisplaySettings = {
   mode: PdfReadMode;
   fit: PdfFit;
   zoom: number;
   darkRender: boolean;
+  pageLayout: PageLayout;
 };
 
 export function readPdfDisplay(preferences: unknown): PdfDisplaySettings {
@@ -27,6 +29,7 @@ export function readPdfDisplay(preferences: unknown): PdfDisplaySettings {
         ? Math.max(0.5, Math.min(3, value.zoom))
         : 1.15,
     darkRender: value.darkRender === true,
+    pageLayout: oneOf(value.pageLayout, ["single", "double"], "single"),
   };
 }
 
@@ -74,6 +77,7 @@ export const DEFAULT_READER_DISPLAY: EpubDisplaySettings = {
   align: "left",
   margin: "medium",
   layout: "scroll",
+  pageLayout: "single",
 };
 
 const THEMES: ReadonlyArray<EpubBookTheme> = ["light", "sepia", "dark"];
@@ -112,6 +116,7 @@ export function readReaderDisplay(preferences: unknown): EpubDisplaySettings {
     align: oneOf(value.align, ALIGNS, DEFAULT_READER_DISPLAY.align),
     margin: oneOf(value.margin, MARGINS, DEFAULT_READER_DISPLAY.margin),
     layout: oneOf(value.layout, LAYOUTS, DEFAULT_READER_DISPLAY.layout),
+    pageLayout: oneOf(value.pageLayout, ["single", "double"], "single"),
   };
 }
 
@@ -128,6 +133,7 @@ export function readerPreferences(display: EpubDisplaySettings) {
       align: display.align,
       margin: display.margin,
       layout: display.layout,
+      pageLayout: display.pageLayout,
     },
   };
 }
