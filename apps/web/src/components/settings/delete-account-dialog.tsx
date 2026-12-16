@@ -6,6 +6,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Field, FormError } from "@/components/form";
+import { useAuthMethods } from "@/components/settings/security-panel";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -19,16 +20,21 @@ import {
 import { api, ApiError } from "@/lib/api";
 import { authClient, authErrorMessage } from "@/lib/auth-client";
 
-/** D103: return from Google, explicitly confirm the account, then delete. Never delete on redirect. */
+/** Delete with the account password when set, otherwise a fresh Google reauth + email confirm. */
 export function DeleteAccountDialog({ email }: { email: string }) {
   const router = useRouter();
   const params = useSearchParams();
   const returnedFromGoogle = params.get("deleteAccount") === "1";
   const queryClient = useQueryClient();
+  const methods = useAuthMethods();
+  const hasPassword = methods.data?.hasPassword === true;
   const [open, setOpen] = useState(returnedFromGoogle);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [needsSignIn, setNeedsSignIn] = useState(!returnedFromGoogle);
+  const [googleReady, setGoogleReady] = useState(returnedFromGoogle);
+
+  const usePasswordPath = hasPassword;
+  const needsGoogleStep = !usePasswordPath && !googleReady;
 
   async function signInAgain() {
     if (pending) {
@@ -56,7 +62,7 @@ export function DeleteAccountDialog({ email }: { email: string }) {
 
   function close() {
     setOpen(false);
-    setNeedsSignIn(true);
+    setGoogleReady(false);
     setError(null);
     router.replace("/settings", { scroll: false });
   }
@@ -66,18 +72,26 @@ export function DeleteAccountDialog({ email }: { email: string }) {
     if (pending) {
       return;
     }
-    const confirmEmail = String(new FormData(event.currentTarget).get("confirmEmail")).trim();
+    const form = new FormData(event.currentTarget);
+    const confirmEmail = String(form.get("confirmEmail")).trim();
+    const password = String(form.get("password") ?? "");
     setPending(true);
     setError(null);
     try {
-      await api<void>("/account", { method: "DELETE", body: { confirmEmail } });
+      await api<void>("/account", {
+        method: "DELETE",
+        body: {
+          confirmEmail,
+          ...(usePasswordPath ? { password } : {}),
+        },
+      });
       queryClient.clear();
       toast.success("Your account and all its books were deleted.");
       router.replace("/");
       router.refresh();
     } catch (error_) {
-      if (error_ instanceof ApiError && error_.code === "REAUTH_REQUIRED") {
-        setNeedsSignIn(true);
+      if (error_ instanceof ApiError && error_.code === "REAUTH_REQUIRED" && !usePasswordPath) {
+        setGoogleReady(false);
       }
       setError(
         error_ instanceof Error ? error_.message : "Couldn't delete the account. Try again.",
@@ -93,6 +107,7 @@ export function DeleteAccountDialog({ email }: { email: string }) {
         if (!pending) {
           if (next) {
             setOpen(true);
+            setGoogleReady(returnedFromGoogle);
           } else {
             close();
           }
@@ -120,21 +135,33 @@ export function DeleteAccountDialog({ email }: { email: string }) {
             </DialogDescription>
           </DialogHeader>
           <p className="text-sm break-all">Account: {email}</p>
-          {needsSignIn || params.get("error") ? (
+          {needsGoogleStep || params.get("error") ? (
             <p className="text-muted-foreground text-sm">
               Continue with the same Google account, then confirm deletion here. Signing in does not
               delete anything.
             </p>
           ) : (
-            <Field
-              id="confirm-email"
-              name="confirmEmail"
-              type="email"
-              label="Type your account email to confirm"
-              autoComplete="off"
-              required
-              autoFocus
-            />
+            <>
+              <Field
+                id="confirm-email"
+                name="confirmEmail"
+                type="email"
+                label="Type your account email to confirm"
+                autoComplete="off"
+                required
+                autoFocus
+              />
+              {usePasswordPath ? (
+                <Field
+                  id="delete-password"
+                  name="password"
+                  type="password"
+                  label="Account password"
+                  autoComplete="current-password"
+                  required
+                />
+              ) : null}
+            </>
           )}
           <FormError
             message={
@@ -146,7 +173,7 @@ export function DeleteAccountDialog({ email }: { email: string }) {
             <Button type="button" variant="outline" onClick={close} disabled={pending}>
               Keep my account
             </Button>
-            {needsSignIn || params.get("error") ? (
+            {needsGoogleStep || params.get("error") ? (
               <Button type="button" onClick={() => void signInAgain()} disabled={pending}>
                 {pending ? <Loader2 className="animate-spin" /> : null}
                 Continue with Google

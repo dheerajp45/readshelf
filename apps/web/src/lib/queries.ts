@@ -8,6 +8,7 @@ import type { Device } from '@/lib/device';
 
 export const queryKeys = {
   me: ["me"] as const,
+  authMethods: ["auth-methods"] as const,
   books: ["books"] as const,
   devices: ["devices"] as const,
 };

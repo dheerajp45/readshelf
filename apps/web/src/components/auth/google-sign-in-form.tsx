@@ -2,9 +2,10 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { BookOpen, Loader2 } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { authClient, authErrorMessage } from "@/lib/auth-client";
 import { safeAuthNext } from "@/lib/auth-navigation";
@@ -12,19 +13,27 @@ import { safeAuthNext } from "@/lib/auth-navigation";
 const linkClass =
   "rounded-xs underline underline-offset-[4px] decoration-foreground/30 hover:decoration-foreground focus-visible:ring-2 focus-visible:ring-foreground focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none";
 
+const fieldClass =
+  "border-foreground/20 bg-background text-foreground h-11 rounded-md border px-3 text-base focus-visible:ring-foreground focus-visible:ring-offset-background focus-visible:ring-2 focus-visible:ring-offset-2";
+
+/**
+ * Sign-in / sign-up for email+password and Google (D106).
+ * File name kept for existing imports; both methods stay available.
+ */
 export function GoogleSignInForm({ createAccount = false }: { createAccount?: boolean }) {
+  const router = useRouter();
   const params = useSearchParams();
   const next = safeAuthNext(params.get("next"));
   const [error, setError] = useState<string | null>(null);
-  const [pending, setPending] = useState(false);
+  const [pending, setPending] = useState<"email" | "google" | null>(null);
   const [agreed, setAgreed] = useState(false);
   const route = createAccount ? "/sign-up" : "/sign-in";
   const otherRoute = createAccount ? "/sign-in" : "/sign-up";
   const callbackError = params.get("error");
   const visibleError = error ?? (callbackError ? authErrorMessage({ code: callbackError }) : null);
-  const blocked = pending || (createAccount && !agreed);
+  const blocked = pending !== null || (createAccount && !agreed);
 
-  async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
+  async function onEmailSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending) {
       return;
@@ -33,7 +42,62 @@ export function GoogleSignInForm({ createAccount = false }: { createAccount?: bo
       setError("Please agree to the terms to create an account.");
       return;
     }
-    setPending(true);
+    const form = new FormData(event.currentTarget);
+    const email = String(form.get("email") ?? "")
+      .trim()
+      .toLowerCase();
+    const password = String(form.get("password") ?? "");
+    const name = String(form.get("name") ?? "").trim();
+    setPending("email");
+    setError(null);
+    try {
+      if (createAccount) {
+        const result = await authClient.signUp.email(
+          {
+            email,
+            password,
+            name: name || email.split("@")[0] || "Reader",
+            callbackURL: next,
+          },
+          {
+            headers: { "x-terms-accepted": "true" },
+          },
+        );
+        if (result.error) {
+          setError(authErrorMessage(result.error));
+          setPending(null);
+          return;
+        }
+      } else {
+        const result = await authClient.signIn.email({
+          email,
+          password,
+          callbackURL: next,
+        });
+        if (result.error) {
+          setError(authErrorMessage(result.error));
+          setPending(null);
+          return;
+        }
+      }
+      router.replace(next);
+      router.refresh();
+    } catch {
+      setError("Couldn't reach sign-in. Check your connection and try again.");
+      setPending(null);
+    }
+  }
+
+  async function onGoogleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (pending) {
+      return;
+    }
+    if (createAccount && !agreed) {
+      setError("Please agree to the terms to create an account.");
+      return;
+    }
+    setPending("google");
     setError(null);
     try {
       const result = await authClient.signIn.social({
@@ -45,11 +109,11 @@ export function GoogleSignInForm({ createAccount = false }: { createAccount?: bo
       });
       if (result.error) {
         setError(authErrorMessage(result.error));
-        setPending(false);
+        setPending(null);
       }
     } catch {
       setError("Couldn't reach Google sign-in. Check your connection and try again.");
-      setPending(false);
+      setPending(null);
     }
   }
 
@@ -71,15 +135,56 @@ export function GoogleSignInForm({ createAccount = false }: { createAccount?: bo
           : "Pick up where you left off."}
       </p>
 
-      <form onSubmit={onSubmit} className="mt-6 grid gap-4">
-        <p className="text-muted-foreground text-sm">
-          {createAccount
-            ? "Create your account with Google."
-            : "Use your Google account to continue."}
-        </p>
+      <form onSubmit={onEmailSubmit} className="mt-6 grid gap-3">
+        {createAccount ? (
+          <div className="grid gap-1.5">
+            <Label htmlFor="auth-name" className="text-foreground text-sm font-normal">
+              Name
+            </Label>
+            <Input
+              id="auth-name"
+              name="name"
+              type="text"
+              autoComplete="name"
+              maxLength={80}
+              disabled={pending !== null}
+              className={fieldClass}
+            />
+          </div>
+        ) : null}
+        <div className="grid gap-1.5">
+          <Label htmlFor="auth-email" className="text-foreground text-sm font-normal">
+            Email
+          </Label>
+          <Input
+            id="auth-email"
+            name="email"
+            type="email"
+            autoComplete="email"
+            required
+            disabled={pending !== null}
+            className={fieldClass}
+          />
+        </div>
+        <div className="grid gap-1.5">
+          <Label htmlFor="auth-password" className="text-foreground text-sm font-normal">
+            Password
+          </Label>
+          <Input
+            id="auth-password"
+            name="password"
+            type="password"
+            autoComplete={createAccount ? "new-password" : "current-password"}
+            required
+            minLength={8}
+            maxLength={128}
+            disabled={pending !== null}
+            className={fieldClass}
+          />
+        </div>
 
         {createAccount ? (
-          <div className="flex items-start gap-3">
+          <div className="mt-1 flex items-start gap-3">
             <Checkbox
               id="terms"
               checked={agreed}
@@ -89,7 +194,7 @@ export function GoogleSignInForm({ createAccount = false }: { createAccount?: bo
                   setError(null);
                 }
               }}
-              disabled={pending}
+              disabled={pending !== null}
               className={`auth-consentCheckbox focus-visible:ring-foreground focus-visible:ring-offset-background focus-visible:ring-2 focus-visible:ring-offset-2`}
             />
             <Label
@@ -112,7 +217,38 @@ export function GoogleSignInForm({ createAccount = false }: { createAccount?: bo
         <button
           type="submit"
           disabled={blocked}
-          aria-busy={pending || undefined}
+          aria-busy={pending === "email" || undefined}
+          className={[
+            "bg-foreground text-background mt-1 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-md px-4 py-3 text-base font-medium transition-colors",
+            "enabled:hover:bg-foreground/90",
+            "focus-visible:ring-foreground focus-visible:ring-offset-background focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none",
+            "disabled:cursor-not-allowed disabled:opacity-50",
+          ].join(" ")}
+        >
+          {pending === "email" ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : null}
+          <span aria-live="polite">
+            {pending === "email"
+              ? createAccount
+                ? "Creating account…"
+                : "Signing in…"
+              : createAccount
+                ? "Create account"
+                : "Sign in"}
+          </span>
+        </button>
+      </form>
+
+      <div className="text-muted-foreground my-5 flex items-center gap-3 text-sm" aria-hidden="true">
+        <span className="bg-border h-px flex-1" />
+        <span>or</span>
+        <span className="bg-border h-px flex-1" />
+      </div>
+
+      <form onSubmit={onGoogleSubmit}>
+        <button
+          type="submit"
+          disabled={blocked}
+          aria-busy={pending === "google" || undefined}
           className={[
             "border-foreground/25 inline-flex min-h-12 w-full items-center justify-center gap-3 rounded-md border px-4 py-3 text-base font-medium transition-colors",
             "bg-background text-foreground",
@@ -121,20 +257,22 @@ export function GoogleSignInForm({ createAccount = false }: { createAccount?: bo
             "disabled:bg-foreground/5 disabled:cursor-not-allowed disabled:opacity-50",
           ].join(" ")}
         >
-          {pending ? (
+          {pending === "google" ? (
             <Loader2 className="size-4 animate-spin" aria-hidden="true" />
           ) : (
             <GoogleMark />
           )}
-          <span aria-live="polite">{pending ? "Opening Google…" : "Continue with Google"}</span>
+          <span aria-live="polite">
+            {pending === "google" ? "Opening Google…" : "Continue with Google"}
+          </span>
         </button>
-
-        {visibleError ? (
-          <p role="alert" className="text-destructive text-[15px] leading-[1.5]">
-            {visibleError}
-          </p>
-        ) : null}
       </form>
+
+      {visibleError ? (
+        <p role="alert" className="text-destructive mt-4 text-[15px] leading-[1.5]">
+          {visibleError}
+        </p>
+      ) : null}
 
       <p className="border-border text-muted-foreground mt-6 border-t pt-4 text-sm">
         {createAccount ? "Already have an account? " : "New here? "}

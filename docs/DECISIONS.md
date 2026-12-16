@@ -1311,7 +1311,9 @@ Format:
 
 ## D103 — Google-only authentication (supersedes password/email parts of D039–D041, D086, D094)
 
-- **Status:** approved by human, 2026-12-08
+> Amended by **D106** (2026-12-16): email/password returns alongside Google; Settings linking.
+
+- **Status:** approved by human, 2026-12-08 — **amended by D106**
 - **Choice:** Google OAuth through the existing self-managed Better Auth + Prisma setup. No password login, reset/change-password UI, verification emails, or SMTP dependency. Request only OpenID identity, email, and profile.
 - **Registration:** explicit Create account flow with terms acceptance carried in OAuth state and checked by the server. Returning users use Sign in. Only Google's verified-email identities are admitted; uploads retain the verified-email guard.
 - **Existing accounts:** retain stable user IDs through Better Auth's verified-email linking; both local and provider emails must be verified. Never delete user data as part of the auth migration. Human reports the sole test account already deleted; inspect leftover storage read-only before any cleanup.
@@ -1340,7 +1342,7 @@ Format:
 - **Status:** approved requirements from the owner; exact mockup pixels remain proposed for review
 - **Date:** 2026-12-10
 - **Choice:**
-  - Sign-in/sign-up are one open-book spread: left page explains the product; right page contains Google authentication. Mobile becomes one page. Preserve D103 consent and OAuth behavior.
+  - Sign-in/sign-up are one open-book spread: left page explains the product; right page contains authentication (email/password + Google per D106). Mobile becomes one page. Preserve D103/D106 consent and OAuth behavior.
   - Position Readshelf around reading books and continuing across devices. File-format names remain in useful compatibility/control guidance, not the primary marketing/auth pitch. Earlier PDF/EPUB-focused SEO route ideas remain unapproved.
   - Reading and studying retain equal priority (D104). Annotations open beside the book on demand and remain open during desktop/wide-tablet studying. Mobile defaults to vertical scroll, with page turning available.
   - Produce a detailed repository design handoff and review visuals before implementation. First implementation slice: shared foundation and auth, followed by the confirmed reader plan.
@@ -1355,6 +1357,21 @@ Format:
 
 ---
 
+## D106 — Email/password alongside Google with Settings linking (amends D103, D094, D105)
+
+- **Status:** approved by human in discussion 2026-12-16; implemented same day
+- **Choice:** Keep **both** email/password and Google on sign-in and sign-up. One Readshelf account per email (Better Auth normalization: lowercase; no invented Gmail dot/plus rules).
+- **Settings:**
+  - Google-only accounts (no credential password): show **Set password** (fresh session required; no current-password prompt). After setup, show **Change password**.
+  - Email/password accounts without Google: show **Connect Google** (explicit `/link-social`; Google verified email must match the account email).
+  - Accounts with both: show Change password and Connected Google.
+- **No silent merges:** `accountLinking.disableImplicitLinking: true`. Matching email alone never links or creates a second account. Google-only users who try password signup are refused; password users who try Google before linking get `account_not_linked` and must sign in then Connect Google.
+- **Verification / SMTP:** Password reset and verification emails stay disabled (no SMTP). Password-only signups start unverified; uploads stay gated until email is verified (typically by connecting Google). Linking Google with a matching verified email marks the local email verified.
+- **Deletion:** Password accounts confirm with password + typed email. Google-only accounts keep fresh Google reauth + typed email (D094/D103).
+- **Out of scope:** Google disconnect UI, forgot-password email, automatic merge of any pre-existing duplicate rows (report only).
+
+---
+
 ## Pending decisions (not locked)
 
 Reader implementation authorization (2026-12-10, D105): the owner supplied `Downloads/reader.html`, requested its implementation, and then requested completion and corrections. Adopt its compact reader chrome, single auxiliary panel, restrained annotation rows, display controls, current/furthest progress footer, and mobile reader tools. Keep real PDF.js/epub.js rendering, existing API contracts and Read/Skim semantics. The reference's demo controls, invented book content, and simulated saves are excluded from production. Fit width/page is included in this approved reader slice. No commit or deployment requested.
@@ -1366,7 +1383,7 @@ Reader implementation authorization (2026-12-10, D105): the owner supplied `Down
 | P007 | ~~Counsel-reviewed ToS / privacy~~ → **waived for this launch** (human 2026-12-08): ship product pages `/terms` `/privacy` `/report`; optional counsel later | Launch (waived) |
 | P008 | ~~Exact debounce ms~~ → **3s**; localStorage safety net still open | Partial (2026-11-27) |
 | P009 | EPUB highlight pointer format details (CFI vs offsets) + shared character-count rule for D084 | Implement |
-| P013 | Automated email vendor, only if future notifications require one; Google-only auth needs no SMTP (D103) | Deferred |
+| P013 | Automated email vendor for password reset / soft verify of password-only signups (D106 keeps SMTP off) | Deferred |
 | P014 | ~~Exact idle timeout~~ → **30 minutes** without visibility ends the reading session | Decided at implement (2026-11-27) |
 | P015 | ~~Sync poll interval~~ → **15s** while app/reader open | Decided at implement (2026-11-28) |
 | P016 | Exact webhook worker / queue vendor (V1 build: worker inside Express, D089) | Deploy |

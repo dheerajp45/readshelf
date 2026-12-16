@@ -27,6 +27,27 @@ vi.mock("../src/db.js", () => ({
         async ({ where }: { where: { id: string } }) =>
           database.user.find((u) => u.id === where.id) ?? null,
       ),
+      update: vi.fn(
+        async ({
+          where,
+          data,
+        }: {
+          where: { id: string };
+          data: Record<string, unknown>;
+        }) => {
+          const user = database.user.find((u) => u.id === where.id);
+          if (!user) {
+            return null;
+          }
+          Object.assign(user, data);
+          return user;
+        },
+      ),
+    },
+    account: {
+      findMany: vi.fn(async ({ where }: { where: { userId: string } }) =>
+        database.account.filter((account) => account.userId === where.userId),
+      ),
     },
   },
 }));
@@ -61,11 +82,17 @@ function cookies(response: Response): string {
     .join("; ");
 }
 
-function post(path: string, body: Record<string, unknown>, cookie = "", origin = env.WEB_ORIGIN) {
+function post(
+  path: string,
+  body: Record<string, unknown>,
+  cookie = "",
+  origin = env.WEB_ORIGIN,
+  headers: Record<string, string> = {},
+) {
   return auth.handler(
     new Request(`${env.WEB_ORIGIN}/api/auth${path}`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", origin, cookie },
+      headers: { "Content-Type": "application/json", origin, cookie, ...headers },
       body: JSON.stringify(body),
     }),
   );
@@ -99,9 +126,21 @@ async function finish(started: Response) {
   );
 }
 
-async function register() {
+async function registerGoogle() {
   const response = await finish(await start(true));
   expect(response.headers.get("location")).toBe("/library");
+  return cookies(response);
+}
+
+async function registerEmail(email = "reader@example.com", password = "password123") {
+  const response = await post(
+    "/sign-up/email",
+    { email, password, name: "Reader" },
+    "",
+    env.WEB_ORIGIN,
+    { "x-terms-accepted": "true" },
+  );
+  expect(response.status).toBe(200);
   return cookies(response);
 }
 
@@ -143,9 +182,9 @@ afterAll(async () => {
   });
 });
 
-describe("Google-only authentication", () => {
+describe("Google authentication", () => {
   it("registers with consent and preserves the user ID on returning sign-in", async () => {
-    await register();
+    await registerGoogle();
     expect(database.user).toHaveLength(1);
     const user = database.user[0]!;
     expect(user.emailVerified).toBe(true);
@@ -193,7 +232,7 @@ describe("Google-only authentication", () => {
   });
 
   it("blocks disabled users on the next Google sign-in", async () => {
-    await register();
+    await registerGoogle();
     database.user[0]!.disabledAt = new Date();
     const sessions = database.session.length;
     const response = await finish(await start());
@@ -202,10 +241,10 @@ describe("Google-only authentication", () => {
   });
 
   it("does not switch identities during deletion reauthentication", async () => {
-    const originalCookie = await register();
+    const originalCookie = await registerGoogle();
     const originalUser = database.user[0]!.id;
     identity = { ...identity, id: "other-google-user", email: "other@example.com" };
-    await register();
+    await registerGoogle();
     const response = await finish(
       await start(false, originalCookie, { purpose: "delete-account" }),
     );
@@ -214,32 +253,23 @@ describe("Google-only authentication", () => {
     expect(deleteFiles).not.toHaveBeenCalled();
   });
 
-  it("links a verified existing email without changing its user ID", async () => {
-    await register();
-    const id = database.user[0]!.id;
-    database.account.length = 0;
-    await finish(await start());
-    expect(database.user).toHaveLength(1);
-    expect(database.account[0]!.userId).toBe(id);
-  });
-
-  it("does not auto-link an unverified existing account", async () => {
-    await register();
-    database.user[0]!.emailVerified = false;
-    database.account.length = 0;
+  it("does not implicitly link Google to an existing email/password account", async () => {
+    await registerEmail();
+    const userId = database.user[0]!.id;
     const response = await finish(await start());
     expect(response.headers.get("location")).toContain("account_not_linked");
-    expect(database.account).toHaveLength(0);
+    expect(database.user).toHaveLength(1);
+    expect(database.user[0]!.id).toBe(userId);
+    expect(database.account.every((account) => account.providerId === "credential")).toBe(true);
   });
 
   it.each([
-    "/sign-in/email",
-    "/sign-up/email",
     "/request-password-reset",
     "/reset-password",
-    "/change-password",
+    "/set-password",
     "/send-verification-email",
     "/delete-user",
+    "/unlink-account",
   ])("removes the public %s endpoint", async (path) => {
     expect((await post(path, {})).status).toBe(404);
   });
@@ -255,18 +285,232 @@ describe("Google-only authentication", () => {
   });
 });
 
+describe("email/password and account linking", () => {
+  it("registers with email/password when terms are accepted", async () => {
+    await registerEmail();
+    expect(database.user).toHaveLength(1);
+    expect(database.user[0]!.emailVerified).toBe(false);
+    expect(database.user[0]!.tosVersion).toBe("2026-12-08");
+    expect(database.account[0]!.providerId).toBe("credential");
+    expect(database.account[0]!.password).toBeTruthy();
+  });
+
+  it("rejects email signup without terms", async () => {
+    const response = await post("/sign-up/email", {
+      email: "reader@example.com",
+      password: "password123",
+      name: "Reader",
+    });
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ code: "TERMS_REQUIRED" });
+    expect(database.user).toHaveLength(0);
+  });
+
+  it("refuses a second signup for an email that already exists via Google", async () => {
+    await registerGoogle();
+    const response = await post(
+      "/sign-up/email",
+      { email: "reader@example.com", password: "password123", name: "Other" },
+      "",
+      env.WEB_ORIGIN,
+      { "x-terms-accepted": "true" },
+    );
+    expect(response.status).toBe(422);
+    expect(database.user).toHaveLength(1);
+    expect(database.account.every((account) => account.providerId === "google")).toBe(true);
+  });
+
+  it("lets a Google-only user set a first password while the session is fresh", async () => {
+    const cookie = await registerGoogle();
+    const set = await fetch(`${accountURL}/password`, {
+      method: "POST",
+      headers: {
+        cookie,
+        origin: env.WEB_ORIGIN,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ newPassword: "password123", confirmPassword: "password123" }),
+    });
+    expect(set.status).toBe(204);
+    expect(
+      database.account.some(
+        (account) => account.providerId === "credential" && Boolean(account.password),
+      ),
+    ).toBe(true);
+
+    const methods = await fetch(`${accountURL}/auth-methods`, { headers: { cookie } });
+    expect(methods.status).toBe(200);
+    expect(await methods.json()).toMatchObject({
+      hasPassword: true,
+      hasGoogle: true,
+      canSetPassword: false,
+      canChangePassword: true,
+      canConnectGoogle: false,
+    });
+
+    const signIn = await post("/sign-in/email", {
+      email: "reader@example.com",
+      password: "password123",
+    });
+    expect(signIn.status).toBe(200);
+    const body = (await signIn.json()) as { user?: { id: string } };
+    expect(body.user?.id).toBe(database.user[0]!.id);
+  });
+
+  it("rejects set-password when the session is stale", async () => {
+    const cookie = await registerGoogle();
+    database.session[0]!.createdAt = new Date(Date.now() - 301_000);
+    const set = await fetch(`${accountURL}/password`, {
+      method: "POST",
+      headers: {
+        cookie,
+        origin: env.WEB_ORIGIN,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ newPassword: "password123", confirmPassword: "password123" }),
+    });
+    expect(set.status).toBe(403);
+    expect(await set.json()).toMatchObject({ error: { code: "REAUTH_REQUIRED" } });
+    expect(database.account.every((account) => account.providerId === "google")).toBe(true);
+  });
+
+  it("rejects set-password when a password already exists", async () => {
+    const cookie = await registerEmail();
+    // Fresh session from signup
+    const set = await fetch(`${accountURL}/password`, {
+      method: "POST",
+      headers: {
+        cookie,
+        origin: env.WEB_ORIGIN,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ newPassword: "password456", confirmPassword: "password456" }),
+    });
+    expect(set.status).toBe(400);
+    expect(await set.json()).toMatchObject({ error: { code: "PASSWORD_ALREADY_SET" } });
+  });
+
+  it("changes an existing password and signs in with the new one", async () => {
+    await registerEmail();
+    const signedIn = await post("/sign-in/email", {
+      email: "reader@example.com",
+      password: "password123",
+    });
+    expect(signedIn.status).toBe(200);
+    const cookie = cookies(signedIn);
+    const changed = await post(
+      "/change-password",
+      {
+        currentPassword: "password123",
+        newPassword: "password456",
+        revokeOtherSessions: false,
+      },
+      cookie,
+    );
+    expect(changed.status).toBe(200);
+
+    const oldPassword = await post("/sign-in/email", {
+      email: "reader@example.com",
+      password: "password123",
+    });
+    expect(oldPassword.status).toBe(401);
+
+    const newPassword = await post("/sign-in/email", {
+      email: "reader@example.com",
+      password: "password456",
+    });
+    expect(newPassword.status).toBe(200);
+  });
+
+  it("starts Google linking for a signed-in password user", async () => {
+    const cookie = await registerEmail();
+    const link = await post(
+      "/link-social",
+      {
+        provider: "google",
+        callbackURL: "/settings",
+        errorCallbackURL: "/settings",
+      },
+      cookie,
+    );
+    expect(link.status).toBe(200);
+    const body = (await link.json()) as { url?: string; redirect?: boolean };
+    expect(body.redirect).toBe(true);
+    expect(body.url).toContain("accounts.google.com");
+  });
+
+  it("completes Google linking and verifies the email", async () => {
+    const cookie = await registerEmail();
+    const userId = database.user[0]!.id as string;
+    expect(database.user[0]!.emailVerified).toBe(false);
+
+    const started = await post(
+      "/link-social",
+      {
+        provider: "google",
+        callbackURL: "/settings",
+        errorCallbackURL: "/settings",
+      },
+      cookie,
+    );
+    expect(started.status).toBe(200);
+    const { url } = (await started.json()) as { url: string };
+    const state = new URL(url).searchParams.get("state")!;
+    const finished = await auth.handler(
+      new Request(
+        `${env.WEB_ORIGIN}/api/auth/callback/google?code=test-code&state=${encodeURIComponent(state)}`,
+        { headers: { cookie: `${cookie}; ${cookies(started)}` } },
+      ),
+    );
+    expect(finished.headers.get("location")).toBe("/settings");
+    expect(database.user).toHaveLength(1);
+    expect(database.user[0]!.id).toBe(userId);
+    expect(database.user[0]!.emailVerified).toBe(true);
+    expect(database.account.some((account) => account.providerId === "google")).toBe(true);
+    expect(database.account.some((account) => account.providerId === "credential")).toBe(true);
+  });
+
+  it("rejects linking when the Google email differs", async () => {
+    const cookie = await registerEmail("reader@example.com");
+    identity = { ...identity, email: "other@example.com" };
+    const started = await post(
+      "/link-social",
+      {
+        provider: "google",
+        callbackURL: "/settings",
+        errorCallbackURL: "/settings",
+      },
+      cookie,
+    );
+    const { url } = (await started.json()) as { url: string };
+    const state = new URL(url).searchParams.get("state")!;
+    const finished = await auth.handler(
+      new Request(
+        `${env.WEB_ORIGIN}/api/auth/callback/google?code=test-code&state=${encodeURIComponent(state)}`,
+        { headers: { cookie: `${cookie}; ${cookies(started)}` } },
+      ),
+    );
+    expect(finished.headers.get("location")).toMatch(/error=/);
+    expect(database.account.every((account) => account.providerId === "credential")).toBe(true);
+  });
+});
+
 describe("account deletion", () => {
-  async function remove(cookie: string, email = identity.email, origin = env.WEB_ORIGIN) {
+  async function remove(
+    cookie: string,
+    body: Record<string, unknown> = { confirmEmail: identity.email },
+    origin = env.WEB_ORIGIN,
+  ) {
     return fetch(accountURL, {
       method: "DELETE",
       headers: { cookie, origin, "Content-Type": "application/json" },
-      body: JSON.stringify({ confirmEmail: email }),
+      body: JSON.stringify(body),
     });
   }
 
   it("requires the current email and a fresh session before deleting files", async () => {
-    const cookie = await register();
-    expect((await remove(cookie, "wrong@example.com")).status).toBe(400);
+    const cookie = await registerGoogle();
+    expect((await remove(cookie, { confirmEmail: "wrong@example.com" })).status).toBe(400);
     database.session[0]!.createdAt = new Date(Date.now() - 301_000);
     const expired = await remove(cookie);
     expect(expired.status).toBe(403);
@@ -275,18 +519,30 @@ describe("account deletion", () => {
   });
 
   it("rejects a foreign origin", async () => {
-    const cookie = await register();
-    expect((await remove(cookie, identity.email, "https://attacker.example")).status).toBe(403);
+    const cookie = await registerGoogle();
+    expect((await remove(cookie, { confirmEmail: identity.email }, "https://attacker.example")).status).toBe(403);
     expect(deleteFiles).not.toHaveBeenCalled();
   });
 
   it("deletes the right user's files and signs out after explicit confirmation", async () => {
-    const cookie = await register();
+    const cookie = await registerGoogle();
     const id = database.user[0]!.id;
     const response = await remove(cookie);
     expect(response.status).toBe(204);
     expect(deleteFiles).toHaveBeenCalledWith(id);
     expect(database.user).toHaveLength(0);
     expect(database.session).toHaveLength(0);
+  });
+
+  it("deletes a password account when the password is confirmed", async () => {
+    const cookie = await registerEmail();
+    const id = database.user[0]!.id;
+    const response = await remove(cookie, {
+      confirmEmail: "reader@example.com",
+      password: "password123",
+    });
+    expect(response.status).toBe(204);
+    expect(deleteFiles).toHaveBeenCalledWith(id);
+    expect(database.user).toHaveLength(0);
   });
 });
