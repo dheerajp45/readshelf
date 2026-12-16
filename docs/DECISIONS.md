@@ -1372,6 +1372,16 @@ Format:
 
 ---
 
+## D107 — Fullscreen and one/two-page reader views
+
+- **Status:** approved by human, 2026-12-16; both EPUB and PDF included.
+- **Choice:** Keep Scroll and Pages, with a visible 1 page / 2 pages choice in paginated mode. Remember the page-view preference per book. Use one page below 900px of available reading space without overwriting the saved choice.
+- **PDF:** Show consecutive pairs (1–2, 3–4, …), with an unpaired last page. Turn by spread; explicit page/search/annotation jumps retain their exact target. Fit measures the visible pages, including mixed page sizes. Rendering a facing page alone does not advance saved progress.
+- **Fullscreen:** User-triggered browser fullscreen, with an in-app focus fallback when unsupported. Hide reader chrome after inactivity; reveal with pointer movement, touch, or keyboard. Escape exits; controls remain available to keyboard users. Do not restore browser fullscreen on book reopen (requires user activation). Keep text-selection double-click behavior.
+- **Scope:** Small reader control cleanup, existing themes, annotations and Read/Skim behavior. Forgot password, broad redesign, commit and deployment remain outside this slice.
+
+---
+
 ## Pending decisions (not locked)
 
 Reader implementation authorization (2026-12-10, D105): the owner supplied `Downloads/reader.html`, requested its implementation, and then requested completion and corrections. Adopt its compact reader chrome, single auxiliary panel, restrained annotation rows, display controls, current/furthest progress footer, and mobile reader tools. Keep real PDF.js/epub.js rendering, existing API contracts and Read/Skim semantics. The reference's demo controls, invented book content, and simulated saves are excluded from production. Fit width/page is included in this approved reader slice. No commit or deployment requested.

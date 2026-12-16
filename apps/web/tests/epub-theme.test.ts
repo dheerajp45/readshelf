@@ -22,6 +22,7 @@ const baseSettings: EpubDisplaySettings = {
   align: "left",
   margin: "medium",
   layout: "scroll",
+  pageLayout: "single",
 };
 
 describe("themeCss", () => {

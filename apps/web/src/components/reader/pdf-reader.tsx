@@ -6,6 +6,8 @@ import { getDocument, GlobalWorkerOptions } from "pdfjs-dist";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { PdfPageView } from "@/components/reader/pdf-page-view";
 import { PDF_SCROLL_WINDOW } from "@/components/reader/pdf-scroll";
+import { PDF_SPREAD_GAP, pdfSpreadPages, turnPdfPage } from "./page-layout";
+import type { PageLayout } from "./page-layout";
 import type {
   PdfBookSelection,
   ReaderApi,
@@ -43,6 +45,7 @@ type Props = {
   /** External jump (e.g. leave Skim → restore Read point). Token must change each jump. */
   jumpTo?: { page: number; token: number } | null;
   mode: PdfReadMode;
+  pageLayout: PageLayout;
   zoom: number;
   onZoomChange: (zoom: number) => void;
   fit: PdfFit;
@@ -53,6 +56,8 @@ type Props = {
   /** False when the PDF has no text layer (scans) — search and selection are unavailable. */
   onTextAvailable?: (available: boolean) => void;
   onSelectionChange?: (selection: PdfBookSelection | null) => void;
+  /** Pointer or wheel activity inside the stage (fullscreen chrome reveal). */
+  onReaderInteraction?: () => void;
   onReady?: () => void;
   onError?: (message: string) => void;
   apiRef?: RefObject<ReaderApi | null>;
@@ -132,6 +137,7 @@ export function PdfReader({
   onPosition,
   jumpTo,
   mode,
+  pageLayout,
   zoom,
   onZoomChange,
   fit,
@@ -140,6 +146,7 @@ export function PdfReader({
   onOutline,
   onTextAvailable,
   onSelectionChange,
+  onReaderInteraction,
   onReady,
   onError,
   apiRef,
@@ -166,6 +173,38 @@ export function PdfReader({
   const [baseHeight, setBaseHeight] = useState(792);
   const [hostSize, setHostSize] = useState({ width: 0, height: 0 });
   const [appliedJumpToken, setAppliedJumpToken] = useState<number | null>(null);
+  const visiblePages = pdfSpreadPages(page, pageCount, pageLayout);
+  const firstVisiblePage = visiblePages[0] ?? page;
+  const lastVisiblePage = visiblePages.at(-1) ?? page;
+  const [fitSize, setFitSize] = useState({ width: 612, height: 792 });
+
+  useEffect(() => {
+    if (!pdf) {
+      return;
+    }
+    let cancelled = false;
+    const pages = pdfSpreadPages(page, pdf.numPages, pageLayout);
+    void Promise.all(
+      pages.map(async (number) => {
+        const current = await pdf.getPage(number);
+        return current.getViewport({ scale: 1 });
+      }),
+    )
+      .then((sizes) => {
+        if (!cancelled) {
+          setFitSize({
+            width: sizes.reduce((sum, size) => sum + size.width, 0),
+            height: Math.max(...sizes.map((size) => size.height)),
+          });
+        }
+      })
+      .catch(() => {
+        /* Keep the last measured fit if a page cannot be read. */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [pdf, page, pageLayout]);
 
   // Apply external jumps during render (React-recommended; avoids set-state-in-effect)
   if (jumpTo && jumpTo.token !== appliedJumpToken) {
@@ -278,20 +317,35 @@ export function PdfReader({
     return () => ro.disconnect();
   }, []);
 
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!host || !onReaderInteraction) {
+      return;
+    }
+    const notify = () => onReaderInteraction();
+    host.addEventListener("pointerdown", notify);
+    host.addEventListener("wheel", notify, { passive: true });
+    return () => {
+      host.removeEventListener("pointerdown", notify);
+      host.removeEventListener("wheel", notify);
+    };
+  }, [onReaderInteraction]);
+
   // Fit width / Fit page derive scale from the stage; a manual zoom leaves fit mode.
   useEffect(() => {
     if (fit === "custom" || !hostSize.width || !baseWidth) {
       return;
     }
-    const available = Math.max(1, hostSize.width - STAGE_PADDING * 2);
-    const widthScale = available / baseWidth;
+    const gap = lastVisiblePage !== firstVisiblePage ? PDF_SPREAD_GAP : 0;
+    const available = Math.max(1, hostSize.width - STAGE_PADDING * 2 - gap);
+    const widthScale = available / fitSize.width;
     const next =
       fit === "width"
         ? widthScale
-        : Math.min(widthScale, Math.max(1, hostSize.height - STAGE_PADDING * 2) / baseHeight);
+        : Math.min(widthScale, Math.max(1, hostSize.height - STAGE_PADDING * 2) / fitSize.height);
     onZoomChange(Math.min(PDF_ZOOM_MAX, Math.max(0.1, next)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fit, hostSize.width, hostSize.height, baseWidth, baseHeight]);
+  }, [fit, hostSize.width, hostSize.height, baseWidth, fitSize, firstVisiblePage, lastVisiblePage]);
 
   const scrollToPageSlot = useCallback((pageNumber: number) => {
     restoringPageRef.current = pageNumber;
@@ -356,7 +410,7 @@ export function PdfReader({
           return;
         }
         e.preventDefault();
-        setPage((p) => (direction > 0 ? Math.min(p + 1, pageCount || p) : Math.max(p - 1, 1)));
+        setPage((p) => turnPdfPage(p, pageCount, pageLayout, direction));
         return;
       }
 
@@ -374,7 +428,7 @@ export function PdfReader({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [mode, pageCount]);
+  }, [mode, pageCount, pageLayout]);
 
   // One scroll driver: move the DOM when the page changed for a reason other than
   // scrolling itself (mode switch, saved-page restore, jump, typed page). Scrolling
@@ -537,8 +591,8 @@ export function PdfReader({
           scrollToPageSlot(hit.page);
         }
       },
-      next: () => goToPage(page + 1),
-      prev: () => goToPage(page - 1),
+      next: () => goToPage(turnPdfPage(page, pageCount, pageLayout, 1)),
+      prev: () => goToPage(turnPdfPage(page, pageCount, pageLayout, -1)),
       goToOutline: (item) => {
         if (item.page) {
           goToPage(item.page);
@@ -559,7 +613,7 @@ export function PdfReader({
       }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [apiRef, mode, page, goToPage, scrollToPageSlot, onSelectionChange]);
+  }, [apiRef, mode, page, pageCount, pageLayout, goToPage, scrollToPageSlot, onSelectionChange]);
 
   if (error) {
     return (
@@ -599,21 +653,23 @@ export function PdfReader({
         ref={scrollRef}
         className="reader-desk min-h-0 flex-1 overflow-auto"
         data-pdf-mode={mode}
+        data-page-layout={pageLayout}
       >
         {mode === "pages" ? (
-          <div className="mx-auto flex min-h-full w-max min-w-full justify-center p-6">
-            {pdf && pageCount > 0 ? (
+          <div className="mx-auto flex min-h-full w-max min-w-full items-start justify-center gap-4 p-6">
+            {pdf && visiblePages.map((number) => (
               <PdfPageView
+                key={number}
                 pdf={pdf}
-                pageNumber={page}
+                pageNumber={number}
                 scale={zoom}
                 highlights={highlights}
-                bookmarked={bookmarkedPages?.has(page) ?? false}
+                bookmarked={bookmarkedPages?.has(number) ?? false}
                 darkRender={darkRender}
                 onSelectionChange={onSelectionChange}
                 onRendered={onPageRendered}
               />
-            ) : null}
+            ))}
           </div>
         ) : (
           <div className="mx-auto flex w-max min-w-full flex-col items-center gap-6 p-6">

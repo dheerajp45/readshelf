@@ -5,11 +5,17 @@
 values here (passwords, keys, connection strings) — names and locations only.
 **Related:** `PROGRESS.md` = the exact next step · `DECISIONS.md` = why things are the way they are · `CREDITS.md` = open-source we use.
 
-_Last updated: 2026-12-16 (D106: email/password alongside Google with Settings set-password / connect-Google)_
+_Last updated: 2026-12-16 (D107: reader fullscreen + 1/2-page views for EPUB and PDF — in progress)_
 
 ---
 
 ## 1. Snapshot
+
+### Reader fullscreen and one/two-page views (D107) — in progress (2026-12-16)
+
+- Branch `feat/reader-fullscreen-spread`: per-book `pageLayout` (`single`/`double`) for EPUB and PDF; force single below 900px stage width without overwriting the saved choice; PDF consecutive pairs with spread turns and fit across visible pages; user-triggered fullscreen with chrome auto-hide/reveal (F / Esc); view bar + display panel controls.
+- Modules: `page-layout.ts`, `use-reader-fullscreen.ts`, `reader-view-controls.tsx`, plus wiring in `reader-shell`, `epub-reader`, `pdf-reader`, preferences, and CSS.
+- Checks: web typecheck and oxlint clean; 77 web unit tests green. Local Chromium with mocked account/storage verified EPUB spread rendering, narrow single-page fallback and spread restoration; PDF spread navigation and exact page jumps passed. In-app fullscreen fallback exited with Escape; physical Escape in native fullscreen was not verified.
 
 ### Dual sign-in methods (D106) — implemented and verified (2026-12-16)
 

@@ -33,8 +33,16 @@ import { EpubReader } from "@/components/reader/epub-reader";
 import type { EpubSelection } from "@/components/reader/epub-reader";
 import type { EpubDisplaySettings } from "@/components/reader/epub-types";
 import { LogReadingDialog } from "@/components/reader/log-reading-dialog";
+import {
+  effectivePageLayout,
+  pdfSpreadPages,
+  SPREAD_MIN_WIDTH,
+} from "@/components/reader/page-layout";
+import type { PageLayout } from "@/components/reader/page-layout";
 import { EpubDisplayControls, PdfDisplayControls } from "@/components/reader/reader-display-panel";
+import { ReaderViewControls } from "@/components/reader/reader-view-controls";
 import { PdfReader, PDF_ZOOM_MAX, PDF_ZOOM_MIN } from "@/components/reader/pdf-reader";
+import { useReaderFullscreen } from "@/hooks/use-reader-fullscreen";
 import type {
   PdfFit,
   PdfReadMode,
@@ -175,8 +183,10 @@ export function ReaderShell({ bookId }: { bookId: string }) {
   const [pdfFit, setPdfFit] = useState<PdfFit>("width");
   const [pdfZoom, setPdfZoom] = useState(1.15);
   const [pdfDark, setPdfDark] = useState(false);
+  const [pdfPageLayout, setPdfPageLayout] = useState<PageLayout>("single");
   const [pdfPageCount, setPdfPageCount] = useState(0);
   const [pdfHasText, setPdfHasText] = useState(true);
+  const [stageWidth, setStageWidth] = useState(0);
 
   const [panel, setPanel] = useState<AuxPanel | null>(null);
   const [annotationsTab, setAnnotationsTab] = useState<AnnotationsTab>("notes");
@@ -242,6 +252,28 @@ export function ReaderShell({ bookId }: { bookId: string }) {
     return () => mq.removeEventListener("change", update);
   }, []);
 
+  useEffect(() => {
+    const stage = document.getElementById("reading-stage");
+    if (!stage) {
+      return;
+    }
+    const update = () => setStageWidth(stage.clientWidth);
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(stage);
+    return () => observer.disconnect();
+  }, [book, bytes]);
+
+  const keepFullscreenChrome =
+    Boolean(panel) ||
+    displayOpen ||
+    menuOpen ||
+    toolsOpen ||
+    logOpen ||
+    Boolean(noteEditor) ||
+    Boolean(selection);
+  const fullscreen = useReaderFullscreen(keepFullscreenChrome);
+
   // ---------- open the book ----------
 
   useEffect(() => {
@@ -275,6 +307,7 @@ export function ReaderShell({ bookId }: { bookId: string }) {
         setPdfFit(pdfPreferences.fit);
         setPdfZoom(pdfPreferences.zoom);
         setPdfDark(pdfPreferences.darkRender);
+        setPdfPageLayout(pdfPreferences.pageLayout);
         if (progress) {
           setInitialProgress(progress);
           setLastSaved(progress);
@@ -329,11 +362,19 @@ export function ReaderShell({ bookId }: { bookId: string }) {
   }
 
   function updatePdfDisplay(change: Partial<PdfDisplaySettings>) {
-    const next = { mode: pdfMode, fit: pdfFit, zoom: pdfZoom, darkRender: pdfDark, ...change };
+    const next = {
+      mode: pdfMode,
+      fit: pdfFit,
+      zoom: pdfZoom,
+      darkRender: pdfDark,
+      pageLayout: pdfPageLayout,
+      ...change,
+    };
     setPdfMode(next.mode);
     setPdfFit(next.fit);
     setPdfZoom(next.zoom);
     setPdfDark(next.darkRender);
+    setPdfPageLayout(next.pageLayout);
     storedPreferences.current = { ...storedPreferences.current, version: 1, pdf: next };
     displaySaver.schedule(storedPreferences.current);
   }
@@ -797,6 +838,14 @@ export function ReaderShell({ bookId }: { bookId: string }) {
   }
 
   const usingDisplay = display ?? readReaderDisplay(null);
+  const canSpread = stageWidth >= SPREAD_MIN_WIDTH;
+  const epubPageLayout = effectivePageLayout(usingDisplay.pageLayout, usingDisplay.layout, stageWidth);
+  const pdfEffectiveLayout = effectivePageLayout(pdfPageLayout, pdfMode, stageWidth);
+  const pdfVisiblePages = pdfSpreadPages(activePage, pdfPageCount, pdfEffectiveLayout);
+  const pdfLastVisible = pdfVisiblePages.at(-1) ?? activePage;
+  const readMode = book.format === "pdf" ? pdfMode : usingDisplay.layout;
+  const preferredPageLayout = book.format === "pdf" ? pdfPageLayout : usingDisplay.pageLayout;
+
   const contentsPanel = (
     <ContentsPanel
       book={book}
@@ -825,7 +874,11 @@ export function ReaderShell({ bookId }: { bookId: string }) {
 
   const displayControls =
     book.format === "epub" ? (
-      <EpubDisplayControls display={usingDisplay} onChange={updateDisplay} />
+      <EpubDisplayControls
+        display={usingDisplay}
+        onChange={updateDisplay}
+        canSpread={canSpread}
+      />
     ) : (
       <PdfDisplayControls
         page={activePage}
@@ -844,6 +897,9 @@ export function ReaderShell({ bookId }: { bookId: string }) {
         onFitChange={(fit) => updatePdfDisplay({ fit })}
         mode={pdfMode}
         onModeChange={(mode) => updatePdfDisplay({ mode })}
+        pageLayout={pdfPageLayout}
+        onPageLayoutChange={(pageLayout) => updatePdfDisplay({ pageLayout })}
+        canSpread={canSpread}
         darkRender={pdfDark}
         onDarkRenderChange={(darkRender) => updatePdfDisplay({ darkRender })}
       />
@@ -860,7 +916,11 @@ export function ReaderShell({ bookId }: { bookId: string }) {
   }
 
   return (
-    <div className="reader-shell" data-reader-theme={readerDark ? "dark" : "light"}>
+    <div
+      className={cn("reader-shell", fullscreen.hidden && "chrome-hidden", fullscreen.active && "is-fullscreen")}
+      data-reader-theme={readerDark ? "dark" : "light"}
+      onPointerMove={fullscreen.reveal}
+    >
       {/* ---------- top bar ---------- */}
       <header className="reader-topbar">
         <div className="reader-topbar-left">
@@ -1170,6 +1230,7 @@ export function ReaderShell({ bookId }: { bookId: string }) {
                     : null
                 }
                 mode={pdfMode}
+                pageLayout={pdfEffectiveLayout}
                 zoom={pdfZoom}
                 onZoomChange={setPdfZoom}
                 fit={pdfFit}
@@ -1180,6 +1241,7 @@ export function ReaderShell({ bookId }: { bookId: string }) {
                 onOutline={setOutline}
                 onTextAvailable={setPdfHasText}
                 onSelectionChange={handlePdfSelection}
+                onReaderInteraction={fullscreen.reveal}
                 onReady={() => setReadyPhase("ready")}
                 onError={setLoadError}
                 apiRef={readerApiRef}
@@ -1189,6 +1251,8 @@ export function ReaderShell({ bookId }: { bookId: string }) {
                 data={bytes}
                 initial={initialEpub}
                 display={usingDisplay}
+                pageLayout={epubPageLayout}
+                onReaderInteraction={fullscreen.reveal}
                 spineCharCounts={book.spineCharCounts}
                 highlights={highlights.filter(isEpubHighlight)}
                 onPosition={onPosition}
@@ -1377,7 +1441,31 @@ export function ReaderShell({ bookId }: { bookId: string }) {
         />
       </div>
 
-      {/* ---------- footer ---------- */}
+      {/* ---------- view bar + footer ---------- */}
+      <div className="reader-viewbar">
+        <ReaderViewControls
+          mode={readMode}
+          onModeChange={(mode) => {
+            if (book.format === "pdf") {
+              updatePdfDisplay({ mode });
+            } else {
+              updateDisplay({ ...usingDisplay, layout: mode });
+            }
+          }}
+          pageLayout={preferredPageLayout}
+          onPageLayoutChange={(pageLayout) => {
+            if (book.format === "pdf") {
+              updatePdfDisplay({ pageLayout });
+            } else {
+              updateDisplay({ ...usingDisplay, pageLayout });
+            }
+          }}
+          canSpread={canSpread}
+          fullscreen={fullscreen.active}
+          fullscreenBusy={fullscreen.busy}
+          onFullscreen={() => void fullscreen.toggle()}
+        />
+      </div>
       <footer className="reader-footer" aria-label="Reading progress">
         <div className="reader-progress-rails" aria-hidden="true">
           <span className="reader-progress-furthest" style={{ width: `${furthestPercent}%` }} />
@@ -1416,7 +1504,7 @@ export function ReaderShell({ bookId }: { bookId: string }) {
                   : "Next page"
               }
               disabled={
-                readyPhase !== "ready" || (book.format === "pdf" && activePage >= pdfPageCount)
+                readyPhase !== "ready" || (book.format === "pdf" && pdfLastVisible >= pdfPageCount)
               }
               onClick={() => readerApiRef.current?.next?.()}
             >
@@ -1425,9 +1513,19 @@ export function ReaderShell({ bookId }: { bookId: string }) {
             <span className="reader-footer-mode">
               {book.format === "epub"
                 ? `${intent === "skim" ? "Skim" : "Read"} · ${
-                    usingDisplay.layout === "pages" ? "Pages" : "Scroll"
+                    usingDisplay.layout === "pages"
+                      ? epubPageLayout === "double"
+                        ? "2 pages"
+                        : "Pages"
+                      : "Scroll"
                   }`
-                : `${pdfMode === "pages" ? "Pages" : "Scroll"} · ${Math.round(pdfZoom * 100)}%`}
+                : `${
+                    pdfMode === "pages"
+                      ? pdfEffectiveLayout === "double"
+                        ? "2 pages"
+                        : "Pages"
+                      : "Scroll"
+                  } · ${Math.round(pdfZoom * 100)}%`}
             </span>
             <span className="reader-footer-divider" aria-hidden="true" />
             <Button

@@ -212,3 +212,36 @@ test("PDF responsive fits, Skim progress and per-book display restore", async ({
     }
   }
 });
+
+test("EPUB renders two visible columns and restores the spread after narrowing", async ({ page, context }) => {
+  await mockReader(context, "epub");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/read/reader-test");
+  const host = page.locator(".epub-host");
+  const view = page.locator(".reader-view-controls");
+  await expect(host).toHaveAttribute("aria-busy", "false", { timeout: 30_000 });
+  await view.getByRole("button", { name: "Pages", exact: true }).click();
+  const spread = view.getByRole("button", { name: "2 pages", exact: true });
+  const columns = () => host.evaluate((container) => {
+    const frame = container.querySelector("iframe");
+    const body = frame?.contentDocument?.body;
+    if (!frame || !body) {
+      return 0;
+    }
+    const bounds = container.getBoundingClientRect();
+    const frameX = frame.getBoundingClientRect().left;
+    const starts = [...body.querySelectorAll("p")].flatMap((paragraph) =>
+      [...paragraph.getClientRects()].map((rect) => Math.round(frameX + rect.left)),
+    );
+    return new Set(starts.filter((left) => left >= bounds.left && left < bounds.right)).size;
+  });
+  await expect.poll(columns).toBe(1);
+  await spread.click();
+  await expect.poll(columns).toBe(2);
+  await page.setViewportSize({ width: 850, height: 900 });
+  await expect(spread).toBeDisabled();
+  await expect.poll(columns).toBe(1);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(spread).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(columns).toBe(2);
+});
