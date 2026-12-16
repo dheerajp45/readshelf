@@ -35,7 +35,7 @@ export function authErrorMessage(
     error.statusText === "Fetch Error" ||
     /fetch related error|failed to fetch|networkerror/i.test(error.message ?? "")
   ) {
-    return "Couldn't reach Google sign-in. Check your connection and try again.";
+    return "Couldn't reach sign-in. Check your connection and try again.";
   }
   switch (error.code?.toLowerCase()) {
     case "signup_disabled":
@@ -45,7 +45,22 @@ export function authErrorMessage(
       return "Google sign-in was cancelled. Try again when you're ready.";
     case "account_not_linked":
     case "account not linked":
-      return "This email belongs to an account that couldn't be linked. Contact support.";
+      return "This email already has a Readshelf account. Sign in with email and password, then connect Google in Settings.";
+    case "user_already_exists":
+    case "user_already_exists_use_another_email":
+      return "This email already has an account. Sign in instead — use Google if that's how you registered, then set a password in Settings.";
+    case "invalid_email_or_password":
+    case "invalid_password":
+    case "invalid_email":
+      return "Email or password is incorrect.";
+    case "password_too_short":
+    case "password_too_long":
+      return "Use a password of at least 8 characters.";
+    case "password_already_set":
+      return "This account already has a password. Use Change password in Settings.";
+    case "session_not_fresh":
+    case "session_expired":
+      return "Sign in again before changing security settings.";
     case "account_disabled":
       return "This account has been disabled. Contact support.";
     case "account_mismatch":
@@ -53,14 +68,19 @@ export function authErrorMessage(
     case "google_email_not_verified":
       return "Google hasn't verified this email address. Verify it with Google before signing in.";
     case "terms_required":
-      return "Agree to the terms on Create account before continuing with Google.";
+      return "Agree to the terms on Create account before continuing.";
     case "google_not_configured":
       return "Google sign-in is not available yet. Try again later.";
+    case "email_does_not_match":
+      return "Connect the Google account that uses the same email as your Readshelf account.";
+    case "account_already_linked_to_different_user":
+    case "social_account_already_linked":
+      return "That Google account is already connected to a different Readshelf account.";
     default:
       // Better Auth sometimes surfaces our APIError message without a stable code.
       if (error.message?.trim()) {
         return error.message.trim();
       }
-      return "Google sign-in couldn't be completed. Try again.";
+      return "Sign-in couldn't be completed. Try again.";
   }
 }

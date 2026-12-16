@@ -13,7 +13,8 @@ import { deleteAllUserObjects } from "./services/books.js";
 
 import {
   FRESH_SESSION_SECONDS,
-  validateGoogleIdentity,
+  MIN_PASSWORD_LENGTH,
+  validateUserProvisioning,
   requireSameGoogleUser,
   requireTermsAcceptance,
   TOS_VERSION,
@@ -30,8 +31,11 @@ if (!env.BETTER_AUTH_SECRET || env.BETTER_AUTH_SECRET.length < 32) {
 }
 
 /**
- * Better Auth (D039) mounted on Express at /api/auth/*.
+ * Better Auth (D039 / D106) mounted on Express at /api/auth/*.
  * The browser reaches it through the Next.js /api rewrite, so the session cookie is first-party (D080).
+ *
+ * Sign-in methods: email/password and Google. Google-only users can set a password in Settings;
+ * password users can connect Google in Settings. Implicit email-based merges are disabled.
  */
 export const auth = betterAuth({
   appName: "Readshelf",
@@ -52,6 +56,13 @@ export const auth = betterAuth({
     useSecureCookies: isProduction,
   },
 
+  emailAndPassword: {
+    enabled: true,
+    minPasswordLength: MIN_PASSWORD_LENGTH,
+    // No SMTP in this release (D103/D106). Password reset stays disabled.
+    // Duplicate-email signup returns a clear error rather than a silent second account.
+  },
+
   socialProviders: {
     google: {
       clientId: env.GOOGLE_CLIENT_ID ?? "",
@@ -64,21 +75,26 @@ export const auth = betterAuth({
   session: { freshAge: FRESH_SESSION_SECONDS },
   account: {
     encryptOAuthTokens: true,
-    accountLinking: { enabled: true, trustedProviders: [], requireLocalEmailVerified: true },
+    accountLinking: {
+      enabled: true,
+      // Empty trusted list: Google is never auto-trusted for silent merges.
+      trustedProviders: [],
+      requireLocalEmailVerified: true,
+      // Password users must Connect Google while signed in; matching email alone is not enough.
+      disableImplicitLinking: true,
+      allowDifferentEmails: false,
+    },
   },
   disabledPaths: [
-    "/sign-in/email",
-    "/sign-up/email",
     "/request-password-reset",
     "/forget-password",
     "/reset-password",
-    "/change-password",
+    // setPassword is server-only; keep any public path dark. We expose POST /api/v1/account/password.
     "/set-password",
     "/verify-password",
     "/send-verification-email",
     "/verify-email",
     "/change-email",
-    "/link-social",
     "/unlink-account",
     "/delete-user",
     "/delete-user/callback",
@@ -86,6 +102,45 @@ export const auth = betterAuth({
   onAPIError: { errorURL: `${env.WEB_ORIGIN}/sign-in` },
   hooks: {
     before: createAuthMiddleware(async (ctx) => {
+      if (ctx.path === "/sign-up/email") {
+        // Zod strips unknown body fields; the web client sends this trusted header instead.
+        requireTermsAcceptance(ctx.headers?.get("x-terms-accepted") === "true");
+        return;
+      }
+
+      if (ctx.path === "/link-social") {
+        if (ctx.headers?.get("origin") !== env.WEB_ORIGIN) {
+          throw new APIError("FORBIDDEN", {
+            code: "INVALID_ORIGIN",
+            message: "Connect Google from Readshelf Settings.",
+          });
+        }
+        if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET) {
+          throw new APIError("SERVICE_UNAVAILABLE", {
+            code: "GOOGLE_NOT_CONFIGURED",
+            message: "Google sign-in is not available yet. Try again later.",
+          });
+        }
+        const body = ctx.body as {
+          provider?: string;
+          idToken?: unknown;
+          scopes?: unknown;
+          additionalParams?: unknown;
+        };
+        if (
+          body.provider !== "google" ||
+          body.idToken ||
+          body.scopes ||
+          body.additionalParams
+        ) {
+          throw new APIError("BAD_REQUEST", {
+            code: "INVALID_SIGN_IN",
+            message: "Use Connect Google in Settings.",
+          });
+        }
+        return;
+      }
+
       if (ctx.path !== "/sign-in/social") {
         return;
       }
@@ -129,10 +184,7 @@ export const auth = betterAuth({
 
   user: {
     validateUserInfo: ({ user, source }) => {
-      return validateGoogleIdentity(
-        source.method === "oauth" ? source.oauth?.providerId : undefined,
-        user.emailVerified,
-      );
+      return validateUserProvisioning(source, user.emailVerified);
     },
     additionalFields: {
       // Set by the server only (input: false) — see databaseHooks below
@@ -148,13 +200,17 @@ export const auth = betterAuth({
     },
   },
 
-  // Google initiation and callback limits (D064, D090).
+  // Google initiation/callback and email/password limits (D064, D090).
   rateLimit: {
     enabled: true,
     window: 60,
     max: 100,
     customRules: {
       "/sign-in/social": { window: 60, max: 5 },
+      "/sign-in/email": { window: 60, max: 5 },
+      "/sign-up/email": { window: 60, max: 5 },
+      "/change-password": { window: 60, max: 5 },
+      "/link-social": { window: 60, max: 5 },
       "/callback/google": { window: 60, max: 10 },
       "/delete-user": { window: 60, max: 5 },
     },
@@ -165,8 +221,32 @@ export const auth = betterAuth({
       create: {
         before: async (user) => {
           const state = await getOAuthState();
-          requireTermsAcceptance(state?.serverContext?.termsAccepted);
+          // OAuth signup must carry server-trusted terms acceptance.
+          if (state) {
+            requireTermsAcceptance(state?.serverContext?.termsAccepted);
+          }
+          // Email/password signup already passed the before-hook terms check.
           return { data: { ...user, tosAcceptedAt: new Date(), tosVersion: TOS_VERSION } };
+        },
+      },
+    },
+    account: {
+      create: {
+        after: async (account) => {
+          // Linking a verified Google identity to a password account unlocks uploads.
+          if (account.providerId !== "google") {
+            return;
+          }
+          const user = await prisma.user.findUnique({
+            where: { id: account.userId },
+            select: { emailVerified: true },
+          });
+          if (user && !user.emailVerified) {
+            await prisma.user.update({
+              where: { id: account.userId },
+              data: { emailVerified: true },
+            });
+          }
         },
       },
     },

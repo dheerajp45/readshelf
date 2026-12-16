@@ -7,7 +7,7 @@ Where we are and the exact next step. **Detailed tracker: [STATUS.md](STATUS.md)
 - **Phase:** UI/UX redesign implementation underway: shared foundation, open-book auth spread, reader reference, landing/404 alignment, Library reference, Settings reference, and Public showcase reference implemented and verified. Earlier beta deployment prep remains a separate track.
 - **Status:** Milestones 1–7 approved; P007 waived for launch (human 2026-12-08)
 - **Blocked:** Deployment needs the owner's accounts, domain/host URLs and secrets (never in chat or git)
-- **Last updated:** 2026-12-10
+- **Last updated:** 2026-12-16
 
 ## Completed
 
@@ -15,6 +15,7 @@ Where we are and the exact next step. **Detailed tracker: [STATUS.md](STATUS.md)
 - [x] Milestone 1–7 coding (all approved)
 - [x] Final pass legal pages + security checklist (written 2026-12-08; no counsel gate)
 - [x] Google-only auth (D103) implementation + automated verification; PR opened (no merge/deploy)
+- [x] Dual sign-in + Settings linking (D106): email/password + Google, set/change password, Connect Google; automated verification green
 
 ## Design context handoff — 2026-12-10
 
@@ -34,12 +35,11 @@ Where we are and the exact next step. **Detailed tracker: [STATUS.md](STATUS.md)
 
 ## Next exact step
 
-1. Auth, Library, and Settings reference implementations are complete. Review the running screens with real
-   library content; automated checks use mocked account/book/storage/device responses.
-2. Continue the remaining supporting-page design slices when requested, following
-   DESIGN_PLAN.md. Preserve completed landing/auth/library/settings work and the confirmed reader behavior.
-3. Real Google consent/session and real storage round trips remain separate from the UI fixture tests.
-   Keep deployment separate and keep STATUS.md current.
+1. Review D106 in the browser: email/password signup/signin, Google signup for a new account, Set password
+   for an existing Google-only user, Connect Google for a password user, and confirm both methods open the
+   same shelf. Automated checks mock OAuth; live Google consent still needs a human pass.
+2. Auth, Library, and Settings reference implementations remain complete otherwise. Continue supporting-page
+   design slices when requested (DESIGN_PLAN.md). Keep deployment separate.
 
 ## Deployment track — resume only when requested
 

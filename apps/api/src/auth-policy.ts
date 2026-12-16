@@ -2,6 +2,7 @@ import { APIError } from "better-auth/api";
 
 export const TOS_VERSION = "2026-12-08";
 export const FRESH_SESSION_SECONDS = 5 * 60;
+export const MIN_PASSWORD_LENGTH = 8;
 
 export function validateGoogleIdentity(provider: string | undefined, emailVerified: unknown) {
   if (provider !== "google" || emailVerified !== true) {
@@ -12,11 +13,22 @@ export function validateGoogleIdentity(provider: string | undefined, emailVerifi
   }
 }
 
+/** Only Google OAuth identities are gated; email/password signup is allowed unverified. */
+export function validateUserProvisioning(source: {
+  method?: string;
+  oauth?: { providerId?: string };
+}, emailVerified: unknown) {
+  if (source.method !== "oauth") {
+    return;
+  }
+  return validateGoogleIdentity(source.oauth?.providerId, emailVerified);
+}
+
 export function requireTermsAcceptance(value: unknown): void {
   if (value !== true) {
     throw new APIError("BAD_REQUEST", {
       code: "TERMS_REQUIRED",
-      message: "Agree to the terms on Create account before continuing with Google.",
+      message: "Agree to the terms on Create account before continuing.",
     });
   }
 }
@@ -28,4 +40,8 @@ export function requireSameGoogleUser(expectedUserId: unknown, userId: string): 
       message: "Choose the Google account you were already signed in with.",
     });
   }
+}
+
+export function isFreshSession(createdAt: Date | string, now = Date.now()): boolean {
+  return now - new Date(createdAt).getTime() < FRESH_SESSION_SECONDS * 1000;
 }

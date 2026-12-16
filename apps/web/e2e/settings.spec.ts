@@ -100,6 +100,15 @@ async function mockSettings(context: BrowserContext) {
         },
       });
     }
+    if (path === "/api/v1/account/auth-methods") {
+      return respond({
+        hasPassword: false,
+        hasGoogle: true,
+        canSetPassword: true,
+        canChangePassword: false,
+        canConnectGoogle: false,
+      });
+    }
     if (path === "/api/v1/settings/reading") {
       if (method === "PUT") {
         const body = request.postDataJSON() as (typeof state.readingPuts)[number];

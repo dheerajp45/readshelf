@@ -15,6 +15,7 @@ test("Google signup sends consent and rejects unsafe return URLs", async ({ page
   });
   await page.goto("/sign-up?next=//attacker.example");
   await expect(page.getByRole("button", { name: "Continue with Google" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Create account" })).toBeDisabled();
   await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Continue with Google" }).click();
   await expect(
@@ -27,7 +28,7 @@ test("Google signup sends consent and rejects unsafe return URLs", async ({ page
     additionalData: { termsAccepted: true },
   });
   await expect(page.getByRole("button", { name: "Continue with Google" })).toBeEnabled();
-  await expect(page.locator('input[type="password"]')).toHaveCount(0);
+  await expect(page.locator('input[type="password"]')).toHaveCount(1);
 });
 
 test("Google errors and failed network requests are recoverable", async ({ page, context }) => {
@@ -175,6 +176,28 @@ test("returning from Google never deletes an account without confirmation", asyn
       });
       return;
     }
+    if (path === "/api/v1/account/auth-methods") {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          hasPassword: false,
+          hasGoogle: true,
+          canSetPassword: true,
+          canChangePassword: false,
+          canConnectGoogle: false,
+        }),
+      });
+      return;
+    }
+    if (path === "/api/v1/settings/reading") {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ settings: null }),
+      });
+      return;
+    }
     if (path === "/api/v1/showcase") {
       await route.fulfill({
         status: 200,
@@ -199,7 +222,7 @@ test("returning from Google never deletes an account without confirmation", asyn
       });
       return;
     }
-    if (path === "/api/v1/account") {
+    if (path === "/api/v1/account" && route.request().method() === "DELETE") {
       deletions++;
       expect(route.request().postDataJSON()).toEqual({ confirmEmail: user.email });
       await route.fulfill({

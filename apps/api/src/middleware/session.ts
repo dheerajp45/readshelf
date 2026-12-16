@@ -47,7 +47,7 @@ export const requireVerifiedEmail: RequestHandler = (req, _res, next) => {
       new AppError(
         403,
         "EMAIL_NOT_VERIFIED",
-        "Sign in with a Google account that has a verified email address to upload.",
+        "Verify your email with Google (sign in or connect Google in Settings) before uploading.",
       ),
     );
     return;

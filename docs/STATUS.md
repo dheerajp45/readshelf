@@ -5,11 +5,19 @@
 values here (passwords, keys, connection strings) — names and locations only.
 **Related:** `PROGRESS.md` = the exact next step · `DECISIONS.md` = why things are the way they are · `CREDITS.md` = open-source we use.
 
-_Last updated: 2026-12-10 (UI/UX redesign implemented: shared palette foundation, open-book auth spread, reader reference, landing & 404 copy/palette alignment, Library reference, Settings reference, Public showcase reference)_
+_Last updated: 2026-12-16 (D106: email/password alongside Google with Settings set-password / connect-Google)_
 
 ---
 
 ## 1. Snapshot
+
+### Dual sign-in methods (D106) — implemented and verified (2026-12-16)
+
+- Email/password and Google both available on `/sign-in` and `/sign-up`. Existing Google-only users keep working; Settings shows **Set password** (fresh session) or **Change password**, plus **Connect Google** when missing.
+- Better Auth: `emailAndPassword` enabled; `disableImplicitLinking: true` so matching email alone never merges. Explicit `/link-social` requires same verified Google email. Password reset / SMTP remain off. Password-only signups start unverified; linking Google verifies the email for uploads.
+- API: `GET /api/v1/account/auth-methods`, `POST /api/v1/account/password` (server-only Better Auth `setPassword`). Account deletion accepts password confirmation or fresh Google reauth.
+- Checks: root typecheck; api/web oxlint clean; api 75 + web 73 unit tests; Playwright `google-auth` + `settings` green (mocked OAuth). Live Google consent and live Connect Google still need a human browser pass.
+- Docs: D106 recorded; D103/D105 annotated. No new runtime dependency, schema migration, commit, or deploy.
 
 ### Legal pages reference — implemented and verified (2026-12-10)
 
@@ -37,7 +45,7 @@ _Last updated: 2026-12-10 (UI/UX redesign implemented: shared palette foundation
 
 | Item | State |
 |---|---|
-| Design (12 phases) | Done — decisions through D105; redesign in progress; latest auth, Library, and Settings references implemented and verified |
+| Design (12 phases) | Done — decisions through D106; redesign in progress; latest auth, Library, and Settings references implemented and verified |
 | Product name | **Readshelf** (D101); repo/Neon project id may stay `book-reading` |
 | Current milestone | **Final pass** 🟡 written — `/terms` `/privacy` `/report` + SECURITY (P007 waived) |
 | Milestone 1–7 code | ✅ all approved |
@@ -197,7 +205,7 @@ Not verified yet: a human completing Google consent and landing signed in (needs
 | Postgres | database `neondb`; app uses the **pooled** URL, migrations use the direct URL |
 | Object storage | bucket **`books`**, **private**, declared in `neon.ts`; CORS allows `http://localhost:3000` |
 | `neon.ts` | declares Postgres + bucket `books`; Neon Auth **off** (we use Better Auth, D039); new non-default branches get a 7-day TTL |
-| Authentication/email | Google-only via Better Auth (D103); OAuth credentials/callback setup pending; no SMTP. Support/abuse contact handled manually |
+| Authentication/email | Email/password + Google via Better Auth (D106; amends D103); OAuth credentials/callback setup pending; no SMTP / no password-reset email. Support/abuse contact handled manually |
 | Hosting | Not deployed yet (D076, P001) |
 
 ### Env files (names only — all gitignored)

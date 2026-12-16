@@ -95,6 +95,14 @@ export type Me = {
   };
 };
 
+export type AuthMethods = {
+  hasPassword: boolean;
+  hasGoogle: boolean;
+  canSetPassword: boolean;
+  canChangePassword: boolean;
+  canConnectGoogle: boolean;
+};
+
 export type HighlightColor = "yellow" | "green" | "blue" | "pink";
 
 export type Highlight = {

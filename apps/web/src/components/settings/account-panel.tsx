@@ -1,7 +1,8 @@
 "use client";
 
-import { BadgeCheck, CircleAlert } from "lucide-react";
+import { CircleAlert } from "lucide-react";
 import { ShowcasePanel } from "@/components/settings/showcase-panel";
+import { SecurityPanel } from "@/components/settings/security-panel";
 import {
   SettingsPanel,
   SettingsRow,
@@ -68,16 +69,6 @@ export function AccountPanel() {
     <div className="space-y-8">
       <SettingsPanel>
         <SettingsRow
-          label="Google account"
-          description="Sign-in is handled by Google. Readshelf never sees a password."
-        >
-          <span className="border-border bg-secondary/50 inline-flex min-h-9 items-center gap-2 rounded-md border px-3 text-[13px] font-medium">
-            <BadgeCheck className="size-4" aria-hidden="true" />
-            Connected with Google
-          </span>
-        </SettingsRow>
-
-        <SettingsRow
           label="Display name"
           description="Shown on your reading profile and optional public shelf."
         >
@@ -88,8 +79,8 @@ export function AccountPanel() {
           label="Email"
           description={
             user.emailVerified
-              ? "Verified with Google. Uploads are enabled."
-              : "Not verified yet. Sign in again with Google to restore uploads."
+              ? "Verified. Uploads are enabled."
+              : "Not verified yet. Connect Google in Sign-in methods below to verify this email and enable uploads."
           }
         >
           <p className="text-[14.5px] break-all sm:text-right">{user.email}</p>
@@ -113,6 +104,14 @@ export function AccountPanel() {
           </div>
         </SettingsRow>
       </SettingsPanel>
+
+      <div>
+        <h3 className="font-serif text-[18px] font-medium">Sign-in methods</h3>
+        <p className="text-muted-foreground mt-1 mb-4 max-w-[56ch] text-[14px] leading-[1.55]">
+          Use email and password, Google, or both — same shelf either way.
+        </p>
+        <SecurityPanel />
+      </div>
 
       <div>
         <h3 className="font-serif text-[18px] font-medium">Public shelf</h3>
