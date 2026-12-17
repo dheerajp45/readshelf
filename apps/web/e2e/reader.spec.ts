@@ -31,7 +31,10 @@ test("EPUB opens, searches, keeps the study panel open and preserves a passage a
   await page.locator(".reader-search-hit").first().click();
   await page.getByRole("button", { name: "Close contents" }).click();
   await page.getByRole("button", { name: "Display settings", exact: true }).click();
-  await page.getByRole("button", { name: "Pages", exact: true }).click();
+  await page
+    .getByRole("group", { name: "EPUB layout", exact: true })
+    .getByRole("button", { name: "Pages", exact: true })
+    .click();
   await page.keyboard.press("Escape");
   await expect(page.locator(".epub-host")).toHaveAttribute("aria-busy", "false");
   await expect(page.locator(".reader-footer-place")).toContainText("The open window");
@@ -59,7 +62,10 @@ test("PDF image cover does not disable text search; fit, page input and intentio
   });
   await expect(page.getByRole("note")).toHaveCount(0);
   await page.getByRole("button", { name: "Display settings", exact: true }).click();
-  await page.getByRole("button", { name: "Pages", exact: true }).click();
+  await page
+    .getByRole("group", { name: "PDF layout", exact: true })
+    .getByRole("button", { name: "Pages", exact: true })
+    .click();
   await page.getByRole("button", { name: "Fit page", exact: true }).click();
   const jump = page.getByRole("textbox", { name: "Go to page" });
   await jump.fill("999");
@@ -182,7 +188,10 @@ test("PDF responsive fits, Skim progress and per-book display restore", async ({
     await page.locator(".reader-progress-furthest").evaluate((element) => element.style.width),
   ).toBe("66.7%");
   await page.getByRole("button", { name: "Display settings", exact: true }).click();
-  await page.getByRole("button", { name: "Pages", exact: true }).click();
+  await page
+    .getByRole("group", { name: "PDF layout", exact: true })
+    .getByRole("button", { name: "Pages", exact: true })
+    .click();
   await page.getByRole("button", { name: "Fit page", exact: true }).click();
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Switch to dark mode", exact: true }).click();
