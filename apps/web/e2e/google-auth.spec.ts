@@ -14,16 +14,25 @@ test("Google signup sends consent and rejects unsafe return URLs", async ({ page
     });
   });
   await page.goto("/sign-up?next=//attacker.example");
-  await expect(page.getByRole("button", { name: "Continue with Google" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Continue with Google" })).toBeEnabled();
   await expect(page.getByRole("button", { name: "Create account" })).toBeDisabled();
-  await page.getByRole("checkbox").check();
+  // Missing consent opens the dialog instead of starting OAuth.
   await page.getByRole("button", { name: "Continue with Google" }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Agree and continue" })).toBeDisabled();
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(submitted).toBeUndefined();
+
+  await page.getByRole("button", { name: "Continue with Google" }).click();
+  await page.getByRole("dialog").getByRole("checkbox").check();
+  await page.getByRole("button", { name: "Agree and continue" }).click();
   await expect(
     page.getByText("Google sign-in is not available yet. Try again later."),
   ).toBeVisible();
   expect(submitted).toMatchObject({
     provider: "google",
-    callbackURL: "/library",
+    callbackURL: "/home",
     requestSignUp: true,
     additionalData: { termsAccepted: true },
   });
@@ -75,6 +84,7 @@ for (const theme of ["light", "dark"] as const) {
         });
         await expect(page.getByRole("button", { name: "Continue with Google" })).toBeVisible();
         if (route === "sign-up") {
+          await expect(page.getByRole("button", { name: "Continue with Google" })).toBeEnabled();
           await expect(page.getByRole("checkbox")).toHaveCSS(
             "background-color",
             "rgb(255, 255, 255)",
@@ -84,7 +94,7 @@ for (const theme of ["light", "dark"] as const) {
             "background-color",
             "rgb(240, 148, 79)",
           );
-          await expect(page.getByRole("button", { name: "Continue with Google" })).toBeEnabled();
+          await expect(page.getByRole("button", { name: "Create account" })).toBeEnabled();
         }
         expect(
           await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),

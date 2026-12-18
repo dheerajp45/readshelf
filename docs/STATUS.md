@@ -5,11 +5,29 @@
 values here (passwords, keys, connection strings) — names and locations only.
 **Related:** `PROGRESS.md` = the exact next step · `DECISIONS.md` = why things are the way they are · `CREDITS.md` = open-source we use.
 
-_Last updated: 2026-12-18 (reader chrome polish pass)_
+_Last updated: 2026-12-19 (D109 core quality + reading activity)_
 
 ---
 
 ## 1. Snapshot
+
+### D109 — Core quality + reading activity (2026-12-19)
+
+Branch: `feat/core-quality-reading-activity`.
+
+**Baseline before edits:** typecheck clean; oxlint clean; api 77 + web 78 unit tests; production build green. `npm audit fix` (no `--force`) reduced advisories **11 → 6**. Remaining: `@xmldom/xmldom` via runtime `epubjs` (client-side own EPUB parse), `effect` via Prisma CLI, `happy-dom` (dev tests) — all need major bumps / force; not applied. Exposure: epubjs is the only runtime client path; Prisma/effect and happy-dom are tooling.
+
+**Decision:** D109 recorded (amends D047 / supersedes P014 idle cutoff).
+
+**Shipped in tree:**
+1. Google signup: **Continue with Google** opens an accessible consent dialog when page consent is missing; Cancel closes without OAuth; Agree and continue starts OAuth; email checkbox unchanged.
+2. Reader: page-shaped skeleton through download / init / restore; % when known; removed only at `readyPhase === "ready"`; Back to Library + failure/retry kept.
+3. Sessions: start when ready+visible; 60s checkpoints; end on hide/unmount with `keepalive`; gap &gt; 90s closes at last confirmed; overlap attributed to newest `startedAt` then session id; webhooks still start/end only.
+4. `/home` in nav + proxy; default post-sign-in destination (`safeAuthNext` → `/home`); summary/streaks/365-day heatmap + day detail; timezone in Settings; **Share reading activity** in showcase settings; public heatmap/day with private-book redaction.
+
+**Migration:** `20261219000000_d109_activity_sessions` applied to the linked Neon `production` branch (dev target per D100 / STATUS) via `db:deploy` on 2026-12-19 after owner go-ahead. Production deploy of app code remains separate.
+
+**Verification:** root typecheck/lint/build green; api 86 + web 79 unit tests; Playwright `google-auth` 7/7. Live Google OAuth, multi-device overlap, and DST edge cases remain manual follow-ups.
 
 ### Cleanup & quality pass (2026-12-18)
 

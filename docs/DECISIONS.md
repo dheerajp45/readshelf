@@ -1387,9 +1387,24 @@ Format:
 - **Status:** approved by human, 2026-12-17. No new modal or undo.
 - **Choice:** An explicit **Save progress** write sets both `currentPosition` and `furthestPosition` (and therefore library %) to the saved place — including backward when the reader deliberately moves back and saves. A Save is the reader declaring "this is my place now".
 - **Unchanged:** Auto-save (debounce/flush/profile hide) keeps D050/D102 — forward-only current, furthest only raises (Read intent, max) and Skim never raises it. Scrolling back without pressing Save never lowers anything. Paper/offline logs keep furthest max-only (D091).
-- **Internal restore:** leaving Skim restores the pre-skim continue point with `preserveFurthest: true` on the intentional write, so the high-water mark is kept (max with the restored point) rather than lowered.
+  - **Internal restore:** leaving Skim restores the pre-skim continue point with `preserveFurthest: true` on the intentional write, so the high-water mark is kept (max with the restored point) rather than lowered.
 - **API:** `PUT /books/:id/progress` accepts `preserveFurthest` (default `false`); meaningful only with `intentional: true`.
 - **Why:** Human, 2026-12-17: a clicked Save is intentional, so the furthest marker, lighter rail and library % must not sit ahead of the saved point; a reader who wants to keep an older furthest simply does not press Save while behind it.
+
+---
+
+## D109 — Core quality: Google consent dialog, reader skeleton, reliable sessions, Home activity (amends D047, P014)
+
+- **Status:** approved by human via implementation plan, 2026-12-19.
+- **Scope (in):**
+  1. **Google signup consent** — email signup keeps the page checkbox. **Continue with Google** may open an accessible consent dialog when consent is missing (rights acknowledgement + Terms/Privacy, unchecked checkbox, Agree and continue). Cancel closes without OAuth; already-accepted consent proceeds directly. Server enforcement, safe return URLs, returning-user sign-in, duplicate-submit guards unchanged.
+  2. **Reader loading** — quiet page-shaped skeleton during download, renderer init, and saved-position restore; real download % when known; remove skeleton only when the saved location is ready; Back to Library + failure/retry retained; respect reduced motion and themes. Feedback only — not a promise of faster downloads.
+  3. **Reliable session tracking** (amends D047 / replaces P014 idle cutoff) — start only when the reader is ready and visible; one check-in every **60s** while visible; stop on hide/nav/unmount with a final `keepalive` attempt; remove the unconditional 30-minute cutoff. Server timestamps; credit only confirmed time; gaps **> 90s** close at last confirmed and start a new session when connectivity returns (never credit the gap). Starts/check-ins/ends retry-safe and concurrency-safe; webhooks only for starts/ends. Tracking failures never block reading or change progress. Overlapping browser sessions: count each wall-clock interval once; attribute overlap to the most recently started session (`startedAt`, then session `id` tie-break); same rule for overall and per-book totals.
+  4. **Private Home + optional public activity** — `/home` in nav and protected routes; default post-sign-in destination (explicit destinations such as reader deep links preserved). Private summary: time today / this Mon–Sun week / all time, current + longest streak, heatmap of latest 365 calendar days; day detail with per-book minutes (browser vs paper); owners see their own titles regardless of showcase visibility. One account timezone (browser-detected initially, UTC fallback; editable in Settings) drives private and public calendar grouping; changing it recalculates consistently. Midnight-crossing browser sessions split between days; paper-log minutes land on the log’s date (no minutes → no time); paper logs are user-entered (no automatic overlap detection). A streak day needs ≥ **60s** combined reading; current streak may end today or yesterday. Keep valid completed historical sessions; exclude unfinished legacy sessions; note that older tracking may be incomplete. Book deletion still cascades activity and recalculates. **Share reading activity** is a separate opt-in (off by default), effective only while the showcase is enabled; publishes dates/minutes including anonymized private-book totals. Public API redacts private book ids/titles/authors/notes/files/exact timestamps; titles only for showcase-visible books; others combine as **Private books**. No persistent response caching on public activity; disabling sharing stops subsequent access immediately.
+- **Excluded:** book caching, local progress backups, file prefetch, SSE, visible timers, speed estimates, swipe changes, PDF fast-scroll rendering changes, goals/gamification, covers/export/visual SEO pages, Vercel logout diagnosis.
+- **Data:** additive migration — account timezone + public-activity opt-in; session `lastConfirmedAt`, checkpoint sequence, retry-safe client session key; ownership/date indexes. Extend session start/end; add checkpoint under `/api/v1/books/:id/sessions/:sessionId`. Authenticated activity summary/day-detail + activity settings; separately gated public showcase activity. Durations in seconds (UI formats minutes). Server-authoritative aggregates; no per-book query loops; `userId` scoping preserved.
+- **Why:** Improve signup clarity and loading feedback; make reading-time statistics trustworthy before Home; keep progress/sync/Save/Read-Skim behavior unchanged.
+- **Amends:** D047 (simple sessions → checkpointed confirmed time); P014 (30-minute idle end removed in favor of visibility + 60s check-ins + 90s gap rule).
 
 ---
 
@@ -1405,7 +1420,7 @@ Reader implementation authorization (2026-12-10, D105): the owner supplied `Down
 | P008 | ~~Exact debounce ms~~ → **3s**; localStorage safety net still open | Partial (2026-11-27) |
 | P009 | EPUB highlight pointer format details (CFI vs offsets) + shared character-count rule for D084 | Implement |
 | P013 | Automated email vendor for password reset / soft verify of password-only signups (D106 keeps SMTP off) | Deferred |
-| P014 | ~~Exact idle timeout~~ → **30 minutes** without visibility ends the reading session | Decided at implement (2026-11-27) |
+| P014 | ~~Exact idle timeout~~ → superseded by D109 (60s check-ins + visibility; no 30-minute cutoff) | Superseded 2026-12-19 |
 | P015 | ~~Sync poll interval~~ → **15s** while app/reader open | Decided at implement (2026-11-28) |
 | P016 | Exact webhook worker / queue vendor (V1 build: worker inside Express, D089) | Deploy |
 | P017 | HMAC header names + timestamp skew window (e.g. 5 min) | Implement |

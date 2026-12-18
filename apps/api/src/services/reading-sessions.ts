@@ -1,0 +1,217 @@
+/**
+ * Checkpointed reading sessions (D109).
+ * Server timestamps only; credit lastConfirmedAt; gaps > 90s close the session.
+ */
+
+import type { Prisma } from "../generated/prisma/client.js";
+import { AppError } from "../errors.js";
+import { recordEvent } from "./events.js";
+
+export const CHECKPOINT_GAP_MS = 90_000;
+
+type Tx = Prisma.TransactionClient;
+
+export type SessionPublic = {
+  id: string;
+  bookId: string;
+  startedAt: Date;
+  endedAt: Date | null;
+  durationSeconds: number | null;
+  lastConfirmedAt: Date | null;
+  checkpointSeq: number;
+  clientSessionKey: string | null;
+};
+
+function publicSession(row: {
+  id: string;
+  bookId: string;
+  startedAt: Date;
+  endedAt: Date | null;
+  durationSeconds: number | null;
+  lastConfirmedAt: Date | null;
+  checkpointSeq: number;
+  clientSessionKey: string | null;
+}): SessionPublic {
+  return {
+    id: row.id,
+    bookId: row.bookId,
+    startedAt: row.startedAt,
+    endedAt: row.endedAt,
+    durationSeconds: row.durationSeconds,
+    lastConfirmedAt: row.lastConfirmedAt,
+    checkpointSeq: row.checkpointSeq,
+    clientSessionKey: row.clientSessionKey,
+  };
+}
+
+function durationFrom(startedAt: Date, confirmedAt: Date): number {
+  return Math.max(0, Math.floor((confirmedAt.getTime() - startedAt.getTime()) / 1000));
+}
+
+export async function startReadingSession(
+  tx: Tx,
+  args: {
+    userId: string;
+    bookId: string;
+    deviceId?: string | null;
+    clientSessionKey?: string | null;
+    idempotencyKey?: string | null;
+  },
+): Promise<{ session: SessionPublic; created: boolean }> {
+  const now = new Date();
+
+  if (args.clientSessionKey) {
+    const existing = await tx.readingSession.findUnique({
+      where: {
+        userId_clientSessionKey: {
+          userId: args.userId,
+          clientSessionKey: args.clientSessionKey,
+        },
+      },
+    });
+    if (existing) {
+      // Idempotent retry of start — return the same row without a second webhook.
+      return { session: publicSession(existing), created: false };
+    }
+  }
+
+  const row = await tx.readingSession.create({
+    data: {
+      userId: args.userId,
+      bookId: args.bookId,
+      deviceId: args.deviceId ?? null,
+      clientSessionKey: args.clientSessionKey ?? null,
+      startedAt: now,
+      lastConfirmedAt: now,
+      checkpointSeq: 0,
+      durationSeconds: 0,
+    },
+  });
+
+  await recordEvent(
+    {
+      userId: args.userId,
+      bookId: args.bookId,
+      type: "session.started",
+      payload: { sessionId: row.id },
+      idempotencyKey: args.idempotencyKey ?? undefined,
+    },
+    tx,
+  );
+
+  return { session: publicSession(row), created: true };
+}
+
+export async function checkpointReadingSession(
+  tx: Tx,
+  args: {
+    userId: string;
+    bookId: string;
+    sessionId: string;
+    /** Client-monotonic sequence; must be > stored seq to advance credit. */
+    sequence: number;
+  },
+): Promise<{ session: SessionPublic; advanced: boolean; closedForGap: boolean }> {
+  const row = await tx.readingSession.findFirst({
+    where: { id: args.sessionId, userId: args.userId, bookId: args.bookId },
+  });
+  if (!row) {
+    throw new AppError(404, "SESSION_NOT_FOUND", "That reading session wasn't found or already ended.");
+  }
+  if (row.endedAt) {
+    // Idempotent: already ended — return current state.
+    return { session: publicSession(row), advanced: false, closedForGap: false };
+  }
+
+  // Stale / duplicate checkpoint: acknowledge without changing credit.
+  if (args.sequence <= row.checkpointSeq) {
+    return { session: publicSession(row), advanced: false, closedForGap: false };
+  }
+
+  const now = new Date();
+  const last = row.lastConfirmedAt ?? row.startedAt;
+  const gap = now.getTime() - last.getTime();
+
+  if (gap > CHECKPOINT_GAP_MS) {
+    // Close at last confirmed; client should start a new session. Never credit the gap.
+    const durationSeconds = durationFrom(row.startedAt, last);
+    const closed = await tx.readingSession.update({
+      where: { id: row.id },
+      data: {
+        endedAt: last,
+        durationSeconds,
+        checkpointSeq: args.sequence,
+      },
+    });
+    await recordEvent(
+      {
+        userId: args.userId,
+        bookId: args.bookId,
+        type: "session.ended",
+        payload: { sessionId: closed.id, durationSeconds, reason: "gap" },
+      },
+      tx,
+    );
+    return { session: publicSession(closed), advanced: false, closedForGap: true };
+  }
+
+  const durationSeconds = durationFrom(row.startedAt, now);
+  const updated = await tx.readingSession.update({
+    where: { id: row.id },
+    data: {
+      lastConfirmedAt: now,
+      checkpointSeq: args.sequence,
+      durationSeconds,
+    },
+  });
+  return { session: publicSession(updated), advanced: true, closedForGap: false };
+}
+
+export async function endReadingSession(
+  tx: Tx,
+  args: {
+    userId: string;
+    bookId: string;
+    sessionId: string;
+    idempotencyKey?: string | null;
+  },
+): Promise<{ session: SessionPublic; ended: boolean }> {
+  const row = await tx.readingSession.findFirst({
+    where: { id: args.sessionId, userId: args.userId, bookId: args.bookId },
+  });
+  if (!row) {
+    throw new AppError(404, "SESSION_NOT_FOUND", "That reading session wasn't found or already ended.");
+  }
+  if (row.endedAt) {
+    return { session: publicSession(row), ended: false };
+  }
+
+  const now = new Date();
+  const last = row.lastConfirmedAt ?? row.startedAt;
+  // Final check-in: if still within the gap window, confirm "now"; else close at last.
+  const withinGap = now.getTime() - last.getTime() <= CHECKPOINT_GAP_MS;
+  const confirmedAt = withinGap ? now : last;
+  const durationSeconds = durationFrom(row.startedAt, confirmedAt);
+
+  const updated = await tx.readingSession.update({
+    where: { id: row.id },
+    data: {
+      endedAt: confirmedAt,
+      lastConfirmedAt: confirmedAt,
+      durationSeconds,
+    },
+  });
+
+  await recordEvent(
+    {
+      userId: args.userId,
+      bookId: args.bookId,
+      type: "session.ended",
+      payload: { sessionId: updated.id, durationSeconds },
+      idempotencyKey: args.idempotencyKey ?? undefined,
+    },
+    tx,
+  );
+
+  return { session: publicSession(updated), ended: true };
+}

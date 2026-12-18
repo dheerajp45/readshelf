@@ -34,6 +34,13 @@ type ShowcasePayload = {
 };
 
 const showcaseQueryKey = ["showcase"] as const;
+const activitySettingsKey = ["activity-settings"] as const;
+
+type ActivitySettings = {
+  readingTimezone: string | null;
+  shareReadingActivity: boolean;
+  showcaseEnabled: boolean;
+};
 
 type Status =
   | { kind: "saved"; message: string }
@@ -45,6 +52,10 @@ export function ShowcasePanel() {
   const list = useQuery({
     queryKey: showcaseQueryKey,
     queryFn: () => api<ShowcasePayload>("/showcase"),
+  });
+  const activitySettings = useQuery({
+    queryKey: activitySettingsKey,
+    queryFn: () => api<ActivitySettings>("/activity/settings"),
   });
   const [usernameDraft, setUsernameDraft] = useState<string | null>(null);
   const [busyBookId, setBusyBookId] = useState<string | null>(null);
@@ -65,14 +76,45 @@ export function ShowcasePanel() {
         body,
       }),
     onMutate: () => setStatus(null),
-    onSuccess: () => {
+    onSuccess: async (result, body) => {
+      // Sharing activity only works while the showcase is on — turn it off with the shelf.
+      if (body.enabled === false && activitySettings.data?.shareReadingActivity) {
+        try {
+          await api("/activity/settings", {
+            method: "PATCH",
+            body: { shareReadingActivity: false },
+          });
+        } catch {
+          // Showcase already saved; sharing can be corrected on retry.
+        }
+      }
       setStatus({ kind: "saved", message: "Saved" });
       void queryClient.invalidateQueries({ queryKey: showcaseQueryKey });
+      void queryClient.invalidateQueries({ queryKey: activitySettingsKey });
     },
     onError: (err) => {
       setStatus({
         kind: "error",
         message: err instanceof Error ? err.message : "Couldn't update the public shelf.",
+      });
+    },
+  });
+
+  const saveShare = useMutation({
+    mutationFn: (shareReadingActivity: boolean) =>
+      api<ActivitySettings>("/activity/settings", {
+        method: "PATCH",
+        body: { shareReadingActivity },
+      }),
+    onMutate: () => setStatus(null),
+    onSuccess: () => {
+      setStatus({ kind: "saved", message: "Saved" });
+      void queryClient.invalidateQueries({ queryKey: activitySettingsKey });
+    },
+    onError: (err) => {
+      setStatus({
+        kind: "error",
+        message: err instanceof Error ? err.message : "Couldn't update activity sharing.",
       });
     },
   });
@@ -166,6 +208,24 @@ export function ShowcasePanel() {
             checked={showcase.enabled}
             disabled={saveProfile.isPending}
             onChange={(enabled) => saveProfile.mutate({ enabled })}
+          />
+        </div>
+      </SettingsRow>
+
+      <SettingsRow
+        label="Share reading activity"
+        description="Off by default. Publishes reading dates and minutes on your public shelf, including anonymized time for books that stay private."
+      >
+        <div className="flex items-center justify-end">
+          <SettingsSwitch
+            label="Share reading activity"
+            checked={Boolean(activitySettings.data?.shareReadingActivity)}
+            disabled={
+              saveShare.isPending ||
+              activitySettings.isPending ||
+              !showcase.enabled
+            }
+            onChange={(shareReadingActivity) => saveShare.mutate(shareReadingActivity)}
           />
         </div>
       </SettingsRow>

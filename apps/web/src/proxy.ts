@@ -31,5 +31,5 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/api/:path*", "/library/:path*", "/settings/:path*", "/read/:path*"],
+  matcher: ["/api/:path*", "/home/:path*", "/library/:path*", "/settings/:path*", "/read/:path*"],
 };

@@ -17,6 +17,8 @@ All public ids: **UUID**. Soft deletes where sync needs tombstones.
 - `disabledAt` (+ reason) — repeat-infringer account disable (D068); set only by an owner script (D097); login refused while set
 - `showcaseEnabled` — default **false** (D095)
 - `showcaseUsername` — unique nullable slug for `/u/:username` (D095, M6)
+- `readingTimezone` — nullable IANA zone for activity calendars (D109); UTC fallback until set
+- `shareReadingActivity` — default **false**; public heatmap only when true **and** showcase enabled (D109)
 - Account deletion (D094): deleting the User row must cascade to every user-owned table (storage objects are deleted first by the server)
 
 ### Device
@@ -71,6 +73,12 @@ All public ids: **UUID**. Soft deletes where sync needs tombstones.
 ### ReadingSession
 - `id`, `userId`, `bookId`, `deviceId` optional
 - `startedAt`, `endedAt`, `durationSeconds`
+- `lastConfirmedAt`, `checkpointSeq` — server-credited check-ins (D109)
+- `clientSessionKey` — optional UUID; unique per `(userId, clientSessionKey)` for start retries (D109)
+- Indexes: `(userId, startedAt)`, `(userId, endedAt)`, `(userId, bookId, startedAt)`
+
+### OfflineLog
+- Indexes include `(userId, loggedAt)` for calendar aggregation (D109)
 
 ### ActivityEvent
 - `id` (UUID), `userId`, `bookId` nullable

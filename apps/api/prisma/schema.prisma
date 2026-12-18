@@ -32,6 +32,10 @@ model User {
   showcaseEnabled  Boolean @default(false)
   /// Pickable public URL slug `/u/:username` (D095) — unique when set
   showcaseUsername String? @unique
+  /// IANA timezone for activity calendar grouping (D109); null until first detected/saved
+  readingTimezone String?
+  /// Publish reading dates/minutes on the showcase when enabled (D109); off by default
+  shareReadingActivity Boolean @default(false)
   /// Per-user change counter for GET /sync?since=N (D082)
   syncCounter      Int     @default(0)
 
@@ -343,9 +347,19 @@ model ReadingSession {
   startedAt       DateTime  @default(now())
   endedAt         DateTime?
   durationSeconds Int?
+  /// Last server-confirmed check-in (D109); credited time ends here
+  lastConfirmedAt DateTime?
+  /// Monotonic client checkpoint sequence (D109)
+  checkpointSeq   Int       @default(0)
+  /// Retry-safe client key for start idempotency (D109); unique per user when set
+  clientSessionKey String?  @db.Uuid
 
+  @@unique([userId, clientSessionKey])
   @@index([userId])
   @@index([bookId])
+  @@index([userId, startedAt])
+  @@index([userId, endedAt])
+  @@index([userId, bookId, startedAt])
 }
 
 model OfflineLog {
@@ -363,6 +377,7 @@ model OfflineLog {
 
   @@index([userId])
   @@index([bookId])
+  @@index([userId, loggedAt])
 }
 
 model ActivityEvent {
