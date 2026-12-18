@@ -7,7 +7,7 @@ Where we are and the exact next step. **Detailed tracker: [STATUS.md](STATUS.md)
 - **Phase:** UI/UX redesign implementation underway: shared foundation, open-book auth spread, reader reference, landing/404 alignment, Library reference, Settings reference, and Public showcase reference implemented and verified. Earlier beta deployment prep remains a separate track.
 - **Status:** Milestones 1–7 approved; P007 waived for launch (human 2026-12-08)
 - **Blocked:** Deployment needs the owner's accounts, domain/host URLs and secrets (never in chat or git)
-- **Last updated:** 2026-12-16
+- **Last updated:** 2026-12-17
 
 ## Completed
 
@@ -16,6 +16,9 @@ Where we are and the exact next step. **Detailed tracker: [STATUS.md](STATUS.md)
 - [x] Final pass legal pages + security checklist (written 2026-12-08; no counsel gate)
 - [x] Google-only auth (D103) implementation + automated verification; PR opened (no merge/deploy)
 - [x] Dual sign-in + Settings linking (D106): email/password + Google, set/change password, Connect Google; automated verification green
+- [x] Reader fullscreen and one/two-page views for EPUB and PDF (D107) merged. Follow-up fixes cover fullscreen chapter interactions, layout stability, spread targets and zoomed PDF progress.
+- [x] Reader mobile chrome density (2026-12-17): slim mobile top bar, one compact bottom strip with Scroll/Pages + 1/2 pages + Fullscreen + progress, floating tools FAB, selection toolbar raised clear of the footer, duplicate Display layout groups removed.
+- [x] Save progress sets furthest (D108, 2026-12-17): explicit Save moves continue point and furthest/library % to the saved place; auto-save keeps D050/D102 rules.
 
 ## Design context handoff — 2026-12-10
 
@@ -35,8 +38,7 @@ Where we are and the exact next step. **Detailed tracker: [STATUS.md](STATUS.md)
 
 ## Next exact step
 
-1. Finish verifying D107 (reader fullscreen + 1/2-page for EPUB/PDF) on `feat/reader-fullscreen-spread`:
-   local Chromium QA passed for EPUB spread rendering, narrow fallback and restoration, and PDF spread navigation and exact page jumps. In-app fullscreen fallback Escape passed; native fullscreen physical Escape remains a manual check.
+1. Review D107 and the 2026-12-17 mobile chrome-density pass with a physical Escape key in native fullscreen and a real touch device (FAB, selection toolbar and bottom strip). Chromium automation covers the browser exit event and the in-app fallback shortcut.
 2. Review D106 in the browser when convenient (live Google consent still needs a human pass).
 3. Keep deployment separate.
 

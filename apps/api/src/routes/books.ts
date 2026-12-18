@@ -376,9 +376,14 @@ const putProgressBody = z.object({
   intentional: z.boolean().optional().default(false),
   /**
    * When false, auto-save updates continue-here but not library % (Skim mode, D102).
-   * Ignored when intentional=true (Save / Log always may raise furthest).
+   * Intentional Save sets furthest to the saved place (D108).
    */
   raiseFurthest: z.boolean().optional().default(true),
+  /**
+   * Intentional writes only: keep the furthest high-water mark instead of following
+   * the saved place. Used when leaving Skim restores the pre-skim continue point.
+   */
+  preserveFurthest: z.boolean().optional().default(false),
 });
 
 booksRouter.put("/:id/progress", mutationLimiter, async (req, res) => {
@@ -402,7 +407,8 @@ booksRouter.put("/:id/progress", mutationLimiter, async (req, res) => {
     intentional: body.intentional,
     existingCurrent,
     existingFurthest,
-    raiseFurthest: body.intentional ? true : body.raiseFurthest,
+    raiseFurthest: body.raiseFurthest,
+    preserveFurthest: body.preserveFurthest,
   });
 
   const percentComplete = percentFromFurthest({

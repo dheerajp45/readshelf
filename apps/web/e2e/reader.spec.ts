@@ -1,6 +1,150 @@
 import { expect, test } from "@playwright/test";
 import { mockReader } from "./reader-fixtures";
 
+test("PDF scroll tracks and saves pages taller than the viewport at high zoom", async ({
+  page,
+  context,
+}) => {
+  const state = await mockReader(context, "pdf");
+  state.preferences = { pdf: { mode: "scroll", fit: "custom", zoom: 2.5 } };
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto("/read/reader-test");
+  const current = page.locator('.pdf-page[data-page="2"]');
+  await expect(current.locator(".textLayer")).toContainText("garden", { timeout: 20_000 });
+  await expect(current).toBeInViewport();
+  const last = page.locator('.pdf-page[data-page="3"]');
+  await expect(last.locator(".textLayer")).toContainText("Chapter 3");
+  await last.evaluate((element) => element.scrollIntoView({ block: "center" }));
+  await expect(last).toBeInViewport();
+  await expect(page.locator(".reader-footer-place")).toContainText("Page 3 / 3");
+  await page.getByRole("button", { name: "Save progress" }).click();
+  await expect.poll(() => state.writes.at(-1)?.position).toEqual({ page: 3 });
+  await current.evaluate((element) => element.scrollIntoView({ block: "center" }));
+  await expect(page.locator(".reader-footer-place")).toContainText("Page 2 / 3");
+  await page.locator(".reader-desk").evaluate((desk) => {
+    desk.scrollTop = desk.scrollHeight;
+  });
+  await expect(page.locator(".reader-footer-place")).toContainText("Page 3 / 3");
+});
+
+test("Save progress moves the furthest point to the saved place", async ({ page, context }) => {
+  const state = await mockReader(context, "pdf");
+  state.preferences = { pdf: { mode: "pages", fit: "page" } };
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto("/read/reader-test");
+  const rail = page.locator(".reader-progress-furthest");
+  const railWidth = () => rail.evaluate((element) => (element as HTMLElement).style.width);
+  await expect(page.locator('.pdf-page[data-page="2"] canvas')).toHaveCount(1, { timeout: 20_000 });
+  await expect.poll(railWidth).toBe("66.7%");
+  await page.getByRole("button", { name: "Next page" }).click();
+  await expect(page.locator('.pdf-page[data-page="3"]')).toHaveCount(1);
+  await page.getByRole("button", { name: "Save progress" }).click();
+  await expect.poll(() => state.progress.furthestPosition).toEqual({ page: 3 });
+  await expect.poll(railWidth).toBe("100%");
+  await page.getByRole("button", { name: "Previous page" }).click();
+  await expect(page.locator(".reader-footer-place")).toContainText("Page 2 / 3");
+  await expect(page.locator(".reader-furthest-pill")).toBeVisible();
+  await page.getByRole("button", { name: "Save progress" }).click();
+  await expect.poll(() => state.progress.furthestPosition).toEqual({ page: 2 });
+  await expect.poll(railWidth).toBe("66.7%");
+  await expect(page.locator(".reader-furthest-pill")).toHaveCount(0);
+  await expect(page.locator(".reader-footer-place")).toContainText("Page 2 / 3");
+});
+
+test("PDF keeps exact page targets and turns only to available spreads", async ({
+  page,
+  context,
+}) => {
+  const state = await mockReader(context, "pdf");
+  state.preferences = { pdf: { mode: "pages", pageLayout: "double", fit: "page" } };
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/read/reader-test");
+  const footer = page.getByRole("contentinfo");
+  const previous = footer.getByRole("button", { name: "Previous page" });
+  const next = footer.getByRole("button", { name: "Next page" });
+  await expect(page.locator(".pdf-page canvas")).toHaveCount(2, { timeout: 15_000 });
+  await expect(footer).toContainText("Page 2 / 3");
+  await expect(page.locator(".reader-restoring")).toHaveCount(0);
+  await expect(previous).toBeDisabled();
+  await page.getByRole("button", { name: "Display settings" }).click();
+  const display = page.getByRole("dialog", { name: "Display settings" });
+  await expect(display.getByRole("button", { name: "Previous page" })).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await next.click();
+  await expect(footer).toContainText("Page 3 / 3");
+  await expect(page.locator(".pdf-page")).toHaveCount(1);
+  await expect(next).toBeDisabled();
+  await previous.click();
+  await expect(footer).toContainText("Page 1 / 3");
+  await expect(page.locator(".pdf-page")).toHaveCount(2);
+  await page.locator('.pdf-page[data-page="2"] .textLayer').click({ position: { x: 20, y: 20 } });
+  await expect(footer).toContainText("Page 2 / 3");
+  await page.getByRole("button", { name: "Save progress" }).click();
+  await expect.poll(() => state.writes.at(-1)?.position).toEqual({ page: 2 });
+  await page.setViewportSize({ width: 375, height: 800 });
+  await expect(page.locator(".pdf-page")).toHaveCount(1);
+  await expect(page.locator(".pdf-page")).toHaveAttribute("data-page", "2");
+  await expect(
+    page.locator(".reader-view-controls").getByRole("button", { name: "2 pages" }),
+  ).toBeDisabled();
+  await page.getByRole("button", { name: "Open reader tools" }).click();
+  await page.getByRole("menuitem", { name: "Display settings" }).click();
+  await expect(page.getByRole("dialog").getByRole("textbox", { name: "Go to page" })).toBeVisible();
+});
+
+test("PDF fullscreen hides controls after a click and restores them without moving the page", async ({
+  page,
+  context,
+}) => {
+  const state = await mockReader(context, "pdf");
+  state.preferences = { pdf: { mode: "pages", fit: "width" } };
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto("/read/reader-test");
+  const desk = page.locator(".reader-desk");
+  await expect(page.locator('.pdf-page[data-page="2"] .textLayer')).toContainText("garden", {
+    timeout: 15_000,
+  });
+  await page.getByRole("button", { name: "Enter fullscreen" }).click();
+  await expect.poll(() => page.evaluate(() => Boolean(document.fullscreenElement))).toBe(true);
+  await expect(page.locator(".reader-shell")).toHaveClass(/chrome-hidden/);
+  await expect.poll(() => desk.evaluate((el) => el.clientHeight === innerHeight)).toBe(true);
+  await page.mouse.move(400, 300);
+  await expect(page.locator(".reader-shell")).not.toHaveClass(/chrome-hidden/);
+  await expect.poll(() => desk.evaluate((el) => el.clientHeight === innerHeight)).toBe(true);
+  await page.evaluate(() => document.exitFullscreen());
+  await expect(page.getByRole("button", { name: "Enter fullscreen" })).toBeVisible();
+  await desk.evaluate((el) => {
+    el.scrollTop = 400;
+  });
+  await page.getByRole("button", { name: "Next page" }).click();
+  await expect(page.locator('.pdf-page[data-page="3"] .textLayer')).toContainText("garden");
+  await expect.poll(() => desk.evaluate((el) => el.scrollTop)).toBe(0);
+});
+
+test("EPUB fullscreen follows focus inside the chapter and gives the book the whole viewport", async ({
+  page,
+  context,
+}) => {
+  await mockReader(context, "epub");
+  await page.addInitScript(() =>
+    Object.defineProperty(document, "fullscreenEnabled", { value: false }),
+  );
+  await page.setViewportSize({ width: 375, height: 800 });
+  await page.goto("/read/reader-test");
+  const host = page.locator(".epub-host");
+  await expect(host).toHaveAttribute("aria-busy", "false", { timeout: 15_000 });
+  const chapter = page.frameLocator(".epub-host iframe").locator("p").first();
+  await chapter.click();
+  await page.keyboard.press("f");
+  await expect(page.getByRole("button", { name: "Exit fullscreen" })).toBeVisible();
+  await expect(page.locator(".reader-shell")).toHaveClass(/chrome-hidden/);
+  await expect.poll(() => host.evaluate((element) => element.clientHeight)).toBe(800);
+  await chapter.click();
+  await expect(page.locator(".reader-shell")).not.toHaveClass(/chrome-hidden/);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Enter fullscreen" })).toBeVisible();
+});
+
 test("EPUB opens, searches, keeps the study panel open and preserves a passage across layouts", async ({
   page,
   context,
@@ -30,12 +174,10 @@ test("EPUB opens, searches, keeps the study panel open and preserves a passage a
   await expect(page.locator(".reader-search-hit").first()).toBeVisible();
   await page.locator(".reader-search-hit").first().click();
   await page.getByRole("button", { name: "Close contents" }).click();
-  await page.getByRole("button", { name: "Display settings", exact: true }).click();
   await page
-    .getByRole("group", { name: "EPUB layout", exact: true })
+    .locator(".reader-view-controls")
     .getByRole("button", { name: "Pages", exact: true })
     .click();
-  await page.keyboard.press("Escape");
   await expect(page.locator(".epub-host")).toHaveAttribute("aria-busy", "false");
   await expect(page.locator(".reader-footer-place")).toContainText("The open window");
   const firstPassage = page.frameLocator(".epub-host iframe").locator("p").first();
@@ -61,11 +203,11 @@ test("PDF image cover does not disable text search; fit, page input and intentio
     timeout: 30_000,
   });
   await expect(page.getByRole("note")).toHaveCount(0);
-  await page.getByRole("button", { name: "Display settings", exact: true }).click();
   await page
-    .getByRole("group", { name: "PDF layout", exact: true })
+    .locator(".reader-view-controls")
     .getByRole("button", { name: "Pages", exact: true })
     .click();
+  await page.getByRole("button", { name: "Display settings", exact: true }).click();
   await page.getByRole("button", { name: "Fit page", exact: true }).click();
   const jump = page.getByRole("textbox", { name: "Go to page" });
   await jump.fill("999");
@@ -104,7 +246,14 @@ for (const theme of ["light", "dark"]) {
       await expect
         .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
         .toBe(true);
-      await page.getByRole("button", { name: "Annotations", exact: true }).click();
+      if (width <= 768) {
+        await expect(page.locator(".reader-fab")).toBeVisible();
+        await expect(page.getByRole("button", { name: "Annotations", exact: true })).toBeHidden();
+        await page.getByRole("button", { name: "Open reader tools" }).click();
+        await page.getByRole("menuitem", { name: "Annotations" }).click();
+      } else {
+        await page.getByRole("button", { name: "Annotations", exact: true }).click();
+      }
       await page.getByRole("tab", { name: /Bookmarks/ }).click();
       await page.getByRole("button", { name: "Return to the garden" }).click();
       if (width < 1024) {
@@ -187,11 +336,11 @@ test("PDF responsive fits, Skim progress and per-book display restore", async ({
   expect(
     await page.locator(".reader-progress-furthest").evaluate((element) => element.style.width),
   ).toBe("66.7%");
-  await page.getByRole("button", { name: "Display settings", exact: true }).click();
   await page
-    .getByRole("group", { name: "PDF layout", exact: true })
+    .locator(".reader-view-controls")
     .getByRole("button", { name: "Pages", exact: true })
     .click();
+  await page.getByRole("button", { name: "Display settings", exact: true }).click();
   await page.getByRole("button", { name: "Fit page", exact: true }).click();
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Switch to dark mode", exact: true }).click();
@@ -222,7 +371,10 @@ test("PDF responsive fits, Skim progress and per-book display restore", async ({
   }
 });
 
-test("EPUB renders two visible columns and restores the spread after narrowing", async ({ page, context }) => {
+test("EPUB renders two visible columns and restores the spread after narrowing", async ({
+  page,
+  context,
+}) => {
   await mockReader(context, "epub");
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/read/reader-test");
@@ -231,19 +383,20 @@ test("EPUB renders two visible columns and restores the spread after narrowing",
   await expect(host).toHaveAttribute("aria-busy", "false", { timeout: 30_000 });
   await view.getByRole("button", { name: "Pages", exact: true }).click();
   const spread = view.getByRole("button", { name: "2 pages", exact: true });
-  const columns = () => host.evaluate((container) => {
-    const frame = container.querySelector("iframe");
-    const body = frame?.contentDocument?.body;
-    if (!frame || !body) {
-      return 0;
-    }
-    const bounds = container.getBoundingClientRect();
-    const frameX = frame.getBoundingClientRect().left;
-    const starts = [...body.querySelectorAll("p")].flatMap((paragraph) =>
-      [...paragraph.getClientRects()].map((rect) => Math.round(frameX + rect.left)),
-    );
-    return new Set(starts.filter((left) => left >= bounds.left && left < bounds.right)).size;
-  });
+  const columns = () =>
+    host.evaluate((container) => {
+      const frame = container.querySelector("iframe");
+      const body = frame?.contentDocument?.body;
+      if (!frame || !body) {
+        return 0;
+      }
+      const bounds = container.getBoundingClientRect();
+      const frameX = frame.getBoundingClientRect().left;
+      const starts = [...body.querySelectorAll("p")].flatMap((paragraph) =>
+        [...paragraph.getClientRects()].map((rect) => Math.round(frameX + rect.left)),
+      );
+      return new Set(starts.filter((left) => left >= bounds.left && left < bounds.right)).size;
+    });
   await expect.poll(columns).toBe(1);
   await spread.click();
   await expect.poll(columns).toBe(2);

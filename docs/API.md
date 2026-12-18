@@ -57,7 +57,7 @@ Not mounted. Design: `GET/POST/DELETE /api-keys` (session only) when/if keys shi
 | Method | Path | Notes |
 |---|---|---|
 | GET | `/books/:id/progress` | current + furthest |
-| PUT | `/books/:id/progress` | Auto vs intentional; `raiseFurthest` (default true; false = Skim — D102); forward-only unless intentional |
+| PUT | `/books/:id/progress` | Auto vs intentional; `raiseFurthest` (default true; false = Skim - D102); `preserveFurthest` (default false; intentional only, keeps the high-water mark - D108); forward-only unless intentional; intentional sets furthest to the saved place |
 | POST | `/books/:id/offline-log` | Paper/real-life log; flag (e.g. `moveCurrentBack`, default false) — only when true may a log behind current move it back (D091) |
 | POST | `/books/:id/sessions` | start |
 | POST | `/books/:id/sessions/:id/end` | end |

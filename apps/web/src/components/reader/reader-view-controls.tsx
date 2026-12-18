@@ -41,19 +41,27 @@ export function ReaderViewControls({
         <div className="reader-view-options" role="group" aria-label="Pages per view">
           <button
             type="button"
+            aria-label="1 page"
             aria-pressed={!canSpread || pageLayout === "single"}
             onClick={() => onPageLayoutChange("single")}
           >
-            1 page
+            <span className="reader-view-long">1 page</span>
+            <span className="reader-view-short" aria-hidden="true">
+              1
+            </span>
           </button>
           <button
             type="button"
+            aria-label="2 pages"
             aria-pressed={canSpread && pageLayout === "double"}
             disabled={!canSpread}
             title={!canSpread ? "Widen the reading area to show two pages" : undefined}
             onClick={() => onPageLayoutChange("double")}
           >
-            2 pages
+            <span className="reader-view-long">2 pages</span>
+            <span className="reader-view-short" aria-hidden="true">
+              2
+            </span>
           </button>
         </div>
       ) : null}

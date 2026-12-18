@@ -72,7 +72,12 @@ export async function mockReader(context: BrowserContext, format: "epub" | "pdf"
   const state = {
     preferences: null as unknown,
     settingsPuts: [] as Array<unknown>,
-    writes: [] as Array<{ position: Position; intentional: boolean; raiseFurthest: boolean }>,
+    writes: [] as Array<{
+      position: Position;
+      intentional: boolean;
+      raiseFurthest: boolean;
+      preserveFurthest?: boolean;
+    }>,
     progress: {
       currentPosition: start,
       furthestPosition: start,
@@ -152,7 +157,12 @@ export async function mockReader(context: BrowserContext, format: "epub" | "pdf"
         if (!skippedCurrent) {
           state.progress.currentPosition = body.position;
         }
-        if (body.raiseFurthest && rank(body.position) > rank(state.progress.furthestPosition)) {
+        if (body.intentional && !body.preserveFurthest) {
+          state.progress.furthestPosition = body.position;
+        } else if (
+          body.raiseFurthest &&
+          rank(body.position) > rank(state.progress.furthestPosition)
+        ) {
           state.progress.furthestPosition = body.position;
         }
         state.progress.percentComplete =

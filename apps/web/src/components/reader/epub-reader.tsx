@@ -62,6 +62,7 @@ type Props = {
   /** Effective pages-per-view after width clamping (saved preference lives on `display`). */
   pageLayout?: PageLayout;
   onReaderInteraction?: () => void;
+  onReaderKey?: (event: KeyboardEvent) => void;
   /** Server spine character counts (D084) — needed for in-chapter save/compare. */
   spineCharCounts?: Array<number>;
   highlights: Array<EpubHighlight>;
@@ -230,6 +231,7 @@ export function EpubReader({
   display,
   pageLayout = "single",
   onReaderInteraction,
+  onReaderKey,
   spineCharCounts = [],
   highlights,
   onPosition,
@@ -260,6 +262,13 @@ export function EpubReader({
   const onSelectionChangeRef = useRef(onSelectionChange);
   const onReadyRef = useRef(onReady);
   const onErrorRef = useRef(onError);
+  const interactionRef = useRef(onReaderInteraction);
+  const readerKeyRef = useRef(onReaderKey);
+
+  useEffect(() => {
+    interactionRef.current = onReaderInteraction;
+    readerKeyRef.current = onReaderKey;
+  }, [onReaderInteraction, onReaderKey]);
 
   useEffect(() => {
     onPositionRef.current = onPosition;
@@ -424,7 +433,15 @@ export function EpubReader({
           }
           if (win && doc && doc.documentElement.dataset.rsKeyBound !== "1") {
             doc.documentElement.dataset.rsKeyBound = "1";
-            win.addEventListener("keydown", (event) => handleChapterKey(event, doc));
+            win.addEventListener("keydown", (event) => {
+              readerKeyRef.current?.(event);
+              handleChapterKey(event, doc);
+            });
+            // The chapter lives in a separate document. Events don't bubble to the shell.
+            const reveal = () => interactionRef.current?.();
+            win.addEventListener("pointermove", reveal, { passive: true });
+            win.addEventListener("pointerdown", reveal, { passive: true });
+            win.addEventListener("wheel", reveal, { passive: true });
           }
           if (win && doc && doc.documentElement.dataset.rsSelBound !== "1") {
             doc.documentElement.dataset.rsSelBound = "1";

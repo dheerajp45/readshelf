@@ -170,7 +170,6 @@ export function PdfReader({
   const [pageHeight, setPageHeight] = useState(900);
   /** Unscaled page width of page 1, used by Fit width / Fit page. */
   const [baseWidth, setBaseWidth] = useState(612);
-  const [baseHeight, setBaseHeight] = useState(792);
   const [hostSize, setHostSize] = useState({ width: 0, height: 0 });
   const [appliedJumpToken, setAppliedJumpToken] = useState<number | null>(null);
   const visiblePages = pdfSpreadPages(page, pageCount, pageLayout);
@@ -248,7 +247,6 @@ export function PdfReader({
           }
           const viewport = first.getViewport({ scale: 1 });
           setBaseWidth(viewport.width);
-          setBaseHeight(viewport.height);
         } catch {
           // keep default letter size
         }
@@ -432,7 +430,7 @@ export function PdfReader({
 
   // One scroll driver: move the DOM when the page changed for a reason other than
   // scrolling itself (mode switch, saved-page restore, jump, typed page). Scrolling
-  // updates lastScrolledRef via onPageVisible, so this never fights the user.
+  // updates lastScrolledRef via trackScrollPage, so this never fights the user.
   useEffect(() => {
     if (mode === "pages") {
       lastScrolledRef.current = null;
@@ -451,13 +449,47 @@ export function PdfReader({
     scrollToPageSlot(page);
   }, [mode, pdf, pageCount, page, appliedJumpToken, scrollToPageSlot]);
 
-  const onPageVisible = useCallback((pageNumber: number) => {
-    if (restoringPageRef.current !== null) {
+  // At high zoom even a page filling the whole screen can be less than 40% visible.
+  // Track the reading area's midpoint, independent of zoom and horizontal panning.
+  function trackScrollPage() {
+    const root = scrollRef.current;
+    if (!root || !pageCount || restoringPageRef.current !== null) {
       return;
     }
-    lastScrolledRef.current = pageNumber;
-    setPage(pageNumber);
-  }, []);
+    const middle = root.getBoundingClientRect().top + root.clientHeight / 2;
+    let target: number;
+    if (root.scrollTop <= 0) {
+      target = 1;
+    } else if (root.scrollTop + root.clientHeight >= root.scrollHeight - 1) {
+      target = pageCount;
+    } else {
+      const slots = root.querySelectorAll<HTMLElement>("[data-page-slot]");
+      let best = page;
+      let bestDist = Number.POSITIVE_INFINITY;
+      for (const slot of slots) {
+        const bounds = slot.getBoundingClientRect();
+        const n = Number(slot.dataset.pageSlot);
+        if (!Number.isFinite(n)) {
+          continue;
+        }
+        if (middle >= bounds.top && middle <= bounds.bottom) {
+          best = n;
+          break;
+        }
+        // Gaps between slots: pick the nearest page so a fast drag still updates `page`.
+        const dist = middle < bounds.top ? bounds.top - middle : middle - bounds.bottom;
+        if (dist < bestDist) {
+          bestDist = dist;
+          best = n;
+        }
+      }
+      target = best;
+    }
+    if (target !== pageRef.current) {
+      lastScrolledRef.current = target;
+      setPage(target);
+    }
+  }
 
   // Pages near the viewport (placeholders included) — fixes chrome at p.9 while scroll stuck at top
   const [nearViewport, setNearViewport] = useState<ReadonlySet<number>>(() => new Set());
@@ -471,6 +503,8 @@ export function PdfReader({
       return;
     }
 
+    // Keep the visible set across page changes so a fast scrollbar drag still mounts
+    // pages around the real viewport while React catches up on `page`.
     const visible = new Set<number>();
     const observer = new IntersectionObserver(
       (entries) => {
@@ -494,23 +528,24 @@ export function PdfReader({
           setNearViewport(new Set(visible));
         }
       },
-      { root, rootMargin: "200% 0px", threshold: 0 },
+      { root, rootMargin: "120% 0px", threshold: 0 },
     );
 
     for (const el of root.querySelectorAll("[data-page-slot]")) {
       observer.observe(el);
     }
     return () => observer.disconnect();
-  }, [pdf, mode, pageCount, pageHeight, page]);
+    // Re-bind when the slot list or slot height changes — not on every `page` tick.
+  }, [pdf, mode, pageCount, pageHeight]);
 
-  // Measure a rendered page to size scroll placeholders
+  // Measure a rendered page to size scroll placeholders (page only; column gap is separate).
   useEffect(() => {
     if (!pdf || mode !== "scroll") {
       return;
     }
     const el = scrollRef.current?.querySelector(".pdf-page") as HTMLElement | null;
     if (el?.offsetHeight) {
-      setPageHeight(el.offsetHeight + 24);
+      setPageHeight(el.offsetHeight);
     }
   }, [pdf, mode, zoom, page]);
 
@@ -628,19 +663,13 @@ export function PdfReader({
   const from = Math.max(1, page - SCROLL_WINDOW);
   const to = Math.min(pageCount, page + SCROLL_WINDOW);
 
-  // Only keep a slice of pages in the DOM; spacers stand in for the rest.
-  const renderFrom = Math.max(1, page - SCROLL_WINDOW - 2);
-  const renderTo = Math.min(pageCount, page + SCROLL_WINDOW + 2);
-  const beforeHeight = (renderFrom - 1) * pageHeight;
-  const afterHeight = (pageCount - renderTo) * pageHeight;
-
   function isMountedPage(n: number): boolean {
     if (n >= from && n <= to) {
       return true;
     }
     // Also mount anything near the real scroll viewport (and a small pad)
     for (const v of nearViewport) {
-      if (Math.abs(v - n) <= 1) {
+      if (Math.abs(v - n) <= 2) {
         return true;
       }
     }
@@ -654,69 +683,66 @@ export function PdfReader({
         className="reader-desk min-h-0 flex-1 overflow-auto"
         data-pdf-mode={mode}
         data-page-layout={pageLayout}
+        onScroll={mode === "scroll" ? trackScrollPage : undefined}
       >
         {mode === "pages" ? (
           <div className="mx-auto flex min-h-full w-max min-w-full items-start justify-center gap-4 p-6">
-            {pdf && visiblePages.map((number) => (
-              <PdfPageView
-                key={number}
-                pdf={pdf}
-                pageNumber={number}
-                scale={zoom}
-                highlights={highlights}
-                bookmarked={bookmarkedPages?.has(number) ?? false}
-                darkRender={darkRender}
-                onSelectionChange={onSelectionChange}
-                onRendered={onPageRendered}
-              />
-            ))}
+            {pdf &&
+              visiblePages.map((number) => (
+                <PdfPageView
+                  key={number}
+                  pdf={pdf}
+                  pageNumber={number}
+                  onPageClick={pageLayout === "double" ? setPage : undefined}
+                  scale={zoom}
+                  highlights={highlights}
+                  bookmarked={bookmarkedPages?.has(number) ?? false}
+                  darkRender={darkRender}
+                  onSelectionChange={onSelectionChange}
+                  onRendered={onPageRendered}
+                />
+              ))}
           </div>
         ) : (
           <div className="mx-auto flex w-max min-w-full flex-col items-center gap-6 p-6">
-            {beforeHeight > 0 ? (
-              <div aria-hidden className="w-full shrink-0" style={{ height: beforeHeight }} />
-            ) : null}
+            {/*
+              One slot per page keeps scrollbar math honest on long books. Giant before/after
+              spacers drifted vs flex gap, so fast drags landed on empty "Page N" shells.
+              Only nearby slots mount a canvas; the rest stay cheap placeholders.
+            */}
             {pdf &&
-              Array.from({ length: renderTo - renderFrom + 1 }, (_, i) => renderFrom + i).map(
-                (n) => {
-                  const active = isMountedPage(n);
-                  return (
-                    <div
-                      key={n}
-                      data-page-slot={n}
-                      className="flex w-full justify-center"
-                      style={active ? { minHeight: baseHeight * zoom } : { height: pageHeight }}
-                    >
-                      {active ? (
-                        <PdfPageView
-                          pdf={pdf}
-                          pageNumber={n}
-                          scale={zoom}
-                          highlights={highlights}
-                          bookmarked={bookmarkedPages?.has(n) ?? false}
-                          darkRender={darkRender}
-                          onSelectionChange={onSelectionChange}
-                          onVisible={onPageVisible}
-                          onRendered={onPageRendered}
-                        />
-                      ) : (
-                        <div
-                          className="bg-card flex w-full max-w-[720px] items-center justify-center rounded-sm"
-                          style={{ height: pageHeight - 24 }}
-                          aria-hidden
-                        >
-                          <span className="text-muted-foreground text-sm tabular-nums">
-                            Page {n}
-                          </span>
-                        </div>
-                      )}
-                    </div>
-                  );
-                },
-              )}
-            {afterHeight > 0 ? (
-              <div aria-hidden className="w-full shrink-0" style={{ height: afterHeight }} />
-            ) : null}
+              Array.from({ length: pageCount }, (_, i) => i + 1).map((n) => {
+                const active = isMountedPage(n);
+                return (
+                  <div
+                    key={n}
+                    data-page-slot={n}
+                    className="flex w-full shrink-0 justify-center"
+                    style={{ minHeight: pageHeight }}
+                  >
+                    {active ? (
+                      <PdfPageView
+                        pdf={pdf}
+                        pageNumber={n}
+                        scale={zoom}
+                        highlights={highlights}
+                        bookmarked={bookmarkedPages?.has(n) ?? false}
+                        darkRender={darkRender}
+                        onSelectionChange={onSelectionChange}
+                        onRendered={onPageRendered}
+                      />
+                    ) : (
+                      <div
+                        className="bg-card flex w-full max-w-[720px] items-center justify-center rounded-sm"
+                        style={{ height: pageHeight }}
+                        aria-hidden
+                      >
+                        <span className="text-muted-foreground text-sm tabular-nums">Page {n}</span>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
           </div>
         )}
       </div>

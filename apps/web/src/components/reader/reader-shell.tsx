@@ -496,7 +496,7 @@ export function ReaderShell({ bookId }: { bookId: string }) {
       if (intent === "skim" && livePosition) {
         skimReturnRef.current = livePosition;
       }
-      // Continue-here moves here (even backward). Library % stays at furthest (D050).
+      // Continue-here and furthest both follow an explicit Save (D108).
       toast.success("Continue point saved here");
       setMenuOpen(false);
     } catch {
@@ -518,8 +518,8 @@ export function ReaderShell({ bookId }: { bookId: string }) {
         if (back) {
           setLivePosition(back);
           setJumpTo({ position: back, token: Date.now() });
-          // Restore continue-here to the pre-skim Read point (does not raise furthest)
-          void saveNow(back).catch(() => {
+          // Restore continue-here to the pre-skim Read point (keeps the furthest mark)
+          void saveNow(back, { preserveFurthest: true }).catch(() => {
             /* Save status exposes retry. */
           });
         }
@@ -839,7 +839,11 @@ export function ReaderShell({ bookId }: { bookId: string }) {
 
   const usingDisplay = display ?? readReaderDisplay(null);
   const canSpread = stageWidth >= SPREAD_MIN_WIDTH;
-  const epubPageLayout = effectivePageLayout(usingDisplay.pageLayout, usingDisplay.layout, stageWidth);
+  const epubPageLayout = effectivePageLayout(
+    usingDisplay.pageLayout,
+    usingDisplay.layout,
+    stageWidth,
+  );
   const pdfEffectiveLayout = effectivePageLayout(pdfPageLayout, pdfMode, stageWidth);
   const pdfVisiblePages = pdfSpreadPages(activePage, pdfPageCount, pdfEffectiveLayout);
   const pdfLastVisible = pdfVisiblePages.at(-1) ?? activePage;
@@ -874,11 +878,7 @@ export function ReaderShell({ bookId }: { bookId: string }) {
 
   const displayControls =
     book.format === "epub" ? (
-      <EpubDisplayControls
-        display={usingDisplay}
-        onChange={updateDisplay}
-        canSpread={canSpread}
-      />
+      <EpubDisplayControls display={usingDisplay} onChange={updateDisplay} />
     ) : (
       <PdfDisplayControls
         page={activePage}
@@ -896,9 +896,7 @@ export function ReaderShell({ bookId }: { bookId: string }) {
         fit={pdfFit}
         onFitChange={(fit) => updatePdfDisplay({ fit })}
         mode={pdfMode}
-        onModeChange={(mode) => updatePdfDisplay({ mode })}
         pageLayout={pdfPageLayout}
-        onPageLayoutChange={(pageLayout) => updatePdfDisplay({ pageLayout })}
         canSpread={canSpread}
         darkRender={pdfDark}
         onDarkRenderChange={(darkRender) => updatePdfDisplay({ darkRender })}
@@ -917,9 +915,18 @@ export function ReaderShell({ bookId }: { bookId: string }) {
 
   return (
     <div
-      className={cn("reader-shell", fullscreen.hidden && "chrome-hidden", fullscreen.active && "is-fullscreen")}
+      className={cn(
+        "reader-shell",
+        fullscreen.hidden && "chrome-hidden",
+        fullscreen.active && "is-fullscreen",
+        fullscreen.active && !panel && "reader-immersive",
+        selection && "has-selection",
+      )}
       data-reader-theme={readerDark ? "dark" : "light"}
       onPointerMove={fullscreen.reveal}
+      onPointerDown={fullscreen.reveal}
+      onFocus={fullscreen.reveal}
+      onBlur={fullscreen.reveal}
     >
       {/* ---------- top bar ---------- */}
       <header className="reader-topbar">
@@ -1007,7 +1014,10 @@ export function ReaderShell({ bookId }: { bookId: string }) {
           <Button
             variant="ghost"
             size="sm"
-            className={cn("reader-tool-button", panel === "annotations" && "is-active")}
+            className={cn(
+              "reader-tool-button reader-desktop-tool",
+              panel === "annotations" && "is-active",
+            )}
             aria-label="Annotations"
             aria-expanded={panel === "annotations"}
             onClick={(event) => togglePanel("annotations", event.currentTarget)}
@@ -1057,6 +1067,7 @@ export function ReaderShell({ bookId }: { bookId: string }) {
                 className="reader-display-menu"
                 aria-label="Display settings"
                 data-reader-overlay
+                data-reader-theme={readerDark ? "dark" : "light"}
               >
                 <div className="reader-display-head">
                   <span>Display</span>
@@ -1093,7 +1104,11 @@ export function ReaderShell({ bookId }: { bookId: string }) {
                 <MoreHorizontal />
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-60">
+            <DropdownMenuContent
+              align="end"
+              className="w-60"
+              data-reader-theme={readerDark ? "dark" : "light"}
+            >
               <DropdownMenuLabel>Reading</DropdownMenuLabel>
               <DropdownMenuItem
                 disabled={bookmarkBusy || !livePosition}
@@ -1253,6 +1268,7 @@ export function ReaderShell({ bookId }: { bookId: string }) {
                 display={usingDisplay}
                 pageLayout={epubPageLayout}
                 onReaderInteraction={fullscreen.reveal}
+                onReaderKey={fullscreen.onKey}
                 spineCharCounts={book.spineCharCounts}
                 highlights={highlights.filter(isEpubHighlight)}
                 onPosition={onPosition}
@@ -1325,13 +1341,15 @@ export function ReaderShell({ bookId }: { bookId: string }) {
             <DropdownMenu open={toolsOpen} onOpenChange={setToolsOpen}>
               <DropdownMenuTrigger asChild>
                 <Button type="button" className="reader-fab" aria-label="Open reader tools">
-                  <SlidersHorizontal /> Reader tools
+                  <SlidersHorizontal />
+                  <span className="reader-fab-label">Reader tools</span>
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent
                 align="end"
                 side="top"
                 className="reader-tools-menu"
+                data-reader-theme={readerDark ? "dark" : "light"}
                 onCloseAutoFocus={(event) => {
                   if (afterToolsClose.current) {
                     event.preventDefault();
@@ -1442,111 +1460,121 @@ export function ReaderShell({ bookId }: { bookId: string }) {
       </div>
 
       {/* ---------- view bar + footer ---------- */}
-      <div className="reader-viewbar">
-        <ReaderViewControls
-          mode={readMode}
-          onModeChange={(mode) => {
-            if (book.format === "pdf") {
-              updatePdfDisplay({ mode });
-            } else {
-              updateDisplay({ ...usingDisplay, layout: mode });
-            }
-          }}
-          pageLayout={preferredPageLayout}
-          onPageLayoutChange={(pageLayout) => {
-            if (book.format === "pdf") {
-              updatePdfDisplay({ pageLayout });
-            } else {
-              updateDisplay({ ...usingDisplay, pageLayout });
-            }
-          }}
-          canSpread={canSpread}
-          fullscreen={fullscreen.active}
-          fullscreenBusy={fullscreen.busy}
-          onFullscreen={() => void fullscreen.toggle()}
-        />
-      </div>
-      <footer className="reader-footer" aria-label="Reading progress">
-        <div className="reader-progress-rails" aria-hidden="true">
-          <span className="reader-progress-furthest" style={{ width: `${furthestPercent}%` }} />
-          <span className="reader-progress-current" style={{ width: `${percent}%` }} />
+      <div className="reader-bottom-chrome">
+        <div className="reader-viewbar">
+          <ReaderViewControls
+            mode={readMode}
+            onModeChange={(mode) => {
+              if (book.format === "pdf") {
+                updatePdfDisplay({ mode });
+              } else {
+                updateDisplay({ ...usingDisplay, layout: mode });
+              }
+            }}
+            pageLayout={preferredPageLayout}
+            onPageLayoutChange={(pageLayout) => {
+              if (book.format === "pdf") {
+                updatePdfDisplay({ pageLayout });
+              } else {
+                updateDisplay({ ...usingDisplay, pageLayout });
+              }
+            }}
+            canSpread={canSpread}
+            fullscreen={fullscreen.active}
+            fullscreenBusy={fullscreen.busy}
+            onFullscreen={() => void fullscreen.toggle()}
+          />
         </div>
-        <div className="reader-footer-meta">
-          <div className="reader-footer-left">
-            <span className="reader-footer-place">{label || "Ready to read"}</span>
-            {furthestAhead ? (
-              <span className="reader-furthest-pill" title="Furthest point reached in this book">
-                <span className="reader-furthest-swatch" aria-hidden="true" />
-                Furthest: {Math.round(furthestPercent)}%
+        <footer className="reader-footer" aria-label="Reading progress">
+          <div className="reader-progress-rails" aria-hidden="true">
+            <span className="reader-progress-furthest" style={{ width: `${furthestPercent}%` }} />
+            <span className="reader-progress-current" style={{ width: `${percent}%` }} />
+          </div>
+          <div className="reader-footer-meta">
+            <div className="reader-footer-left">
+              <span className="reader-footer-place">{label || "Ready to read"}</span>
+              {furthestAhead ? (
+                <span className="reader-furthest-pill" title="Furthest point reached in this book">
+                  <span className="reader-furthest-swatch" aria-hidden="true" />
+                  Furthest: {Math.round(furthestPercent)}%
+                </span>
+              ) : null}
+              <span className="reader-footer-mode">
+                {book.format === "epub"
+                  ? `${intent === "skim" ? "Skim" : "Read"} · ${
+                      usingDisplay.layout === "pages"
+                        ? epubPageLayout === "double"
+                          ? "2 pages"
+                          : "Pages"
+                        : "Scroll"
+                    }`
+                  : `${
+                      pdfMode === "pages"
+                        ? pdfEffectiveLayout === "double"
+                          ? "2 pages"
+                          : "Pages"
+                        : "Scroll"
+                    } · ${Math.round(pdfZoom * 100)}%`}
               </span>
-            ) : null}
+            </div>
+            <div className="reader-footer-right">
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label={
+                  book.format === "epub" && usingDisplay.layout === "scroll"
+                    ? "Previous chapter"
+                    : "Previous page"
+                }
+                disabled={
+                  readyPhase !== "ready" ||
+                  (book.format === "pdf" && (pdfVisiblePages[0] ?? 1) <= 1)
+                }
+                onClick={() => readerApiRef.current?.prev?.()}
+              >
+                <ChevronLeft />
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label={
+                  book.format === "epub" && usingDisplay.layout === "scroll"
+                    ? "Next chapter"
+                    : "Next page"
+                }
+                disabled={
+                  readyPhase !== "ready" ||
+                  (book.format === "pdf" && pdfLastVisible >= pdfPageCount)
+                }
+                onClick={() => readerApiRef.current?.next?.()}
+              >
+                <ChevronRight />
+              </Button>
+              <span className="reader-footer-divider" aria-hidden="true" />
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                className="reader-footer-bookmark"
+                aria-label="Bookmark current location"
+                title="Bookmark current location"
+                disabled={bookmarkBusy || !livePosition}
+                onClick={() => void addBookmark()}
+              >
+                <BookmarkIcon />
+              </Button>
+            </div>
           </div>
-          <div className="reader-footer-right">
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label={
-                book.format === "epub" && usingDisplay.layout === "scroll"
-                  ? "Previous chapter"
-                  : "Previous page"
-              }
-              disabled={readyPhase !== "ready" || (book.format === "pdf" && activePage <= 1)}
-              onClick={() => readerApiRef.current?.prev?.()}
-            >
-              <ChevronLeft />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label={
-                book.format === "epub" && usingDisplay.layout === "scroll"
-                  ? "Next chapter"
-                  : "Next page"
-              }
-              disabled={
-                readyPhase !== "ready" || (book.format === "pdf" && pdfLastVisible >= pdfPageCount)
-              }
-              onClick={() => readerApiRef.current?.next?.()}
-            >
-              <ChevronRight />
-            </Button>
-            <span className="reader-footer-mode">
-              {book.format === "epub"
-                ? `${intent === "skim" ? "Skim" : "Read"} · ${
-                    usingDisplay.layout === "pages"
-                      ? epubPageLayout === "double"
-                        ? "2 pages"
-                        : "Pages"
-                      : "Scroll"
-                  }`
-                : `${
-                    pdfMode === "pages"
-                      ? pdfEffectiveLayout === "double"
-                        ? "2 pages"
-                        : "Pages"
-                      : "Scroll"
-                  } · ${Math.round(pdfZoom * 100)}%`}
-            </span>
-            <span className="reader-footer-divider" aria-hidden="true" />
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              aria-label="Bookmark current location"
-              title="Bookmark current location"
-              disabled={bookmarkBusy || !livePosition}
-              onClick={() => void addBookmark()}
-            >
-              <BookmarkIcon />
-            </Button>
-          </div>
-        </div>
-      </footer>
+        </footer>
+      </div>
 
       {/* ---------- narrow-screen panels ---------- */}
       {!isWide ? (
         <Dialog open={displayOpen} onOpenChange={setDisplayOpen}>
-          <DialogContent className="reader-display-dialog">
+          <DialogContent
+            className="reader-display-dialog"
+            data-reader-theme={readerDark ? "dark" : "light"}
+          >
             <DialogHeader>
               <DialogTitle>Display</DialogTitle>
               <DialogDescription>Adjust this book’s reading view.</DialogDescription>
@@ -1560,6 +1588,7 @@ export function ReaderShell({ bookId }: { bookId: string }) {
           <SheetContent
             side="right"
             className="reader-sheet flex w-full flex-col gap-0 sm:max-w-md"
+            data-reader-theme={readerDark ? "dark" : "light"}
           >
             <SheetHeader className="reader-panel-head">
               <SheetTitle className="font-serif text-[16px] font-medium">Contents</SheetTitle>
@@ -1593,7 +1622,10 @@ export function ReaderShell({ bookId }: { bookId: string }) {
           }
         }}
       >
-        <DialogContent className="sm:max-w-md">
+        <DialogContent
+          className="sm:max-w-md"
+          data-reader-theme={readerDark ? "dark" : "light"}
+        >
           <DialogHeader>
             <DialogTitle>
               {noteEditor && noteEditor.kind !== "location"

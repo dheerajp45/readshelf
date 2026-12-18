@@ -150,7 +150,7 @@ When a phase introduces new terms, add them here after discussion.
 | **WebSocket** | Two-way persistent connection |
 | **Cursor / since** | “Give me changes after this timestamp or event id” |
 | **currentPosition** | Where to open the book now (LWW across devices) |
-| **furthestPosition** | Farthest point ever reached (high-water; for % complete) |
+| **furthestPosition** | Farthest point reached (high-water); explicit Save sets it to the saved place (D108) |
 | **Read vs Skim** | Read may raise furthest/%; Skim updates continue-here only (D102) |
 | **Forward-only auto-save** | Debounced save won’t move current backward on accidental scroll |
 | **Intentional go-back** | Save progress (or TOC jump) sets current to exact place, even earlier pages |
