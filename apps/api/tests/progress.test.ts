@@ -61,7 +61,7 @@ describe("applyProgressWrite (D050)", () => {
     expect(result.skippedCurrent).toBe(true);
   });
 
-  it("intentional Save may move current backward", () => {
+  it("intentional Save moves current and furthest to the saved place", () => {
     const result = applyProgressWrite({
       incoming: { page: 3 },
       intentional: true,
@@ -69,7 +69,32 @@ describe("applyProgressWrite (D050)", () => {
       existingFurthest: { page: 12 },
     });
     expect(result.current).toEqual({ page: 3 });
+    expect(result.furthest).toEqual({ page: 3 });
+    expect(result.skippedCurrent).toBe(false);
+  });
+
+  it("intentional Save with preserveFurthest keeps the high-water mark", () => {
+    const result = applyProgressWrite({
+      incoming: { page: 3 },
+      intentional: true,
+      existingCurrent: { page: 10 },
+      existingFurthest: { page: 12 },
+      preserveFurthest: true,
+    });
+    expect(result.current).toEqual({ page: 3 });
     expect(result.furthest).toEqual({ page: 12 });
+  });
+
+  it("intentional Save ahead of furthest raises it even with preserveFurthest", () => {
+    const result = applyProgressWrite({
+      incoming: { page: 20 },
+      intentional: true,
+      existingCurrent: { page: 10 },
+      existingFurthest: { page: 12 },
+      preserveFurthest: true,
+    });
+    expect(result.current).toEqual({ page: 20 });
+    expect(result.furthest).toEqual({ page: 20 });
   });
 
   it("auto-save raises furthest even when current is skipped", () => {
@@ -95,7 +120,7 @@ describe("applyProgressWrite (D050)", () => {
     expect(result.furthest).toEqual({ page: 12 });
   });
 
-  it("intentional Save still raises furthest even if raiseFurthest was false", () => {
+  it("intentional Save sets furthest even if raiseFurthest was false", () => {
     const result = applyProgressWrite({
       incoming: { page: 80 },
       intentional: true,

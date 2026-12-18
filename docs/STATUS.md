@@ -5,13 +5,74 @@
 values here (passwords, keys, connection strings) — names and locations only.
 **Related:** `PROGRESS.md` = the exact next step · `DECISIONS.md` = why things are the way they are · `CREDITS.md` = open-source we use.
 
-_Last updated: 2026-12-16 (D107: reader fullscreen + 1/2-page views for EPUB and PDF — in progress)_
+_Last updated: 2026-12-18 (reader chrome polish pass)_
 
 ---
 
 ## 1. Snapshot
 
-### Reader fullscreen and one/two-page views (D107) — in progress (2026-12-16)
+### Cleanup & quality pass (2026-12-18)
+
+Full dead-code / code / UI / UX audit on `fix/reader-fullscreen-navigation` (ran on top of the in-progress reader/D108 working tree; no commit made). Baseline before changes was fully green (typecheck, oxlint, api 77 + web 78 unit tests, build) and stayed green after.
+
+**Removed (all proven unused by knip + manual grep across static/dynamic imports, string refs, tests, and route conventions):**
+- Files: `apps/web/src/components/library/usage-meter.tsx` (replaced by the Library reference, no importers); shadcn UI primitives never imported anywhere — `components/ui/badge.tsx`, `card.tsx`, `separator.tsx`; default create-next-app SVGs `public/{file,globe,next,vercel,window}.svg` (0 refs).
+- Dead exports (definition only, no refs, no doc/spec role): `isAtOrAheadOf` (`services/progress.ts`), `selectionViewportRect` (`lib/highlight-colors.ts`), `PageTitle` (`components/form.tsx`).
+
+**Kept deliberately (knip false positives / intentional):** `neon.ts` + `@neon/config` (IaC entry run by `neon deploy`), `@tailwindcss/turbopack` (loader in `next.config.ts`), `public/sw.js` (registered by string in `pwa-register.tsx`), `docs/design/render-mockups.mjs` (doc tool). Spec constants `CHAR_COUNT_RULE_VERSION` (D084/P009) and `WEBHOOK_TIMESTAMP_SKEW_SECONDS` (P017) left in place as documented protocol values. Unused shadcn sub-exports (Tooltip/Dialog/Sheet/AlertDialog/DropdownMenu variants) left as vendored primitive API (tree-shaken out of the bundle).
+
+**Audit result — no new code bugs found.** Source has zero `TODO/FIXME`, zero `any`/`@ts-ignore`/unsafe casts, no stray `console`/`debugger` in web src (API `console` is intentional operational logging). Every user-data mutate-by-id is preceded by a `findFirst({where:{id, userId}})` ownership check → no IDOR. Public showcase endpoint is scoped (enabled+visible flags, minimal fields, IP rate-limited). Auth gates, zod validation, SSRF guard and HMAC signing all present. Web UI is strongly accessible (aria-label/live/busy/current/invalid, sr-only, roles; no raw `<img>`). All six public routes (`/`, `/sign-in`, `/sign-up`, `/terms`, `/privacy`, `/report`) serve 200 in `next dev` with zero errors/hydration warnings in the log; 404 returns 404.
+
+**Open — needs owner decision (not actioned):**
+1. **`ApiKey` Prisma model + its relations remain in `schema.prisma`** though D098 deferred personal API keys and the routes/UI/bearer were removed. Dropping it is a schema/migration change → needs approval.
+2. **`npm audit`**: 11 vulns (1 critical `cross-spawn`, 5 high incl. `happy-dom` dev-only and `@xmldom/xmldom` via runtime `epubjs`, `prisma`/`effect` dev; 5 moderate dev tooling). All fixes need major bumps (`audit fix --force`) which are out of scope per instructions. `epubjs`→`@xmldom/xmldom` is the only runtime-facing one (client-side parsing of the user's own uploaded EPUB).
+3. **Root dep `@neon/env`** has no code references (only `@neon/config` is used, in `neon.ts`). It is Neon deploy tooling added by `neon init`; removing it could affect `neon deploy`/`neon env pull` → left for owner to confirm.
+4. **`jszip`** is imported by `e2e/reader-fixtures.ts` but only resolved transitively (not declared in `apps/web` devDependencies). Works today; declaring it explicitly would need a lockfile change.
+5. **Live UI/UX audit of signed-in pages** (library, settings, reader, showcase) not performed here — needs a live Neon DB + authenticated Google session (no credentials in this environment). Public pages were checked live.
+
+### Reader chrome polish (2026-12-18)
+
+- Mobile **Save progress** hit target raised to the same 44×44 floor as other top-bar controls (removed the 30px height override).
+- Reading-bar selected chips (Scroll/Pages, 1/2) use elevated surface + brand-accent outline, matching Display selected chips in dark reading room.
+- Saved-status dot uses muted foreground ink instead of green; pending/saving stay orange; error stays destructive.
+- Display panel group labels and stepper values drop from semibold (600) to medium (500).
+- Wide screens: view bar + progress footer share one `.reader-bottom-chrome` band (single top border, transparent children, tighter padding).
+- Files: `reader.css`, `reader-display-panel.tsx`. Verification: web typecheck + oxlint.
+
+### Save progress moves the furthest point (D108) — 2026-12-17
+
+- Explicit **Save progress** now sets both `currentPosition` and `furthestPosition` (and the library %) to the saved place, including backward, so the furthest pill/rail never sits ahead of a place the reader deliberately saved. Decision recorded as D108 (amends D050/D102).
+- Auto-save rules are unchanged: forward-only current, furthest only raises in Read intent (max), Skim never raises it, scrolling back without Save changes nothing. Paper/offline logs keep furthest max-only.
+- Leaving Skim restores the pre-skim continue point with `preserveFurthest: true`, keeping the high-water mark instead of lowering it.
+- Modules: `apps/api/src/services/progress.ts` (`applyProgressWrite`), `apps/api/src/routes/books.ts` (`preserveFurthest` field), `apps/web/src/hooks/use-progress-saver.ts`, `reader-shell.tsx`, `e2e/reader-fixtures.ts`, `e2e/reader.spec.ts` (new "Save progress moves the furthest point" test), `apps/api/tests/progress.test.ts`.
+- Docs updated: `DECISIONS.md` (D050/D102 amendments + D108), `SYNC.md`, `CONCEPTS.md`, `FLOWS.md`, `API.md`.
+
+### Reader mobile chrome density (2026-12-17)
+
+- Impeccable critique findings addressed: mobile chrome stacked four fixed bands (top bar, FAB strip, view bar, progress footer) over the book; layout controls were duplicated between Display and the view bar; the FAB was a static full-width strip rather than a floating assist ball; the selection toolbar sat under the bottom chrome.
+- Mobile top bar (≤768px) now keeps Back, title/save status, Dark, Save and overflow; Annotations lives in the tools menu at that width. The view bar stays above the footer on wide screens.
+- At ≤768px the view bar and footer collapse into one bottom strip: progress rail, place label + reading mode, Scroll/Pages, 1/2 pages (compact labels, full accessible names), Fullscreen and Previous/Next page buttons, clear of the safe area. The page 1/2 choice remains reachable in paginated mode (D107).
+- `reader-display-panel.tsx` no longer repeats Scroll/Pages or Pages-per-view for EPUB or PDF; it keeps theme, font/type, spacing, margins, PDF zoom/fit/page jump and dark reading room, with a pointer to the reading bar.
+- Floating assist FAB restored at ≤768px: bottom-end, safe-area offset above the strip, opens the existing tools menu, hides with `chrome-hidden` / immersive fullscreen and while a passage is selected (so Highlight/Note do not collide with it). The mobile selection toolbar is raised above the strip.
+- Files: `reader-shell.tsx`, `reader.css`, `reader-view-controls.tsx`, `reader-display-panel.tsx`, `e2e/reader.spec.ts`.
+- Verification: root `npm run typecheck` and `npm run lint` clean; 78 web unit tests green; 11/11 Chromium reader tests green. Screenshots at 375/320px checked for strip fit and selection-toolbar clearance. Physical Escape in native fullscreen and real touch devices remain manual checks.
+
+### Reader PDF scroll + Display theme (2026-12-17)
+
+- PDF Scroll mode keeps one slot per page (no before/after spacers) so long books don’t drift into empty “Page N” shells after a fast scrollbar drag. Only nearby slots mount a canvas; IntersectionObserver no longer resets on every page tick.
+- Portaled reader overlays (Display popover/dialog, menus, sheets, note dialog) carry `data-reader-theme` so Dark reading room / dark book theme styles the option menus, not only the shell. Field `::selection` in the reader theme is stronger so the page-number highlight stays visible.
+- Page navigation row no longer uses `flex-1` on the go-to form (that left a wide empty gap before Next). PDF pages paint at device-pixel scale and size in CSS pixels so fit-width / retina stays sharp.
+- Display selected chips (Scroll/Pages, Fit width/page, EPUB segments) use an elevated surface plus brand-accent ring so the active choice stays obvious in dark reading room (CSS vars, not `html.dark`).
+- Branch: `fix/reader-fullscreen-navigation`. Checks: web typecheck + oxlint; `pdf-scroll` / page-layout / reader-keys unit tests green. Manual: fast-drag a long PDF in Scroll, then open Display with Dark reading room on.
+
+### Reader fixes (2026-12-17)
+
+- Fullscreen uses the full reading area with temporary controls. Moving the pointer or tapping inside EPUB chapters reveals the controls. Chapter keyboard events also reach the fullscreen shortcut handler. Opening a study panel reserves space for the panel and controls.
+- PDF Scroll tracks the page at the viewport midpoint, including at high zoom. A click on either facing PDF page sets the precise target for progress and bookmarks. The first spread disables Previous even when page 2 is active. Both display panels disable unavailable two-page mode on narrow screens.
+- Regression coverage in `apps/web/e2e/reader.spec.ts` uses the real rendering engines with generated books and mocked API/storage. Physical Escape in native fullscreen and real-device touch remain manual checks.
+- Verification passed for typecheck, lint, 77 web unit tests, 75 API unit tests and 11 Chromium reader tests. The API PDF metadata test timed out under concurrent load and passed with the API suite limited to two workers. The expanded 250% zoom case also passed separately for forward and backward scrolling and intentional save.
+
+### Reader fullscreen and one/two-page views (D107) — merged (2026-12-16)
 
 - Branch `feat/reader-fullscreen-spread`: per-book `pageLayout` (`single`/`double`) for EPUB and PDF; force single below 900px stage width without overwriting the saved choice; PDF consecutive pairs with spread turns and fit across visible pages; user-triggered fullscreen with chrome auto-hide/reveal (F / Esc); view bar + display panel controls.
 - Modules: `page-layout.ts`, `use-reader-fullscreen.ts`, `reader-view-controls.tsx`, plus wiring in `reader-shell`, `epub-reader`, `pdf-reader`, preferences, and CSS.
@@ -197,6 +258,8 @@ Status keys: ✅ done · 🟡 written, awaiting human review · ⬜ not started
 | 2026-12-10 | UI redesign pass 2 (impeccable critique): auth book with tighter left plate, larger type, single-tone binding seam, Back to home link; landing rebuilt around one open-book passage with highlight and note, three plain pillars, shelf row, final CTA; 404 copy. Checks: typecheck, oxlint, impeccable detect (0 findings on changed files), Playwright 11/11, 64 unit tests; reader docked annotations panel verified against mocked API (stays open after jump) at 1440px and sheet at 390px | ✅ green; not yet reviewed by owner |
 | 2026-12-10 | UI redesign pass 3 (de-boxed): removed card frames, borders, and outlined controls from landing and auth; pill buttons; auth book uses paper shadow only, mobile has no page surface; text uses theme tokens. Checks: typecheck, oxlint, impeccable detect (0 findings), Playwright 11/11 (one settings test was flaky on cold compile and passes on rerun) | ✅ green; not yet reviewed by owner |
 | 2026-12-10 | Settings reference: real reading defaults wired to the reader (global + per-book override), real account/showcase/devices/webhooks retained, appearance uses saved theme, collapsed integrations disclosure, restrained danger zone. Checks: web typecheck/lint, 69 web unit tests, Playwright 23/23 (5 new Settings tests), 375/768/1024/1440 both themes | ✅ green; not committed or deployed; owner review pending |
+
+| 2026-12-18 | Cleanup & quality pass: baseline then post-change `typecheck` + `oxlint` + `npm test` (api 77 + web 78) + `build` | ✅ green before and after; dead files/exports removed; public routes 200 in `next dev` with no log errors |
 
 Not verified yet: a human completing Google consent and landing signed in (needs a real Google account in the browser); full browser click-through of upload → open reader → save/restore; cleanup job on its 5-minute timer.
 

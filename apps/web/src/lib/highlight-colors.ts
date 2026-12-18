@@ -64,15 +64,6 @@ export function selectionRectsFromTextLayer(textLayer: HTMLElement): Array<PdfHi
   return mergeNearRects(raw);
 }
 
-/** Viewport bounding box of the current selection (for the contextual toolbar). */
-export function selectionViewportRect(): DOMRect | null {
-  const sel = window.getSelection();
-  if (!sel || sel.isCollapsed || sel.rangeCount === 0) {return null;}
-  const rect = sel.getRangeAt(0).getBoundingClientRect();
-  if (rect.width < 1 && rect.height < 1) {return null;}
-  return rect;
-}
-
 /**
  * Merge only rects that almost touch (letter spacing).
  * Do NOT bridge table column gutters or other wide gaps.

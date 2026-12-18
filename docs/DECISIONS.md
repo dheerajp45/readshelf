@@ -601,17 +601,17 @@ Format:
 
 ## D050 — Progress conflicts = Netflix current + high-water furthest (S3)
 
-- **Status:** approved (amended 2026-11-25 — accidental scroll guard)
+- **Status:** approved (amended 2026-11-25 — accidental scroll guard; amended 2026-12-17 by D108 — explicit Save moves furthest)
 - **Date:** 2026-11-25
 - **Choice:** Store **two** progress concepts per user+book:
   1. **`currentPosition`** — where the reader opens next. Across devices: **LWW** on the progress write the server accepts.
-  2. **`furthestPosition`** (library % / completion) — **high-water only** (max). Never decreases when an old device reports a lower page.
+  2. **`furthestPosition`** (library % / completion) — **high-water** (max) for auto-save, sync and logs; never decreases on an old device's lower report. An **explicit Save** sets it to the saved place instead (D108).
 - **How `currentPosition` is written (anti fat-finger):**
   - **Auto-save (debounce/flush):** may update `currentPosition` only when the new position is **forward** (ahead of last saved current). May raise `furthestPosition` when appropriate (**Read** intent — see D102).
-  - **Intentional go-back:** **Save progress** button, and intentional navigation (e.g. TOC jump), may set `currentPosition` to the **exact** place — including **backward**.
+  - **Intentional go-back:** **Save progress** button, and intentional navigation (e.g. TOC jump), may set `currentPosition` to the **exact** place — including **backward**. An explicit Save also sets `furthestPosition` to that saved place (D108); auto-save never lowers it.
 - **Annotations (highlight/bookmark/note):** **LWW per record**; deletes use `deletedAt` / tombstone so a newer delete wins over older edit
 - **Rejected for V1:** Full CRDTs; manual conflict UI; progress high-water-only with no go-back path; pure Netflix auto-save on every scroll-back; progress LWW-only with no furthest
-- **Why:** Intentional re-read works; accidental scroll-back does not silently become continue-here; % complete stays honest (Skim vs Read in D102)
+- **Why:** Intentional re-read works; accidental scroll-back does not silently become continue-here; % complete stays honest (Skim vs Read in D102; explicit Save declares the place in D108)
 
 ---
 
@@ -1302,9 +1302,9 @@ Format:
   - **Read** — auto-save may raise `furthestPosition` / library % (existing D050).
   - **Skim** — auto-save still updates **continue-here** (`currentPosition`, forward-only rules), but **does not** raise furthest / %. Skimming, pausing on an interesting bit, then moving on must not inflate completion.
   - **Leaving Skim → Read** jumps back to the place you were when you entered Skim (and restores continue-here there). **Save** while Skimming updates that return point to the current place.
-  - **Save progress** and **Log reading** always may raise furthest (intentional), even while Skim is on.
+  - **Save progress** sets both the continue point and furthest to the saved place (D108), even while Skim is on. **Log reading** keeps furthest max-only (D091).
 - **Rejected:** Dwell-time gate alone (interesting skim-stops last longer than a few seconds and would still inflate %); hard “never count anything in Skim” including continue-here; staying at the skim tip when switching back to Read
-- **API:** `PUT /books/:id/progress` accepts `raiseFurthest` (default `true`); ignored when `intentional` is true
+- **API:** `PUT /books/:id/progress` accepts `raiseFurthest` (default `true`); ignored when `intentional` is true. See D108 for intentional furthest and `preserveFurthest`.
 - **Why:** Human: skim + optional deep-read of a topic ≠ “I’ve read this far”
 
 ---
@@ -1379,6 +1379,17 @@ Format:
 - **PDF:** Show consecutive pairs (1–2, 3–4, …), with an unpaired last page. Turn by spread; explicit page/search/annotation jumps retain their exact target. Fit measures the visible pages, including mixed page sizes. Rendering a facing page alone does not advance saved progress.
 - **Fullscreen:** User-triggered browser fullscreen, with an in-app focus fallback when unsupported. Hide reader chrome after inactivity; reveal with pointer movement, touch, or keyboard. Escape exits; controls remain available to keyboard users. Do not restore browser fullscreen on book reopen (requires user activation). Keep text-selection double-click behavior.
 - **Scope:** Small reader control cleanup, existing themes, annotations and Read/Skim behavior. Forgot password, broad redesign, commit and deployment remain outside this slice.
+
+---
+
+## D108 — Explicit Save moves the furthest point to the saved place (amends D050, D102)
+
+- **Status:** approved by human, 2026-12-17. No new modal or undo.
+- **Choice:** An explicit **Save progress** write sets both `currentPosition` and `furthestPosition` (and therefore library %) to the saved place — including backward when the reader deliberately moves back and saves. A Save is the reader declaring "this is my place now".
+- **Unchanged:** Auto-save (debounce/flush/profile hide) keeps D050/D102 — forward-only current, furthest only raises (Read intent, max) and Skim never raises it. Scrolling back without pressing Save never lowers anything. Paper/offline logs keep furthest max-only (D091).
+- **Internal restore:** leaving Skim restores the pre-skim continue point with `preserveFurthest: true` on the intentional write, so the high-water mark is kept (max with the restored point) rather than lowered.
+- **API:** `PUT /books/:id/progress` accepts `preserveFurthest` (default `false`); meaningful only with `intentional: true`.
+- **Why:** Human, 2026-12-17: a clicked Save is intentional, so the furthest marker, lighter rail and library % must not sit ahead of the saved point; a reader who wants to keep an older furthest simply does not press Save while behind it.
 
 ---
 

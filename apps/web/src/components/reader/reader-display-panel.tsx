@@ -15,11 +15,15 @@ import { cn } from "@/lib/utils";
 function ControlGroup({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="grid gap-1.5">
-      <p className="text-muted-foreground text-[12.5px] font-semibold">{label}</p>
+      <p className="text-muted-foreground text-[12.5px] font-medium">{label}</p>
       {children}
     </div>
   );
 }
+
+/** Selected chip — brand ring so it stays obvious in light and dark reading themes. */
+const selectedControlClass =
+  "bg-background text-foreground shadow-sm ring-1 ring-[color:var(--brand-accent)]";
 
 function Segmented<T extends string>({
   label,
@@ -29,14 +33,14 @@ function Segmented<T extends string>({
 }: {
   label: string;
   value: T;
-  options: ReadonlyArray<{ value: T; label: string; swatch?: string }>;
+  options: ReadonlyArray<{ value: T; label: string; swatch?: string; disabled?: boolean }>;
   onChange: (value: T) => void;
 }) {
   return (
     <div
       role="group"
       aria-label={label}
-      className="bg-secondary/60 grid auto-cols-fr grid-flow-col gap-1 rounded-md border p-1"
+      className="bg-muted grid auto-cols-fr grid-flow-col gap-1 rounded-md border border-border p-1"
     >
       {options.map((option) => {
         const selected = option.value === value;
@@ -45,18 +49,17 @@ function Segmented<T extends string>({
             key={option.value}
             type="button"
             aria-pressed={selected}
+            disabled={option.disabled}
             onClick={() => onChange(option.value)}
             className={cn(
-              "focus-visible:ring-ring inline-flex min-h-9 items-center justify-center gap-1.5 rounded px-2 text-[13px] font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none",
-              selected
-                ? "bg-card text-foreground shadow-sm ring-1 ring-black/5 dark:ring-white/10"
-                : "text-muted-foreground hover:text-foreground",
+              "focus-visible:ring-ring inline-flex min-h-9 items-center justify-center gap-1.5 rounded px-2 text-[13px] font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-45",
+              selected ? selectedControlClass : "text-muted-foreground hover:text-foreground",
             )}
           >
             {option.swatch ? (
               <span
                 aria-hidden="true"
-                className="size-3 rounded-full border border-black/20 dark:border-white/25"
+                className="size-3 rounded-full border border-border"
                 style={{ backgroundColor: option.swatch }}
               />
             ) : null}
@@ -96,7 +99,7 @@ function Stepper({
       >
         <Minus />
       </Button>
-      <span className="min-w-14 text-center text-[13.5px] font-semibold tabular-nums">
+      <span className="min-w-14 text-center text-[13.5px] font-medium tabular-nums">
         {valueLabel}
       </span>
       <Button
@@ -129,11 +132,9 @@ const LINE_MAX = 160;
 export function EpubDisplayControls({
   display,
   onChange,
-  canSpread,
 }: {
   display: EpubDisplaySettings;
   onChange: (next: EpubDisplaySettings) => void;
-  canSpread: boolean;
 }) {
   return (
     <div className="grid gap-4">
@@ -197,44 +198,9 @@ export function EpubDisplayControls({
         />
       </ControlGroup>
 
-      <ControlGroup label="Layout">
-        <Segmented
-          label="EPUB layout"
-          value={display.layout}
-          options={[
-            { value: "scroll", label: "Scroll" },
-            { value: "pages", label: "Pages" },
-          ]}
-          onChange={(layout) => onChange({ ...display, layout })}
-        />
-      </ControlGroup>
-
-      {display.layout === "pages" ? (
-        <ControlGroup label="Pages per view">
-          <Segmented
-            label="Pages per view"
-            value={!canSpread ? "single" : display.pageLayout}
-            options={[
-              { value: "single", label: "1 page" },
-              { value: "double", label: "2 pages" },
-            ]}
-            onChange={(pageLayout) => {
-              if (pageLayout === "double" && !canSpread) {
-                return;
-              }
-              onChange({ ...display, pageLayout: pageLayout as PageLayout });
-            }}
-          />
-          {!canSpread ? (
-            <p className="text-muted-foreground text-[12px] leading-[1.45]">
-              Widen the reading area to show two pages.
-            </p>
-          ) : null}
-        </ControlGroup>
-      ) : null}
-
       <p className="text-muted-foreground border-t pt-3 text-[12px] leading-[1.5]">
-        New books inherit your account reading defaults. Changes here apply only to this book.
+        Scroll, Pages, and the one- or two-page view are in the reading bar below the book. New
+        books inherit your account reading defaults; changes here apply only to this book.
       </p>
     </div>
   );
@@ -249,9 +215,7 @@ export function PdfDisplayControls({
   fit,
   onFitChange,
   mode,
-  onModeChange,
   pageLayout,
-  onPageLayoutChange,
   canSpread,
   darkRender,
   onDarkRenderChange,
@@ -264,33 +228,31 @@ export function PdfDisplayControls({
   fit: PdfFit;
   onFitChange: (fit: PdfFit) => void;
   mode: PdfReadMode;
-  onModeChange: (mode: PdfReadMode) => void;
   pageLayout: PageLayout;
-  onPageLayoutChange: (layout: PageLayout) => void;
   canSpread: boolean;
   darkRender: boolean;
   onDarkRenderChange: (on: boolean) => void;
 }) {
   const navLayout = mode === "pages" && canSpread ? pageLayout : "single";
-  const lastVisible = pdfSpreadPages(page, pageCount, navLayout).at(-1) ?? page;
+  const visible = pdfSpreadPages(page, pageCount, navLayout);
 
   return (
     <div className="grid gap-4">
       <ControlGroup label="Page navigation">
-        <div className="flex items-center gap-1.5">
+        <div className="flex w-full items-center justify-center gap-1.5">
           <Button
             type="button"
             variant="outline"
             size="icon-sm"
             aria-label="Previous page"
-            disabled={page <= 1}
+            disabled={(visible[0] ?? 1) <= 1}
             onClick={() => onGoToPage(turnPdfPage(page, pageCount, navLayout, -1))}
-            className="size-9"
+            className="size-9 shrink-0"
           >
             <ChevronLeft />
           </Button>
           <form
-            className="flex flex-1 items-center gap-1"
+            className="flex items-center gap-1.5"
             onSubmit={(event) => {
               event.preventDefault();
               const input = event.currentTarget.elements.namedItem("page") as HTMLInputElement;
@@ -308,10 +270,10 @@ export function PdfDisplayControls({
               inputMode="numeric"
               defaultValue={page}
               disabled={!pageCount}
-              className="h-9 w-16 text-center text-[13.5px] tabular-nums"
+              className="h-9 w-16 shrink-0 text-center text-[13.5px] tabular-nums"
               onBlur={(event) => onGoToPage(Number(event.currentTarget.value))}
             />
-            <span className="text-muted-foreground text-[13px] tabular-nums">
+            <span className="text-muted-foreground shrink-0 text-[13px] tabular-nums">
               of {pageCount || "…"}
             </span>
           </form>
@@ -320,9 +282,9 @@ export function PdfDisplayControls({
             variant="outline"
             size="icon-sm"
             aria-label="Next page"
-            disabled={!pageCount || lastVisible >= pageCount}
+            disabled={!pageCount || (visible.at(-1) ?? page) >= pageCount}
             onClick={() => onGoToPage(turnPdfPage(page, pageCount, navLayout, 1))}
-            className="size-9"
+            className="size-9 shrink-0"
           >
             <ChevronRight />
           </Button>
@@ -341,60 +303,24 @@ export function PdfDisplayControls({
         <div className="mt-1.5 grid grid-cols-2 gap-1.5">
           <Button
             type="button"
-            variant={fit === "width" ? "secondary" : "outline"}
+            variant="outline"
             aria-pressed={fit === "width"}
-            className="min-h-9 text-[13px]"
+            className={cn("min-h-9 text-[13px]", fit === "width" && selectedControlClass)}
             onClick={() => onFitChange("width")}
           >
             Fit width
           </Button>
           <Button
             type="button"
-            variant={fit === "page" ? "secondary" : "outline"}
+            variant="outline"
             aria-pressed={fit === "page"}
-            className="min-h-9 text-[13px]"
+            className={cn("min-h-9 text-[13px]", fit === "page" && selectedControlClass)}
             onClick={() => onFitChange("page")}
           >
             Fit page
           </Button>
         </div>
       </ControlGroup>
-
-      <ControlGroup label="Layout">
-        <Segmented
-          label="PDF layout"
-          value={mode}
-          options={[
-            { value: "scroll", label: "Scroll" },
-            { value: "pages", label: "Pages" },
-          ]}
-          onChange={onModeChange}
-        />
-      </ControlGroup>
-
-      {mode === "pages" ? (
-        <ControlGroup label="Pages per view">
-          <Segmented
-            label="Pages per view"
-            value={!canSpread ? "single" : pageLayout}
-            options={[
-              { value: "single", label: "1 page" },
-              { value: "double", label: "2 pages" },
-            ]}
-            onChange={(next) => {
-              if (next === "double" && !canSpread) {
-                return;
-              }
-              onPageLayoutChange(next as PageLayout);
-            }}
-          />
-          {!canSpread ? (
-            <p className="text-muted-foreground text-[12px] leading-[1.45]">
-              Widen the reading area to show two pages.
-            </p>
-          ) : null}
-        </ControlGroup>
-      ) : null}
 
       <label className="flex items-start justify-between gap-3 text-[13.5px]">
         <span className="font-medium">Dark reading room</span>
@@ -411,7 +337,8 @@ export function PdfDisplayControls({
       </p>
 
       <p className="text-muted-foreground border-t pt-3 text-[12px] leading-[1.5]">
-        PDF pages are fixed. Zoom and fit change the view only, not the document.
+        PDF pages are fixed. Zoom and fit change the view only, not the document. Scroll, Pages, and
+        the one- or two-page view are in the reading bar below the book.
       </p>
     </div>
   );

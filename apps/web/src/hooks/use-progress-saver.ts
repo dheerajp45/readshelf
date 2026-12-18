@@ -11,6 +11,8 @@ type WriteOpts = {
   position: ProgressPosition;
   intentional: boolean;
   raiseFurthest: boolean;
+  /** Intentional only: keep the furthest high-water mark (leaving Skim). */
+  preserveFurthest?: boolean;
 };
 
 /**
@@ -70,6 +72,7 @@ export function useProgressSaver(bookId: string) {
             position: opts.position,
             intentional: opts.intentional,
             raiseFurthest: opts.intentional ? true : opts.raiseFurthest,
+            preserveFurthest: opts.preserveFurthest ?? false,
           },
         });
         // Another intentional Save may have started while we were in flight
@@ -125,7 +128,7 @@ export function useProgressSaver(bookId: string) {
   );
 
   const saveNow = useCallback(
-    async (position?: ProgressPosition) => {
+    async (position?: ProgressPosition, opts?: { preserveFurthest?: boolean }) => {
       clearTimer();
       const pos = position ?? latestRef.current;
       if (!pos) {
@@ -138,6 +141,7 @@ export function useProgressSaver(bookId: string) {
         position: pos,
         intentional: true,
         raiseFurthest: true,
+        preserveFurthest: opts?.preserveFurthest,
       });
     },
     [enqueueWrite],

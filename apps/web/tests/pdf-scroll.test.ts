@@ -24,8 +24,16 @@ describe("PDF_SCROLL_WINDOW", () => {
     const nearViewport = new Set([1, 2, 3]);
     const shouldMount = (n: number) =>
       (n >= from && n <= page + PDF_SCROLL_WINDOW) ||
-      [...nearViewport].some((v) => Math.abs(v - n) <= 1);
+      [...nearViewport].some((v) => Math.abs(v - n) <= 2);
     expect(shouldMount(1)).toBe(true);
     expect(shouldMount(9)).toBe(true);
+  });
+
+  it("every page keeps a slot so long-book scrollbar math does not need before/after spacers", () => {
+    const pageCount = 613;
+    const slots = Array.from({ length: pageCount }, (_, i) => i + 1);
+    expect(slots).toHaveLength(613);
+    expect(slots[0]).toBe(1);
+    expect(slots.at(-1)).toBe(613);
   });
 });

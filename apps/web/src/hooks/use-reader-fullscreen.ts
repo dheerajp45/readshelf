@@ -36,7 +36,7 @@ export function useReaderFullscreen(keepControls: boolean) {
     timer.current = setTimeout(() => {
       // Do not hide the control a keyboard user is currently operating.
       const focused = document.activeElement;
-      if (!focused?.closest(CHROME_FOCUS_SELECTOR)) {
+      if (!focused?.matches(":focus-visible") || !focused.closest(CHROME_FOCUS_SELECTOR)) {
         setVisible(false);
       }
     }, CHROME_HIDE_MS);
@@ -111,6 +111,9 @@ export function useReaderFullscreen(keepControls: boolean) {
       }
       // Browser fullscreen exits on Escape itself; fullscreenchange clears our flag.
       if (event.key === "Escape" && active && !document.fullscreenElement) {
+        if (keepControlsRef.current) {
+          return;
+        }
         setActive(false);
         setVisible(true);
         return;

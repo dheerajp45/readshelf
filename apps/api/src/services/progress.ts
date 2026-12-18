@@ -29,10 +29,6 @@ export function isForwardOf(candidate: ProgressPosition, reference: ProgressPosi
   return comparePositions(candidate, reference) > 0;
 }
 
-export function isAtOrAheadOf(candidate: ProgressPosition, reference: ProgressPosition): boolean {
-  return comparePositions(candidate, reference) >= 0;
-}
-
 /** Max of two same-format positions. */
 export function maxPosition(a: ProgressPosition, b: ProgressPosition): ProgressPosition {
   return comparePositions(a, b) >= 0 ? a : b;
@@ -69,20 +65,31 @@ function round1(n: number): number {
   return Math.round(n * 10) / 10;
 }
 
-/** Decide next current + furthest for a write (D050, D102). */
+/** Decide next current + furthest for a write (D050, D102, D108). */
 export function applyProgressWrite(args: {
   incoming: ProgressPosition;
   intentional: boolean;
   existingCurrent: ProgressPosition | null;
   existingFurthest: ProgressPosition | null;
-  /** When false (Skim auto-save), furthest stays put. Intentional Save always raises. */
+  /** When false (Skim auto-save), furthest stays put. Intentional Save follows the saved place. */
   raiseFurthest?: boolean;
+  /**
+   * Internal continue-here restores (e.g. leaving Skim) keep the high-water mark.
+   * Ignored for auto-saves; only meaningful with intentional=true.
+   */
+  preserveFurthest?: boolean;
 }): { current: ProgressPosition; furthest: ProgressPosition; skippedCurrent: boolean } {
   const { incoming, intentional, existingCurrent, existingFurthest } = args;
-  const raiseFurthest = intentional || (args.raiseFurthest ?? true);
 
   let furthest: ProgressPosition;
-  if (raiseFurthest) {
+  if (intentional) {
+    // An explicit Save declares the place: continue-here and furthest (library %)
+    // both follow it, including backward (D108).
+    furthest =
+      args.preserveFurthest && existingFurthest
+        ? maxPosition(existingFurthest, incoming)
+        : incoming;
+  } else if (args.raiseFurthest ?? true) {
     furthest = maxPosition(existingFurthest ?? incoming, incoming);
   } else if (existingFurthest) {
     furthest = existingFurthest;

@@ -27,7 +27,7 @@ One user’s progress, annotations, and reading settings stay consistent across 
 | Field | Rule | User meaning |
 |---|---|---|
 | `currentPosition` | **LWW** across devices on accepted writes | Open book here |
-| `furthestPosition` | **High-water** (max only) | Library % / completion — never shrinks on re-read |
+| `furthestPosition` | **High-water** (max only) for auto-save/sync/logs; explicit Save sets it (D108) | Library % / completion — never shrinks on re-read unless the reader saves there |
 
 ### Writing `currentPosition` (D050 guard)
 
@@ -41,13 +41,13 @@ Example:
 
 1. Phone at furthest 90, current 90  
 2. Accidental scroll to 40 → auto-save does **not** set current to 40  
-3. User intentionally re-reads; on page 50 hits **Save progress** → `currentPosition = 50`, `furthestPosition` stays **90**  
-4. Stale laptop later **auto-saves** current 40 → **rejected** by the forward-only rule (40 is behind saved current 50). If the laptop user deliberately presses **Save progress** on 40, that write is accepted and wins — the server's accept order decides, not device clocks (D083)  
-5. Stale laptop reports furthest 85 → furthest stays **90**
+3. User intentionally re-reads; on page 50 hits **Save progress** → `currentPosition = 50` and `furthestPosition = 50` (D108); library % follows the save
+4. Stale laptop later **auto-saves** current 40 → **rejected** by the forward-only rule (40 is behind saved current 50). If the laptop user deliberately presses **Save progress** on 40, that write is accepted and wins — the server's accept order decides, not device clocks (D083)
+5. Another device's auto-save can only raise furthest from there (`max` with the reported position); it never lowers the saved point. Only another explicit Save moves it back.
 
 ### Paper log behind current (D091)
 
-A paper log behind `currentPosition` only moves current back when the user ticks "Also move my reading position back". Otherwise the log is saved and current stays put. A log ahead of current moves it forward. Furthest is always max-only.
+A paper log behind `currentPosition` only moves current back when the user ticks "Also move my reading position back". Otherwise the log is saved and current stays put. A log ahead of current moves it forward. Furthest is always max-only for logs (D091, D108).
 
 ### While a book is open on this device (D092)
 

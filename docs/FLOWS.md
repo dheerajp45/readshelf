@@ -139,7 +139,7 @@ Browser → Next.js (/api rewrite) → Express REST → Prisma/Postgres
 
 1. Device registers (or reuses) a **device** row after login.
 2. Device **pushes** local changes via normal REST + idempotency keys.
-3. Progress writes: auto-save updates `currentPosition` **forward-only**; Save/TOC may set exact current (including back); always may raise `furthestPosition` (max only). Cross-device merge is LWW on accepted current writes.
+3. Progress writes: auto-save updates `currentPosition` **forward-only**; Save/TOC may set exact current (including back); explicit Save also sets `furthestPosition` to the saved place (D108), while auto-save only raises it (max). Cross-device merge is LWW on accepted current writes.
 4. While app is open, device **polls** `GET /sync?since=N` on an interval (`N` = last change-counter number seen — D082).
 5. Server returns synced rows with `syncVersion > N` (including tombstones); client applies them; stores the new cursor.
 6. **If a book is open (D092):**

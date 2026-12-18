@@ -29,8 +29,7 @@ type Props = {
       anchor: { top: number; left: number; width: number; height: number };
     } | null,
   ) => void;
-  /** Called when this page is the one most visible (scroll mode). */
-  onVisible?: (pageNumber: number) => void;
+  onPageClick?: (pageNumber: number) => void;
   onRendered?: (pageNumber: number) => void;
 };
 
@@ -42,7 +41,7 @@ export function PdfPageView({
   bookmarked = false,
   darkRender = false,
   onSelectionChange,
-  onVisible,
+  onPageClick,
   onRendered,
 }: Props) {
   const rootRef = useRef<HTMLDivElement>(null);
@@ -76,25 +75,30 @@ export function PdfPageView({
         return;
       }
 
-      const pixelRatio = Math.min(window.devicePixelRatio || 1, 3);
-      const viewport = pdfPage.getViewport({ scale });
-      const context = canvas.getContext("2d");
+      // Paint vectors at device pixels, size the box in CSS pixels — avoids soft/blurry pages
+      // when zoom is fractional (fit-width) or the display is retina.
+      const outputScale = Math.min(Math.max(window.devicePixelRatio || 1, 1), 3);
+      const cssViewport = pdfPage.getViewport({ scale });
+      const paintViewport = pdfPage.getViewport({ scale: scale * outputScale });
+      const context = canvas.getContext("2d", { alpha: false });
       if (!context) {
         return;
       }
 
-      const cssWidth = Math.floor(viewport.width);
-      const cssHeight = Math.floor(viewport.height);
-      canvas.width = Math.floor(cssWidth * pixelRatio);
-      canvas.height = Math.floor(cssHeight * pixelRatio);
-      canvas.style.width = `${cssWidth}px`;
-      canvas.style.height = `${cssHeight}px`;
-      pageBox.style.width = `${cssWidth}px`;
-      pageBox.style.height = `${cssHeight}px`;
-      pageBox.style.setProperty("--total-scale-factor", String(viewport.scale));
+      canvas.width = Math.floor(paintViewport.width);
+      canvas.height = Math.floor(paintViewport.height);
+      canvas.style.width = `${cssViewport.width}px`;
+      canvas.style.height = `${cssViewport.height}px`;
+      pageBox.style.width = `${cssViewport.width}px`;
+      pageBox.style.height = `${cssViewport.height}px`;
+      pageBox.style.setProperty("--total-scale-factor", String(cssViewport.scale));
 
-      context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
-      renderTask = pdfPage.render({ canvas, canvasContext: context, viewport });
+      context.setTransform(1, 0, 0, 1, 0, 0);
+      renderTask = pdfPage.render({
+        canvas,
+        canvasContext: context,
+        viewport: paintViewport,
+      });
       await renderTask.promise;
       if (cancelled || gen !== renderGen.current) {
         return;
@@ -102,8 +106,8 @@ export function PdfPageView({
 
       textLayerInstance.current?.cancel();
       textLayerDiv.replaceChildren();
-      setLayerDimensions(textLayerDiv, viewport);
-      setLayerDimensions(highlightLayerDiv, viewport);
+      setLayerDimensions(textLayerDiv, cssViewport);
+      setLayerDimensions(highlightLayerDiv, cssViewport);
 
       const layer = new TextLayer({
         textContentSource: pdfPage.streamTextContent({
@@ -111,7 +115,7 @@ export function PdfPageView({
           disableNormalization: true,
         }),
         container: textLayerDiv,
-        viewport,
+        viewport: cssViewport,
       });
       textLayerInstance.current = layer;
       await layer.render();
@@ -129,28 +133,6 @@ export function PdfPageView({
       textLayerInstance.current = null;
     };
   }, [pdf, pageNumber, scale, onRendered]);
-
-  useEffect(() => {
-    if (!onVisible) {
-      return;
-    }
-    const el = rootRef.current;
-    if (!el) {
-      return;
-    }
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (entry.isIntersecting && entry.intersectionRatio >= 0.4) {
-            onVisible(pageNumber);
-          }
-        }
-      },
-      { threshold: [0.4, 0.6] },
-    );
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [onVisible, pageNumber]);
 
   const handleSelection = useCallback(() => {
     const textLayer = textLayerRef.current;
@@ -207,6 +189,11 @@ export function PdfPageView({
       ref={rootRef}
       className={cn("pdf-page bg-card", darkRender && "pdf-page-dark")}
       data-page={pageNumber}
+      onClick={() => {
+        if (window.getSelection()?.isCollapsed !== false) {
+          onPageClick?.(pageNumber);
+        }
+      }}
       onPointerUp={handleSelection}
     >
       <canvas ref={canvasRef} aria-hidden />
