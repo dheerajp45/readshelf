@@ -19,8 +19,27 @@ test.describe("public smoke", () => {
     await page.goto("/sign-up");
     await expect(page.getByRole("heading", { name: "Start your shelf" })).toBeVisible();
     const continueButton = page.getByRole("button", { name: "Continue with Google" });
-    await expect(continueButton).toBeDisabled();
+    await expect(continueButton).toBeEnabled();
+    await expect(page.getByRole("button", { name: "Create account" })).toBeDisabled();
+    await continueButton.click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByText(/only upload files I have the right to store/)).toBeVisible();
+    await expect(dialog.getByRole("link", { name: "terms", exact: true })).toHaveAttribute(
+      "href",
+      "/terms",
+    );
+    await expect(dialog.getByRole("link", { name: "privacy notice" })).toHaveAttribute(
+      "href",
+      "/privacy",
+    );
+    await expect(dialog.getByRole("checkbox")).not.toBeChecked();
+    await expect(dialog.getByRole("button", { name: "Agree and continue" })).toBeDisabled();
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page).toHaveURL(/\/sign-up$/);
     await page.getByRole("checkbox").check();
+    await expect(page.getByRole("button", { name: "Create account" })).toBeEnabled();
     await expect(continueButton).toBeEnabled();
   });
 

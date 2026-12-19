@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, RefObject } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
   BookOpen,
@@ -165,6 +166,7 @@ function saveStatusText(status: SaveStatus): string {
 
 export function ReaderShell({ bookId }: { bookId: string }) {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const [book, setBook] = useState<ReaderBook | null>(null);
   const [bytes, setBytes] = useState<ArrayBuffer | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -1590,6 +1592,8 @@ export function ReaderShell({ bookId }: { bookId: string }) {
         onLogged={(progress) => {
           setLastSaved(progress);
           setLivePosition(progress.currentPosition);
+          void queryClient.invalidateQueries({ queryKey: ["activity-summary"] });
+          void queryClient.invalidateQueries({ queryKey: ["activity-day"] });
         }}
       />
 

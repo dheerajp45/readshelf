@@ -251,10 +251,11 @@ test("returning from Google never deletes an account without confirmation", asyn
   });
   await page.setViewportSize({ width: 375, height: 850 });
   await page.goto("/settings?deleteAccount=1");
-  // First hit to /settings in a dev server compiles the route + its client chunks;
-  // on a cold CI runner that can outlast the default 5s expect timeout.
-  await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByRole("dialog")).toBeVisible();
+  // The open modal hides the background Settings heading from role queries.
+  // Wait for the actual confirmation UI, allowing for cold route compilation.
+  await expect(page.getByRole("dialog", { name: "Delete your account?" })).toBeVisible({
+    timeout: 15_000,
+  });
   expect(deletions).toBe(0);
   await expect(page.getByText(`Account: ${user.email}`)).toBeVisible();
   await page.screenshot({
