@@ -1,10 +1,18 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { BookOpen, Loader2 } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { authClient, authErrorMessage } from "@/lib/auth-client";
@@ -17,8 +25,9 @@ const fieldClass =
   "border-foreground/20 bg-background text-foreground h-11 rounded-md border px-3 text-base focus-visible:ring-foreground focus-visible:ring-offset-background focus-visible:ring-2 focus-visible:ring-offset-2";
 
 /**
- * Sign-in / sign-up for email+password and Google (D106).
- * File name kept for existing imports; both methods stay available.
+ * Sign-in / sign-up for email+password and Google (D106 / D109).
+ * Email signup keeps the page terms checkbox. Google signup opens a consent
+ * dialog when the page checkbox is unchecked (D109).
  */
 export function GoogleSignInForm({ createAccount = false }: { createAccount?: boolean }) {
   const router = useRouter();
@@ -27,11 +36,15 @@ export function GoogleSignInForm({ createAccount = false }: { createAccount?: bo
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState<"email" | "google" | null>(null);
   const [agreed, setAgreed] = useState(false);
+  const [consentOpen, setConsentOpen] = useState(false);
+  const [dialogAgreed, setDialogAgreed] = useState(false);
+  const dialogCheckboxId = useId();
   const route = createAccount ? "/sign-up" : "/sign-in";
   const otherRoute = createAccount ? "/sign-in" : "/sign-up";
   const callbackError = params.get("error");
   const visibleError = error ?? (callbackError ? authErrorMessage({ code: callbackError }) : null);
-  const blocked = pending !== null || (createAccount && !agreed);
+  const emailBlocked = pending !== null || (createAccount && !agreed);
+  const googleBlocked = pending !== null;
 
   async function onEmailSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -88,13 +101,8 @@ export function GoogleSignInForm({ createAccount = false }: { createAccount?: bo
     }
   }
 
-  async function onGoogleSubmit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function startGoogleOAuth() {
     if (pending) {
-      return;
-    }
-    if (createAccount && !agreed) {
-      setError("Please agree to the terms to create an account.");
       return;
     }
     setPending("google");
@@ -110,11 +118,42 @@ export function GoogleSignInForm({ createAccount = false }: { createAccount?: bo
       if (result.error) {
         setError(authErrorMessage(result.error));
         setPending(null);
+        setConsentOpen(false);
       }
     } catch {
       setError("Couldn't reach Google sign-in. Check your connection and try again.");
       setPending(null);
+      setConsentOpen(false);
     }
+  }
+
+  async function onGoogleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (pending) {
+      return;
+    }
+    if (createAccount && !agreed) {
+      setDialogAgreed(false);
+      setConsentOpen(true);
+      return;
+    }
+    await startGoogleOAuth();
+  }
+
+  function closeConsentDialog() {
+    if (pending === "google") {
+      return;
+    }
+    setConsentOpen(false);
+    setDialogAgreed(false);
+  }
+
+  async function agreeAndContinue() {
+    if (!dialogAgreed || pending) {
+      return;
+    }
+    setAgreed(true);
+    await startGoogleOAuth();
   }
 
   return (
@@ -216,7 +255,7 @@ export function GoogleSignInForm({ createAccount = false }: { createAccount?: bo
 
         <button
           type="submit"
-          disabled={blocked}
+          disabled={emailBlocked}
           aria-busy={pending === "email" || undefined}
           className={[
             "bg-foreground text-background mt-1 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-md px-4 py-3 text-base font-medium transition-colors",
@@ -247,7 +286,7 @@ export function GoogleSignInForm({ createAccount = false }: { createAccount?: bo
       <form onSubmit={onGoogleSubmit}>
         <button
           type="submit"
-          disabled={blocked}
+          disabled={googleBlocked}
           aria-busy={pending === "google" || undefined}
           className={[
             "border-foreground/25 inline-flex min-h-12 w-full items-center justify-center gap-3 rounded-md border px-4 py-3 text-base font-medium transition-colors",
@@ -292,6 +331,92 @@ export function GoogleSignInForm({ createAccount = false }: { createAccount?: bo
           Privacy
         </Link>
       </div>
+
+      <Dialog
+        open={consentOpen}
+        onOpenChange={(open) => {
+          if (!open) {
+            closeConsentDialog();
+          }
+        }}
+      >
+        <DialogContent
+          className="auth-consentDialog sm:max-w-md"
+          showCloseButton={pending !== "google"}
+          onEscapeKeyDown={(event) => {
+            if (pending === "google") {
+              event.preventDefault();
+            }
+          }}
+          onPointerDownOutside={(event) => {
+            if (pending === "google") {
+              event.preventDefault();
+            }
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>Before you continue</DialogTitle>
+            <DialogDescription>
+              Google will create your Readshelf account. Confirm you may store the files you upload.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex items-start gap-3 py-1">
+            <Checkbox
+              id={dialogCheckboxId}
+              checked={dialogAgreed}
+              onCheckedChange={(value) => setDialogAgreed(value === true)}
+              disabled={pending !== null}
+              className={`auth-consentCheckbox focus-visible:ring-foreground focus-visible:ring-offset-background focus-visible:ring-2 focus-visible:ring-offset-2`}
+            />
+            <Label
+              htmlFor={dialogCheckboxId}
+              className="text-foreground block cursor-pointer text-sm leading-[1.55] font-normal"
+            >
+              I&apos;ll only upload files I have the right to store. I agree to the{" "}
+              <Link href="/terms" target="_blank" className={linkClass}>
+                terms
+              </Link>{" "}
+              and have read the{" "}
+              <Link href="/privacy" target="_blank" className={linkClass}>
+                privacy notice
+              </Link>
+              .
+            </Label>
+          </div>
+          <DialogFooter className="gap-2 sm:justify-end">
+            <button
+              type="button"
+              onClick={closeConsentDialog}
+              disabled={pending === "google"}
+              className={[
+                "border-foreground/25 inline-flex min-h-11 items-center justify-center rounded-md border px-4 text-[15px] font-medium",
+                "bg-background text-foreground enabled:hover:bg-foreground/5",
+                "focus-visible:ring-foreground focus-visible:ring-offset-background focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none",
+                "disabled:cursor-not-allowed disabled:opacity-50",
+              ].join(" ")}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={() => void agreeAndContinue()}
+              disabled={!dialogAgreed || pending !== null}
+              aria-busy={pending === "google" || undefined}
+              className={[
+                "bg-foreground text-background inline-flex min-h-11 items-center justify-center gap-2 rounded-md px-4 text-[15px] font-medium",
+                "enabled:hover:bg-foreground/90",
+                "focus-visible:ring-foreground focus-visible:ring-offset-background focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none",
+                "disabled:cursor-not-allowed disabled:opacity-50",
+              ].join(" ")}
+            >
+              {pending === "google" ? (
+                <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+              ) : null}
+              Agree and continue
+            </button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

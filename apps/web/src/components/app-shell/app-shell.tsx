@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
-import { LibraryBig, LogOut, Menu, Monitor, Moon, Settings, Sun } from "lucide-react";
+import { Home, LibraryBig, LogOut, Menu, Monitor, Moon, Settings, Sun } from "lucide-react";
 import { useTheme } from "next-themes";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Brand } from "@/components/brand";
@@ -25,6 +25,7 @@ import { authClient, useSession } from "@/lib/auth-client";
 import { cn } from "@/lib/utils";
 
 const NAV = [
+  { href: "/home", label: "Home", icon: Home },
   { href: "/library", label: "Library", icon: LibraryBig },
   { href: "/settings", label: "Settings", icon: Settings },
 ] as const;
@@ -45,7 +46,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     <div className="flex min-h-dvh">
       <aside className="bg-card sticky top-0 hidden h-dvh w-[216px] shrink-0 flex-col border-r md:flex lg:w-[248px]">
         <div className="flex h-[68px] items-center border-b px-6">
-          <Brand href="/library" />
+          <Brand href="/home" />
         </div>
         <SidebarNav className="px-3 py-6" />
         <div className="mt-auto border-t p-3">
@@ -99,7 +100,7 @@ function MobileBar() {
   const [open, setOpen] = useState(false);
   return (
     <header className="bg-card sticky top-0 z-20 flex h-14 items-center justify-between border-b px-4 md:hidden">
-      <Brand href="/library" />
+      <Brand href="/home" />
       <div className="flex items-center gap-1">
         <ThemeToggle className="min-h-11 min-w-11" />
         <Sheet open={open} onOpenChange={setOpen}>
@@ -114,7 +115,7 @@ function MobileBar() {
             className="bg-card w-[280px] overflow-y-auto p-3 pt-5 [&_[data-slot=sheet-close]]:size-11"
           >
             <SheetTitle className="px-2">
-              <Brand href="/library" />
+              <Brand href="/home" />
             </SheetTitle>
             <SidebarNav className="mt-6" onNavigate={() => setOpen(false)} />
             <div className="mt-auto border-t p-3">

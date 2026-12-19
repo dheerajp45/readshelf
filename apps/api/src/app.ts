@@ -6,6 +6,7 @@ import { env } from "./env.js";
 import { errorHandler, notFoundHandler } from "./errors.js";
 import { readDeviceHeader } from "./middleware/device.js";
 import { accountRouter } from "./routes/account.js";
+import { activityRouter } from "./routes/activity.js";
 import { annotationsRouter, bookAnnotationsRouter } from "./routes/annotations.js";
 import { booksRouter } from "./routes/books.js";
 import { devicesRouter } from "./routes/devices.js";
@@ -51,6 +52,7 @@ export function createApp() {
 
   app.use("/api/v1/me", meRouter);
   app.use("/api/v1/account", accountRouter);
+  app.use("/api/v1/activity", activityRouter);
   app.use("/api/v1/devices", devicesRouter);
   app.use("/api/v1/sync", syncRouter);
   app.use("/api/v1/settings", settingsRouter);

@@ -28,6 +28,11 @@ import {
 import { touchDevice } from "../services/devices.js";
 import { applyProgressWrite, isEpubPosition, isPdfPosition, maxPosition, percentFromFurthest } from '../services/progress.js';
 import type { EpubPosition, PdfPosition, ProgressPosition } from '../services/progress.js';
+import {
+  checkpointReadingSession,
+  endReadingSession,
+  startReadingSession,
+} from "../services/reading-sessions.js";
 import { nextSyncVersion } from "../services/sync.js";
 import {
   getObjectBytes,
@@ -602,33 +607,66 @@ booksRouter.post("/:id/offline-log", mutationLimiter, withIdempotency, async (re
   });
 });
 
-// ---------- Reading sessions (D047) ----------
+// ---------- Reading sessions (D047 / D109) ----------
+
+const startSessionBody = z.object({
+  clientSessionKey: z.string().uuid().optional(),
+});
+
+const checkpointBody = z.object({
+  sequence: z.number().int().positive(),
+});
 
 booksRouter.post("/:id/sessions", mutationLimiter, withIdempotency, async (req, res) => {
   const user = currentUser(req);
   const bookId = idParam(req.params.id);
   await findOwnedBook(user.id, bookId);
+  const body = startSessionBody.parse(req.body ?? {});
+  const deviceId = await touchDevice(user.id, req.deviceId);
 
-  const session = await prisma.$transaction(async (tx) => {
-    const row = await tx.readingSession.create({
-      data: { userId: user.id, bookId },
-      select: { id: true, bookId: true, startedAt: true },
+  const { session, created } = await prisma.$transaction(async (tx) =>
+    startReadingSession(tx, {
+      userId: user.id,
+      bookId,
+      deviceId,
+      clientSessionKey: body.clientSessionKey ?? null,
+      idempotencyKey: idempotencyKeyOf(req),
+    }),
+  );
+
+  res.status(created ? 201 : 200).json({ session });
+});
+
+booksRouter.post(
+  "/:id/sessions/:sessionId/checkpoint",
+  mutationLimiter,
+  withIdempotency,
+  async (req, res) => {
+    const user = currentUser(req);
+    const bookId = idParam(req.params.id);
+    const sessionId = idParam(req.params.sessionId, {
+      code: "SESSION_NOT_FOUND",
+      message: "That reading session wasn't found or already ended.",
     });
-    await recordEvent(
-      {
+    await findOwnedBook(user.id, bookId);
+    const body = checkpointBody.parse(req.body ?? {});
+
+    const result = await prisma.$transaction(async (tx) =>
+      checkpointReadingSession(tx, {
         userId: user.id,
         bookId,
-        type: "session.started",
-        payload: { sessionId: row.id },
-        idempotencyKey: idempotencyKeyOf(req),
-      },
-      tx,
+        sessionId,
+        sequence: body.sequence,
+      }),
     );
-    return row;
-  });
 
-  res.status(201).json({ session });
-});
+    res.json({
+      session: result.session,
+      advanced: result.advanced,
+      closedForGap: result.closedForGap,
+    });
+  },
+);
 
 booksRouter.post("/:id/sessions/:sessionId/end", mutationLimiter, withIdempotency, async (req, res) => {
   const user = currentUser(req);
@@ -639,34 +677,14 @@ booksRouter.post("/:id/sessions/:sessionId/end", mutationLimiter, withIdempotenc
   });
   await findOwnedBook(user.id, bookId);
 
-  const existing = await prisma.readingSession.findFirst({
-    where: { id: sessionId, userId: user.id, bookId, endedAt: null },
-  });
-  if (!existing) {
-    throw new AppError(404, "SESSION_NOT_FOUND", "That reading session wasn't found or already ended.");
-  }
-
-  const endedAt = new Date();
-  const durationSeconds = Math.max(0, Math.round((endedAt.getTime() - existing.startedAt.getTime()) / 1000));
-
-  const session = await prisma.$transaction(async (tx) => {
-    const row = await tx.readingSession.update({
-      where: { id: sessionId },
-      data: { endedAt, durationSeconds },
-      select: { id: true, bookId: true, startedAt: true, endedAt: true, durationSeconds: true },
-    });
-    await recordEvent(
-      {
-        userId: user.id,
-        bookId,
-        type: "session.ended",
-        payload: { sessionId: row.id, durationSeconds },
-        idempotencyKey: idempotencyKeyOf(req),
-      },
-      tx,
-    );
-    return row;
-  });
+  const { session } = await prisma.$transaction(async (tx) =>
+    endReadingSession(tx, {
+      userId: user.id,
+      bookId,
+      sessionId,
+      idempotencyKey: idempotencyKeyOf(req),
+    }),
+  );
 
   res.json({ session });
 });

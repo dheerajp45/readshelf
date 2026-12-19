@@ -12,14 +12,14 @@ function hasUnsafeAuthPathChars(value: string): boolean {
 /** Only internal app destinations are accepted after OAuth. */
 export function safeAuthNext(value: string | null): string {
   if (!value || !value.startsWith("/") || value.startsWith("//") || hasUnsafeAuthPathChars(value)) {
-    return "/library";
+    return "/home";
   }
   const url = new URL(value, "https://readshelf.invalid");
   if (
     url.origin !== "https://readshelf.invalid" ||
-    !/^\/(library|settings|read)(\/|$)/.test(url.pathname)
+    !/^\/(home|library|settings|read)(\/|$)/.test(url.pathname)
   ) {
-    return "/library";
+    return "/home";
   }
   return `${url.pathname}${url.search}${url.hash}`;
 }

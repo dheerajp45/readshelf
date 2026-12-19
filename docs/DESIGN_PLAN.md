@@ -109,6 +109,7 @@ indexing need scope decisions before shipping. Do not infer approval for unrelat
 | Landing | `/` | Public overview of reading, notes, and continuity; this is the landing page |
 | Sign in | `/sign-in` | Open-book spread for returning readers |
 | Sign up | `/sign-up` | Same spread with explicit account creation and terms consent |
+| Home | `/home` | Private reading activity (totals, streaks, heatmap) — default post-sign-in (D109) |
 | Library | `/library` | Private books, search, upload, progress, actions |
 | Reader | `/read/[id]` | Shared reading/studying workspace with format-aware controls |
 | Settings | `/settings` | Account, reading, appearance, devices, integrations; sections first |
@@ -231,7 +232,7 @@ Use the same book and left page, with the following right-page changes:
 - Context: **Create your account with Google.**
 - An unchecked, labeled terms checkbox **before** the Google button. Preserve the current acknowledgement:
   **I'll only upload files I have the right to store. I agree to the terms and have read the privacy notice.**
-- Button: **Continue with Google**, disabled until consent is checked and while a request is pending.
+- Button: **Continue with Google** stays available on signup; missing consent opens an accessible dialog (D109) with the rights acknowledgement, Terms/Privacy links, unchecked checkbox, and **Agree and continue**. Cancel closes without OAuth. Email signup still uses the page checkbox. Google disables only while a request is pending.
 - Secondary route: **Already have an account? Sign in**.
 
 The registration route itself and the heading establish account creation; retain the recognizable
@@ -249,8 +250,8 @@ instead of rewriting the authentication protocol. Preserve the `next` parameter 
 | State | Required behavior |
 |---|---|
 | Sign-in ready | Google action enabled; no fake consent checkbox |
-| Sign-up before consent | Checkbox unchecked; Google action disabled |
-| Sign-up after consent | Action enabled; no route transition merely from checking |
+| Sign-up before consent | Page checkbox unchecked; Google opens consent dialog (D109) |
+| Sign-up after consent / dialog agree | OAuth proceeds; no route transition merely from checking |
 | Opening Google | Prevent repeat submissions; text becomes "Opening Google…"; announce progress |
 | OAuth cancelled | Visible inline explanation and retry; preserve safe return destination |
 | Network failure | Explain that sign-in could not be reached; allow retry |

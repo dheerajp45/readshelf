@@ -39,6 +39,7 @@ import {
   SPREAD_MIN_WIDTH,
 } from "@/components/reader/page-layout";
 import type { PageLayout } from "@/components/reader/page-layout";
+import { ReaderLoadingSkeleton } from "@/components/reader/reader-loading-skeleton";
 import { EpubDisplayControls, PdfDisplayControls } from "@/components/reader/reader-display-panel";
 import { ReaderViewControls } from "@/components/reader/reader-view-controls";
 import { PdfReader, PDF_ZOOM_MAX, PDF_ZOOM_MIN } from "@/components/reader/pdf-reader";
@@ -236,7 +237,7 @@ export function ReaderShell({ bookId }: { bookId: string }) {
   } = useProgressSaver(bookId);
   const annotations = useAnnotations(bookId);
   const { highlights, bookmarks, notes } = annotations;
-  useReadingSession(bookId, Boolean(book && bytes));
+  useReadingSession(bookId, readyPhase === "ready");
 
   const { banner, dismissBanner } = useSyncPoll({
     bookId: book && bytes ? bookId : null,
@@ -788,6 +789,7 @@ export function ReaderShell({ bookId }: { bookId: string }) {
   }
 
   if (!book || !bytes) {
+    const downloading = !bytes;
     return (
       <div className="reader-shell">
         <header className="reader-topbar">
@@ -810,29 +812,15 @@ export function ReaderShell({ bookId }: { bookId: string }) {
             </div>
           </div>
         </header>
-        <div className="reader-state-page">
-          <div className="reader-state-box">
-            <h1>{book ? "Opening book…" : "Fetching your book"}</h1>
-            <p>
-              {book
-                ? "Setting up the pages and your reading settings."
-                : "Getting the file from your library."}
-            </p>
-            <div
-              className="reader-linear-progress"
-              role="progressbar"
-              aria-label="Downloading your book"
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={downloadPct}
-            >
-              <span style={{ width: `${Math.max(4, downloadPct)}%` }} />
-            </div>
-            <p className="reader-state-meta">
-              {downloadPct > 0 ? `${downloadPct}% of the file` : "This usually takes a moment."}
-            </p>
-          </div>
-        </div>
+        <ReaderLoadingSkeleton
+          title={downloading && !book ? "Fetching your book" : "Opening book…"}
+          detail={
+            downloading && !book
+              ? "Getting the file from your library."
+              : "Setting up the pages and your reading settings."
+          }
+          downloadPct={downloading ? downloadPct : undefined}
+        />
       </div>
     );
   }
@@ -1290,25 +1278,18 @@ export function ReaderShell({ bookId }: { bookId: string }) {
             )}
           </div>
 
-          {readyPhase === "opening" ? (
-            <div className="reader-restoring" role="status" aria-live="polite">
-              <span className="reader-restoring-card">
-                <span className="reader-restoring-title">Opening book…</span>
-                <span className="reader-restoring-body">
-                  Setting up the pages and your reading settings.
-                </span>
-              </span>
-            </div>
-          ) : readyPhase === "restoring" ? (
-            <div className="reader-restoring" role="status" aria-live="polite">
-              <span className="reader-restoring-card">
-                <span className="reader-restoring-title">Restoring your place…</span>
-                <span className="reader-restoring-body">
-                  {initialProgress
-                    ? `Picking up where you stopped${label ? ` — ${label}` : ""}.`
-                    : "Opening at the beginning."}
-                </span>
-              </span>
+          {readyPhase !== "ready" ? (
+            <div className="reader-restoring reader-restoring-skeleton">
+              <ReaderLoadingSkeleton
+                title={readyPhase === "opening" ? "Opening book…" : "Restoring your place…"}
+                detail={
+                  readyPhase === "opening"
+                    ? "Setting up the pages and your reading settings."
+                    : initialProgress
+                      ? `Picking up where you stopped${label ? ` — ${label}` : ""}.`
+                      : "Opening at the beginning."
+                }
+              />
             </div>
           ) : null}
 

@@ -2,9 +2,12 @@
 
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { ActivityHeatmap } from "@/components/home/activity-heatmap";
+import "@/components/home/home.css";
 import { ShowcaseCover } from "@/components/showcase/showcase-cover";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError, api } from "@/lib/api";
+import { formatReadingMinutes } from "@/lib/format-reading-time";
 import { cn } from "@/lib/utils";
 import "./public-showcase.css";
 
@@ -17,8 +20,23 @@ type PublicBook = {
 };
 
 type PublicShowcasePayload = {
-  profile: { username: string; displayName: string };
+  profile: { username: string; displayName: string; shareReadingActivity?: boolean };
   books: Array<PublicBook>;
+};
+
+type PublicActivityPayload = {
+  heatmap: { days: Array<{ date: string; seconds: number }> };
+};
+
+type PublicDayPayload = {
+  date: string;
+  totalSeconds: number;
+  entries: Array<{
+    title: string;
+    browserSeconds: number;
+    paperSeconds: number;
+    totalSeconds: number;
+  }>;
 };
 
 type Filter = "all" | "in-progress" | "finished";
@@ -66,10 +84,46 @@ function matches(book: PublicBook, filter: Filter): boolean {
 
 export function PublicShowcase({ username }: { username: string }) {
   const [filter, setFilter] = useState<Filter>("all");
+  const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const query = useQuery({
     queryKey: ["public-showcase", username],
     queryFn: () => api<PublicShowcasePayload>(`/public/showcase/${encodeURIComponent(username)}`),
     retry: false,
+    gcTime: 0,
+    staleTime: 0,
+  });
+
+  const shareActivity = Boolean(query.data?.profile.shareReadingActivity);
+  const activity = useQuery({
+    queryKey: ["public-showcase-activity", username],
+    queryFn: () =>
+      api<PublicActivityPayload>(`/public/showcase/${encodeURIComponent(username)}/activity`),
+    enabled: shareActivity,
+    retry: false,
+    gcTime: 0,
+    staleTime: 0,
+  });
+
+  const defaultActivityDate = (() => {
+    const days = activity.data?.heatmap.days;
+    if (!days?.length) {
+      return null;
+    }
+    const withTime = [...days].reverse().find((d) => d.seconds > 0);
+    return withTime?.date ?? days.at(-1)?.date ?? null;
+  })();
+  const activeDate = selectedDate ?? defaultActivityDate;
+
+  const dayDetail = useQuery({
+    queryKey: ["public-showcase-day", username, activeDate],
+    queryFn: () =>
+      api<PublicDayPayload>(
+        `/public/showcase/${encodeURIComponent(username)}/activity/days/${activeDate}`,
+      ),
+    enabled: shareActivity && Boolean(activeDate),
+    retry: false,
+    gcTime: 0,
+    staleTime: 0,
   });
 
   if (query.isPending) {
@@ -233,6 +287,50 @@ export function PublicShowcase({ username }: { username: string }) {
           })}
         </ul>
       )}
+
+      {shareActivity ? (
+        <section className="mt-10 border-t pt-8" aria-label="Reading activity">
+          <h2 className="font-serif text-[21px] font-medium tracking-[-0.015em]">Reading activity</h2>
+          <p className="text-muted-foreground mt-1 text-[14px]">
+            Dates and minutes only. Private books are grouped without titles.
+          </p>
+          {activity.isPending ? (
+            <Skeleton className="mt-4 h-32 w-full max-w-xl" />
+          ) : activity.isError ? (
+            <p className="text-muted-foreground mt-4 text-[14px]">Activity isn&apos;t available.</p>
+          ) : activity.data ? (
+            <div className="mt-4 grid gap-4">
+              <ActivityHeatmap
+                days={activity.data.heatmap.days}
+                selectedDate={activeDate}
+                onSelect={setSelectedDate}
+              />
+              {activeDate ? (
+                <div className="grid max-w-md gap-2">
+                  <h3 className="text-[15px] font-medium">{activeDate}</h3>
+                  {dayDetail.isPending ? (
+                    <Skeleton className="h-16 w-full" />
+                  ) : dayDetail.data && dayDetail.data.totalSeconds === 0 ? (
+                    <p className="text-muted-foreground text-sm">No reading this day.</p>
+                  ) : dayDetail.data ? (
+                    <ul className="grid gap-2">
+                      {dayDetail.data.entries.map((entry) => (
+                        <li key={entry.title} className="text-[14px]">
+                          <span className="font-medium">{entry.title}</span>
+                          <span className="text-muted-foreground">
+                            {" "}
+                            · {formatReadingMinutes(entry.totalSeconds)}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+        </section>
+      ) : null}
     </div>
   );
 }

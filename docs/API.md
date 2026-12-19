@@ -59,8 +59,25 @@ Not mounted. Design: `GET/POST/DELETE /api-keys` (session only) when/if keys shi
 | GET | `/books/:id/progress` | current + furthest |
 | PUT | `/books/:id/progress` | Auto vs intentional; `raiseFurthest` (default true; false = Skim - D102); `preserveFurthest` (default false; intentional only, keeps the high-water mark - D108); forward-only unless intentional; intentional sets furthest to the saved place |
 | POST | `/books/:id/offline-log` | Paper/real-life log; flag (e.g. `moveCurrentBack`, default false) — only when true may a log behind current move it back (D091) |
-| POST | `/books/:id/sessions` | start |
-| POST | `/books/:id/sessions/:id/end` | end |
+| POST | `/books/:id/sessions` | start (optional `clientSessionKey` UUID for retry-safe idempotency — D109) |
+| POST | `/books/:id/sessions/:sessionId/checkpoint` | body `{ sequence }` (monotonic); credits server time; gap &gt; 90s closes at last confirmed (D109) |
+| POST | `/books/:id/sessions/:sessionId/end` | end; idempotent if already ended; credits within gap window (D109) |
+
+## Activity (D109)
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/activity/summary` | Today / Mon–Sun week / all-time seconds, streaks, 365-day heatmap; account timezone |
+| GET | `/activity/days/:date` | `YYYY-MM-DD` per-book browser vs paper seconds (owners see own titles) |
+| GET | `/activity/settings` | `readingTimezone`, `shareReadingActivity`, `showcaseEnabled` |
+| PATCH | `/activity/settings` | Set timezone (IANA) and/or public activity opt-in (requires showcase on) |
+
+Public (no auth; `Cache-Control: no-store`):
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/public/showcase/:username/activity` | Heatmap; 404 unless showcase on **and** `shareReadingActivity` |
+| GET | `/public/showcase/:username/activity/days/:date` | Redacted day breakdown — titles only for showcase-visible books; others as **Private books** |
 
 ## Annotations
 
