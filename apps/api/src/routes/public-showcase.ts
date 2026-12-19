@@ -135,9 +135,13 @@ publicShowcaseRouter.get("/:username/activity", publicGetLimiter, async (req, re
     }),
   ]);
 
-  const intervals = sessions
-    .map(sessionToInterval)
-    .filter((row): row is NonNullable<typeof row> => row !== null);
+  const intervals: Array<NonNullable<ReturnType<typeof sessionToInterval>>> = [];
+  for (const session of sessions) {
+    const interval = sessionToInterval(session);
+    if (interval) {
+      intervals.push(interval);
+    }
+  }
   const slices = attributeOverlappingIntervals(intervals);
   const dayMap = aggregateByCalendarDay(slices, paperLogs, timeZone);
 
@@ -164,7 +168,11 @@ publicShowcaseRouter.get(
     if (!profile.shareReadingActivity) {
       throw new AppError(404, "ACTIVITY_NOT_SHARED", "This reader isn't sharing activity.");
     }
-    const date = dayParam.parse(String(req.params.date ?? ""));
+    const parsedDate = dayParam.safeParse(String(req.params.date ?? ""));
+    if (!parsedDate.success) {
+      throw new AppError(400, "INVALID_DATE", "Use a calendar date like 2026-01-15.");
+    }
+    const date = parsedDate.data;
     const timeZone = normalizeTimeZone(profile.readingTimezone);
     const { start, end } = zonedDayBounds(date, timeZone);
 
@@ -204,9 +212,13 @@ publicShowcaseRouter.get(
 
     const visibleIds = new Set(visibleBooks.map((b) => b.id));
     const titleById = new Map(visibleBooks.map((b) => [b.id, b.title]));
-    const intervals = sessions
-      .map(sessionToInterval)
-      .filter((row): row is NonNullable<typeof row> => row !== null);
+    const intervals: Array<NonNullable<ReturnType<typeof sessionToInterval>>> = [];
+    for (const session of sessions) {
+      const interval = sessionToInterval(session);
+      if (interval) {
+        intervals.push(interval);
+      }
+    }
     const slices = attributeOverlappingIntervals(intervals);
     const dayMap = aggregateByCalendarDay(slices, paperLogs, timeZone);
     const day = dayMap.get(date);

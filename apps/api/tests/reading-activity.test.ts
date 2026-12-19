@@ -154,4 +154,36 @@ describe("timezone calendar helpers", () => {
       "2026-01-02",
     );
   });
+
+  it("splits across a US spring-forward midnight in America/New_York", () => {
+    // 2026-03-08 is DST start in US; local midnight still maps cleanly.
+    const zone = "America/New_York";
+    const start = zonedMidnightUtc("2026-03-09", zone);
+    const slices = attributeOverlappingIntervals([
+      {
+        id: "dst-1",
+        bookId: "b1",
+        startedAt: new Date(start.getTime() - 120_000),
+        creditedUntil: new Date(start.getTime() + 60_000),
+      },
+    ]);
+    const days = aggregateByCalendarDay(slices, [], zone);
+    expect(days.get("2026-03-08")?.browserSeconds).toBe(120);
+    expect(days.get("2026-03-09")?.browserSeconds).toBe(60);
+    expect(
+      (days.get("2026-03-08")?.browserSeconds ?? 0) + (days.get("2026-03-09")?.browserSeconds ?? 0),
+    ).toBe(180);
+  });
+
+  it("regroups paper logs when the account timezone changes", () => {
+    const loggedAt = new Date("2026-01-01T18:30:00.000Z");
+    const utcDays = aggregateByCalendarDay([], [{ bookId: "b1", loggedAt, minutes: 10 }], "UTC");
+    const istDays = aggregateByCalendarDay(
+      [],
+      [{ bookId: "b1", loggedAt, minutes: 10 }],
+      "Asia/Kolkata",
+    );
+    expect(utcDays.get("2026-01-01")?.paperSeconds).toBe(600);
+    expect(istDays.get("2026-01-02")?.paperSeconds).toBe(600);
+  });
 });

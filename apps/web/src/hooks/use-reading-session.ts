@@ -1,16 +1,26 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 import { api } from "@/lib/api";
 import { newIdempotencyKey } from "@/lib/idempotency";
 
 /** Visible check-in cadence (D109). */
 const CHECKPOINT_MS = 60_000;
+/** Retry a failed start while the tab stays visible. */
+const START_RETRY_MS = 5000;
 
 type SessionState = {
   id: string;
   clientSessionKey: string;
   sequence: number;
+};
+
+/** Mutable bag so TypeScript does not narrow across awaits. */
+type SessionBag = {
+  cancelled: boolean;
+  starting: boolean;
+  state: SessionState | null;
+  clientSessionKey: string;
 };
 
 function newClientSessionKey(): string {
@@ -26,99 +36,50 @@ function newClientSessionKey(): string {
  * Failures never block reading.
  */
 export function useReadingSession(bookId: string, ready: boolean) {
-  const stateRef = useRef<SessionState | null>(null);
-  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const startingRef = useRef(false);
-  const generationRef = useRef(0);
-
   useEffect(() => {
     if (!ready) {
       return;
     }
-    const generation = ++generationRef.current;
-    let cancelled = false;
 
-    const clearTimer = () => {
-      if (timerRef.current) {
-        clearInterval(timerRef.current);
-        timerRef.current = null;
+    const bag: SessionBag = {
+      cancelled: false,
+      starting: false,
+      state: null,
+      clientSessionKey: newClientSessionKey(),
+    };
+    /** Avoid control-flow narrowing of `bag.state` across awaits. */
+    const readState = (): SessionState | null => bag.state;
+    let checkpointTimer: ReturnType<typeof setInterval> | null = null;
+    let startRetryTimer: ReturnType<typeof setTimeout> | null = null;
+    let generation = 0;
+    let checkpointPending = false;
+
+    const clearCheckpointTimer = () => {
+      if (checkpointTimer) {
+        clearInterval(checkpointTimer);
+        checkpointTimer = null;
       }
     };
 
-    const isCurrent = () => !cancelled && generation === generationRef.current;
-
-    const start = async () => {
-      if (!isCurrent() || document.visibilityState !== "visible") {
-        return;
-      }
-      if (stateRef.current || startingRef.current) {
-        return;
-      }
-      startingRef.current = true;
-      const clientSessionKey = newClientSessionKey();
-      try {
-        const { session } = await api<{
-          session: { id: string; checkpointSeq?: number };
-        }>(`/books/${bookId}/sessions`, {
-          method: "POST",
-          body: { clientSessionKey },
-          idempotencyKey: newIdempotencyKey(),
-        });
-        if (!isCurrent()) {
-          // Late response after unmount/hide — end the row we just created.
-          void endById(session.id, clientSessionKey, true);
-          return;
-        }
-        stateRef.current = {
-          id: session.id,
-          clientSessionKey,
-          sequence: session.checkpointSeq ?? 0,
-        };
-        armTimer();
-      } catch {
-        // Non-fatal
-      } finally {
-        startingRef.current = false;
+    const clearStartRetry = () => {
+      if (startRetryTimer) {
+        clearTimeout(startRetryTimer);
+        startRetryTimer = null;
       }
     };
 
-    const checkpoint = async () => {
-      const state = stateRef.current;
-      if (!state || !isCurrent() || document.visibilityState !== "visible") {
+    const scheduleStartRetry = () => {
+      clearStartRetry();
+      if (bag.cancelled || document.visibilityState !== "visible" || readState() || bag.starting) {
         return;
       }
-      const nextSeq = state.sequence + 1;
-      try {
-        const result = await api<{
-          session: { id: string; checkpointSeq: number; endedAt: string | null };
-          closedForGap?: boolean;
-        }>(`/books/${bookId}/sessions/${state.id}/checkpoint`, {
-          method: "POST",
-          body: { sequence: nextSeq },
-          idempotencyKey: newIdempotencyKey(),
-        });
-        if (!isCurrent()) {
-          return;
-        }
-        if (result.closedForGap || result.session.endedAt) {
-          stateRef.current = null;
-          clearTimer();
-          // Connectivity returned — open a fresh session.
-          void start();
-          return;
-        }
-        if (stateRef.current?.id === state.id) {
-          stateRef.current = {
-            ...stateRef.current,
-            sequence: Math.max(stateRef.current.sequence, result.session.checkpointSeq),
-          };
-        }
-      } catch {
-        // Missed check-in: keep trying on the next tick; gap rule closes on server if needed.
-      }
+      startRetryTimer = setTimeout(() => {
+        startRetryTimer = null;
+        void start();
+      }, START_RETRY_MS);
     };
 
-    const endById = async (id: string, _key: string, keepalive: boolean) => {
+    const endById = async (id: string, keepalive: boolean) => {
       try {
         await api(`/books/${bookId}/sessions/${id}/end`, {
           method: "POST",
@@ -132,24 +93,129 @@ export function useReadingSession(bookId: string, ready: boolean) {
     };
 
     const end = async (keepalive: boolean) => {
-      clearTimer();
-      const state = stateRef.current;
-      stateRef.current = null;
-      if (!state) {
+      clearCheckpointTimer();
+      clearStartRetry();
+      const current = readState();
+      bag.state = null;
+      generation += 1;
+      bag.clientSessionKey = newClientSessionKey();
+      bag.starting = false;
+      if (!current) {
         return;
       }
-      await endById(state.id, state.clientSessionKey, keepalive);
+      await endById(current.id, keepalive);
     };
 
-    const armTimer = () => {
-      clearTimer();
-      timerRef.current = setInterval(() => {
+    const armCheckpointTimer = () => {
+      clearCheckpointTimer();
+      checkpointTimer = setInterval(() => {
         void checkpoint();
       }, CHECKPOINT_MS);
     };
 
+    const start = async () => {
+      if (bag.cancelled || document.visibilityState !== "visible") {
+        return;
+      }
+      if (readState() || bag.starting) {
+        return;
+      }
+      bag.starting = true;
+      clearStartRetry();
+      const keyForThisAttempt = bag.clientSessionKey;
+      const attemptGeneration = generation;
+      try {
+        const { session } = await api<{
+          session: { id: string; checkpointSeq?: number };
+        }>(`/books/${bookId}/sessions`, {
+          method: "POST",
+          body: { clientSessionKey: keyForThisAttempt },
+          idempotencyKey: newIdempotencyKey(),
+        });
+        if (
+          bag.cancelled ||
+          attemptGeneration !== generation ||
+          document.visibilityState !== "visible"
+        ) {
+          // Late response after hide/unmount — close the row; do not adopt it.
+          void endById(session.id, true);
+          return;
+        }
+        // Another start may have won while we awaited; close the late duplicate.
+        const already = readState();
+        if (already) {
+          if (already.id !== session.id) {
+            void endById(session.id, true);
+          }
+          return;
+        }
+        bag.state = {
+          id: session.id,
+          clientSessionKey: keyForThisAttempt,
+          sequence: session.checkpointSeq ?? 0,
+        };
+        armCheckpointTimer();
+      } catch {
+        // Retry after releasing the in-flight flag below.
+      } finally {
+        if (attemptGeneration === generation) {
+          bag.starting = false;
+          scheduleStartRetry();
+        }
+      }
+    };
+
+    const checkpoint = async () => {
+      const current = readState();
+      if (
+        !current ||
+        checkpointPending ||
+        bag.cancelled ||
+        document.visibilityState !== "visible"
+      ) {
+        return;
+      }
+      checkpointPending = true;
+      const nextSeq = current.sequence + 1;
+      const sessionId = current.id;
+      try {
+        const result = await api<{
+          session: { id: string; checkpointSeq: number; endedAt: string | null };
+          closedForGap?: boolean;
+        }>(`/books/${bookId}/sessions/${sessionId}/checkpoint`, {
+          method: "POST",
+          body: { sequence: nextSeq },
+          idempotencyKey: newIdempotencyKey(),
+        });
+        if (bag.cancelled) {
+          return;
+        }
+        // Stale response for a session we already left.
+        const latest = readState();
+        if (!latest || latest.id !== sessionId) {
+          return;
+        }
+        if (result.closedForGap || result.session.endedAt) {
+          bag.state = null;
+          clearCheckpointTimer();
+          bag.clientSessionKey = newClientSessionKey();
+          void start();
+          return;
+        }
+        bag.state = {
+          ...latest,
+          sequence: Math.max(latest.sequence, result.session.checkpointSeq),
+        };
+      } catch {
+        // Missed check-in: next tick retries; server gap rule closes if needed.
+      } finally {
+        checkpointPending = false;
+      }
+    };
+
     const onVisibility = () => {
       if (document.visibilityState === "hidden") {
+        // Invalidate in-flight start adoption; end any adopted session.
         void end(true);
       } else {
         void start();
@@ -167,11 +233,17 @@ export function useReadingSession(bookId: string, ready: boolean) {
     window.addEventListener("pagehide", onPageHide);
 
     return () => {
-      cancelled = true;
+      bag.cancelled = true;
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("pagehide", onPageHide);
-      clearTimer();
-      void end(true);
+      clearCheckpointTimer();
+      clearStartRetry();
+      const current = readState();
+      bag.state = null;
+      bag.starting = false;
+      if (current) {
+        void endById(current.id, true);
+      }
     };
   }, [bookId, ready]);
 }

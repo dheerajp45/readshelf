@@ -11,6 +11,20 @@ _Last updated: 2026-12-19 (D109 core quality + reading activity)_
 
 ## 1. Snapshot
 
+### D109 repair verification (2026-12-20)
+
+Branch: `fix/d109-repair-and-ci-green`, based on merged PR #18. No migration or dependency changes.
+
+- Serialized starts and checkpoint/end mutations with owner-scoped row locks; duplicate start keys cannot cross books. Removed redundant post-lock reads.
+- Fixed retry scheduling, visibility generation invalidation, fresh session keys after hide/show, and overlapping checkpoint prevention. Added three hook regressions.
+- Included the prior repair pass: single-dataset activity summary, date validation, activity query invalidation after paper logs, and session service tests.
+- Fixed stale signup smoke assertions. The reproduced settings failure was an open delete dialog hiding the background heading from accessibility queries. The test now waits for the dialog with the existing 15-second allowance.
+- Verified production build, typecheck, lint, API 93 and web 82 unit tests. Focused auth/smoke E2E: 12 passed; full browser suite result recorded below.
+- Live consent dialog reviewed at 375/768/1440 widths in light/dark; initial checkbox, keyboard focus containment and Escape dismissal checked. Screenshots saved in local T3 browser-artifacts. Automated auth checks cover reduced motion/theme persistence.
+- Live signed-in Home, slow real-book opens, activity sharing/redaction, and real Google OAuth remain unverified: the shared browser has no authenticated session. Session service tests use transaction mocks, not live PostgreSQL concurrency. Physical fullscreen Escape/touch remain manual.
+- Dependency advisory majors stay deferred. No merge or production deployment performed.
+
+
 ### D109 — Core quality + reading activity (2026-12-19)
 
 Branch: `feat/core-quality-reading-activity`.
@@ -27,7 +41,9 @@ Branch: `feat/core-quality-reading-activity`.
 
 **Migration:** `20261219000000_d109_activity_sessions` applied to the linked Neon `production` branch (dev target per D100 / STATUS) via `db:deploy` on 2026-12-19 after owner go-ahead. Production deploy of app code remains separate.
 
-**Verification:** root typecheck/lint/build green; api 86 + web 79 unit tests; Playwright `google-auth` 7/7. Live Google OAuth, multi-device overlap, and DST edge cases remain manual follow-ups.
+**Verification (initial):** root typecheck/lint/build green; api 86 + web 79 unit tests; Playwright `google-auth` 7/7.
+
+**Repair pass (2026-12-19, uncommitted):** session start/checkpoint/end serialize with `FOR UPDATE`; client-session key cannot switch books; reader hook keeps lifecycle-local state with failed-start retry and stale-response ignore; activity summary uses one aggregation pass; paper-log refresh invalidates Home queries; added session + DST/timezone unit tests. Manual still open: live Google OAuth, multi-device overlap on real devices, physical Escape/touch.
 
 ### Cleanup & quality pass (2026-12-18)
 

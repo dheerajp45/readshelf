@@ -1,6 +1,7 @@
 /**
  * Checkpointed reading sessions (D109).
  * Server timestamps only; credit lastConfirmedAt; gaps > 90s close the session.
+ * Mutations serialize on user (start) or session row (checkpoint/end).
  */
 
 import type { Prisma } from "../generated/prisma/client.js";
@@ -22,8 +23,9 @@ export type SessionPublic = {
   clientSessionKey: string | null;
 };
 
-function publicSession(row: {
+type SessionRow = {
   id: string;
+  userId: string;
   bookId: string;
   startedAt: Date;
   endedAt: Date | null;
@@ -31,7 +33,9 @@ function publicSession(row: {
   lastConfirmedAt: Date | null;
   checkpointSeq: number;
   clientSessionKey: string | null;
-}): SessionPublic {
+};
+
+function publicSession(row: SessionRow): SessionPublic {
   return {
     id: row.id,
     bookId: row.bookId,
@@ -48,6 +52,29 @@ function durationFrom(startedAt: Date, confirmedAt: Date): number {
   return Math.max(0, Math.floor((confirmedAt.getTime() - startedAt.getTime()) / 1000));
 }
 
+/** Serialize starts for one account (client-session-key races). */
+async function lockUser(tx: Tx, userId: string): Promise<void> {
+  await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${userId}::uuid FOR UPDATE`;
+}
+
+/** Serialize checkpoint/end for one session row. */
+async function lockSession(
+  tx: Tx,
+  sessionId: string,
+  userId: string,
+  bookId: string,
+): Promise<SessionRow | null> {
+  const rows = await tx.$queryRaw<Array<SessionRow>>`
+    SELECT
+      id, "userId", "bookId", "startedAt", "endedAt", "durationSeconds",
+      "lastConfirmedAt", "checkpointSeq", "clientSessionKey"
+    FROM "ReadingSession"
+    WHERE id = ${sessionId}::uuid AND "userId" = ${userId}::uuid AND "bookId" = ${bookId}::uuid
+    FOR UPDATE
+  `;
+  return rows[0] ?? null;
+}
+
 export async function startReadingSession(
   tx: Tx,
   args: {
@@ -58,6 +85,7 @@ export async function startReadingSession(
     idempotencyKey?: string | null;
   },
 ): Promise<{ session: SessionPublic; created: boolean }> {
+  await lockUser(tx, args.userId);
   const now = new Date();
 
   if (args.clientSessionKey) {
@@ -70,6 +98,13 @@ export async function startReadingSession(
       },
     });
     if (existing) {
+      if (existing.bookId !== args.bookId) {
+        throw new AppError(
+          409,
+          "SESSION_KEY_CONFLICT",
+          "That reading session key is already used for another book.",
+        );
+      }
       // Idempotent retry of start — return the same row without a second webhook.
       return { session: publicSession(existing), created: false };
     }
@@ -112,18 +147,19 @@ export async function checkpointReadingSession(
     sequence: number;
   },
 ): Promise<{ session: SessionPublic; advanced: boolean; closedForGap: boolean }> {
-  const row = await tx.readingSession.findFirst({
-    where: { id: args.sessionId, userId: args.userId, bookId: args.bookId },
-  });
-  if (!row) {
-    throw new AppError(404, "SESSION_NOT_FOUND", "That reading session wasn't found or already ended.");
+  const row = await lockSession(tx, args.sessionId, args.userId, args.bookId);
+  if (!row || row.userId !== args.userId || row.bookId !== args.bookId) {
+    throw new AppError(
+      404,
+      "SESSION_NOT_FOUND",
+      "That reading session wasn't found or already ended.",
+    );
   }
+
   if (row.endedAt) {
-    // Idempotent: already ended — return current state.
     return { session: publicSession(row), advanced: false, closedForGap: false };
   }
 
-  // Stale / duplicate checkpoint: acknowledge without changing credit.
   if (args.sequence <= row.checkpointSeq) {
     return { session: publicSession(row), advanced: false, closedForGap: false };
   }
@@ -133,13 +169,13 @@ export async function checkpointReadingSession(
   const gap = now.getTime() - last.getTime();
 
   if (gap > CHECKPOINT_GAP_MS) {
-    // Close at last confirmed; client should start a new session. Never credit the gap.
     const durationSeconds = durationFrom(row.startedAt, last);
     const closed = await tx.readingSession.update({
       where: { id: row.id },
       data: {
         endedAt: last,
         durationSeconds,
+        // Do not advance credited time; still record the seq so retries stay idempotent.
         checkpointSeq: args.sequence,
       },
     });
@@ -176,19 +212,22 @@ export async function endReadingSession(
     idempotencyKey?: string | null;
   },
 ): Promise<{ session: SessionPublic; ended: boolean }> {
-  const row = await tx.readingSession.findFirst({
-    where: { id: args.sessionId, userId: args.userId, bookId: args.bookId },
-  });
-  if (!row) {
-    throw new AppError(404, "SESSION_NOT_FOUND", "That reading session wasn't found or already ended.");
+  const row = await lockSession(tx, args.sessionId, args.userId, args.bookId);
+  if (!row || row.userId !== args.userId || row.bookId !== args.bookId) {
+    throw new AppError(
+      404,
+      "SESSION_NOT_FOUND",
+      "That reading session wasn't found or already ended.",
+    );
   }
+
   if (row.endedAt) {
+    // Already ended — no second webhook.
     return { session: publicSession(row), ended: false };
   }
 
   const now = new Date();
   const last = row.lastConfirmedAt ?? row.startedAt;
-  // Final check-in: if still within the gap window, confirm "now"; else close at last.
   const withinGap = now.getTime() - last.getTime() <= CHECKPOINT_GAP_MS;
   const confirmedAt = withinGap ? now : last;
   const durationSeconds = durationFrom(row.startedAt, confirmedAt);

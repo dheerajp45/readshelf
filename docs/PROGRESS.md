@@ -5,9 +5,9 @@ Where we are and the exact next step. **Detailed tracker: [STATUS.md](STATUS.md)
 ## Current
 
 - **Phase:** D109 core quality + reading activity implemented on `feat/core-quality-reading-activity` (not committed/deployed unless asked).
-- **Status:** Baseline green; Google consent dialog, reader loading skeleton, checkpointed sessions, private Home, and optional public activity landed with automated verification. Migration applied to linked Neon `production` (dev target); PR for review.
+- **Status:** D109 merged through PR #18. Repair pass on `fix/d109-repair-and-ci-green`: session locking, lifecycle retries, single-pass aggregation, and CI test corrections. Migration unchanged.
 - **Blocked:** Deployment still needs owner accounts/secrets.
-- **Last updated:** 2026-12-19
+- **Last updated:** 2026-12-20
 
 ## Completed
 
@@ -23,8 +23,8 @@ Where we are and the exact next step. **Detailed tracker: [STATUS.md](STATUS.md)
 
 ## Next exact step
 
-1. Manual browser pass: live Google consent dialog, reader skeleton on a slow open, Home heatmap with real sessions, public activity opt-in/out on a showcase.
-2. Review and merge the D109 PR when ready; keep deployment separate.
+1. Review the D109 repair PR and its CI results; no merge or deployment authorized.
+2. Complete signed-in live checks: Home, slow real-book opens, and public activity opt-in/out. Shared preview currently has no authenticated session; live consent dialog checked at three widths in both themes.
 3. Physical Escape in native fullscreen and real touch device remain open from earlier reader work.
 
 ## Do not do yet
