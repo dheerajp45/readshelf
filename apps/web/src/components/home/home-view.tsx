@@ -178,7 +178,7 @@ export function HomeView() {
 
       {activeDate ? (
         <section className="grid max-w-xl gap-3" aria-label={`Reading on ${activeDate}`}>
-          <h2 className="text-[15px] font-medium">{activeDate}</h2>
+          <h2 className="text-[15px] font-medium">{formatHumanDate(activeDate)}</h2>
           {day.isPending ? (
             <Skeleton className="h-24 w-full" />
           ) : day.isError ? (
@@ -214,6 +214,28 @@ export function HomeView() {
       ) : null}
     </div>
   );
+}
+
+function formatHumanDate(iso: string): string {
+  // Parse YYYY-MM-DD as a local date so we don't drift across UTC boundaries.
+  const [y, m, d] = iso.split("-").map((part) => Number.parseInt(part, 10));
+  if (!y || !m || !d) {
+    return iso;
+  }
+  const date = new Date(y, m - 1, d);
+  if (Number.isNaN(date.getTime())) {
+    return iso;
+  }
+  try {
+    return new Intl.DateTimeFormat(undefined, {
+      weekday: "long",
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+    }).format(date);
+  } catch {
+    return iso;
+  }
 }
 
 function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
