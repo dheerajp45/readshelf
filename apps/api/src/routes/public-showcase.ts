@@ -12,6 +12,7 @@ import { normalizeShowcaseUsername } from "../services/showcase-username.js";
 import {
   addCalendarDays,
   calendarDateInZone,
+  isValidCalendarDate,
   listCalendarDays,
   normalizeTimeZone,
   zonedDayBounds,
@@ -169,8 +170,8 @@ publicShowcaseRouter.get(
       throw new AppError(404, "ACTIVITY_NOT_SHARED", "This reader isn't sharing activity.");
     }
     const parsedDate = dayParam.safeParse(String(req.params.date ?? ""));
-    if (!parsedDate.success) {
-      throw new AppError(400, "INVALID_DATE", "Use a calendar date like 2026-01-15.");
+    if (!parsedDate.success || !isValidCalendarDate(parsedDate.data)) {
+      throw new AppError(400, "INVALID_DATE", "Use a valid calendar date like 2026-01-15.");
     }
     const date = parsedDate.data;
     const timeZone = normalizeTimeZone(profile.readingTimezone);

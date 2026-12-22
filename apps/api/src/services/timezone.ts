@@ -88,6 +88,17 @@ export function zonedDayBounds(dateStr: string, timeZone: string): { start: Date
   return { start, end };
 }
 
+/** True only for a real Gregorian calendar date written as YYYY-MM-DD. */
+export function isValidCalendarDate(value: string): boolean {
+  if (!DATE_RE.test(value)) {
+    return false;
+  }
+  const [y, m, d] = value.split("-").map(Number) as [number, number, number];
+  const date = new Date(Date.UTC(2000, 0, 1));
+  date.setUTCFullYear(y, m - 1, d);
+  return date.getUTCFullYear() === y && date.getUTCMonth() === m - 1 && date.getUTCDate() === d;
+}
+
 export function addCalendarDays(dateStr: string, days: number): string {
   const { y, m, d } = parseYmd(dateStr);
   const utc = new Date(Date.UTC(y, m - 1, d + days));

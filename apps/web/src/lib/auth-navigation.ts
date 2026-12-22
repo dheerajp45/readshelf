@@ -17,7 +17,7 @@ export function safeAuthNext(value: string | null): string {
   const url = new URL(value, "https://readshelf.invalid");
   if (
     url.origin !== "https://readshelf.invalid" ||
-    !/^\/(home|library|settings|read)(\/|$)/.test(url.pathname)
+    !/^\/(home|library|analytics|settings|read)(\/|$)/.test(url.pathname)
   ) {
     return "/home";
   }

@@ -4,7 +4,17 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
-import { Home, LibraryBig, LogOut, Menu, Monitor, Moon, Settings, Sun } from "lucide-react";
+import {
+  ChartNoAxesCombined,
+  Home,
+  LibraryBig,
+  LogOut,
+  Menu,
+  Monitor,
+  Moon,
+  Settings,
+  Sun,
+} from "lucide-react";
 import { useTheme } from "next-themes";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Brand } from "@/components/brand";
@@ -27,6 +37,7 @@ import { cn } from "@/lib/utils";
 const NAV = [
   { href: "/home", label: "Home", icon: Home },
   { href: "/library", label: "Library", icon: LibraryBig },
+  { href: "/analytics", label: "Analytics", icon: ChartNoAxesCombined },
   { href: "/settings", label: "Settings", icon: Settings },
 ] as const;
 

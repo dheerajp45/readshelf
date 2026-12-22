@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CircleAlert } from "lucide-react";
 import { THEME_STYLES } from "@/components/reader/epub-theme";
 import type { EpubDisplaySettings } from "@/components/reader/epub-types";
@@ -23,30 +23,6 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
 
 const readingQueryKey = ["reading-settings"] as const;
-const activitySettingsKey = ["activity-settings"] as const;
-
-type ActivitySettings = {
-  readingTimezone: string | null;
-  shareReadingActivity: boolean;
-  showcaseEnabled: boolean;
-};
-
-function timezoneChoices(): Array<string> {
-  const detected = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
-  const common = [
-    "UTC",
-    "America/New_York",
-    "America/Chicago",
-    "America/Denver",
-    "America/Los_Angeles",
-    "Europe/London",
-    "Europe/Paris",
-    "Asia/Kolkata",
-    "Asia/Tokyo",
-    "Australia/Sydney",
-  ];
-  return [...new Set([detected, ...common])];
-}
 
 type ReadingSettingsResponse = {
   settings: { preferences: unknown } | null;
@@ -70,32 +46,11 @@ export function ReadingPanel() {
     queryKey: readingQueryKey,
     queryFn: () => api<ReadingSettingsResponse>("/settings/reading"),
   });
-  const activityQuery = useQuery({
-    queryKey: activitySettingsKey,
-    queryFn: () => api<ActivitySettings>("/activity/settings"),
-  });
   const [draft, setDraft] = useState<EpubDisplaySettings | null>(null);
   const [saveState, setSaveState] = useState<SaveState>("idle");
-  const [timezoneStatus, setTimezoneStatus] = useState<SaveState>("idle");
   const latestRef = useRef<EpubDisplaySettings | null>(null);
   const savingRef = useRef(false);
   const clearTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const saveTimezone = useMutation({
-    mutationFn: (readingTimezone: string) =>
-      api<ActivitySettings>("/activity/settings", {
-        method: "PATCH",
-        body: { readingTimezone },
-      }),
-    onMutate: () => setTimezoneStatus("pending"),
-    onSuccess: () => {
-      setTimezoneStatus("saved");
-      void queryClient.invalidateQueries({ queryKey: activitySettingsKey });
-      void queryClient.invalidateQueries({ queryKey: ["activity-summary"] });
-      window.setTimeout(() => setTimezoneStatus("idle"), 2500);
-    },
-    onError: () => setTimezoneStatus("error"),
-  });
 
   useEffect(
     () => () => {
@@ -199,46 +154,9 @@ export function ReadingPanel() {
   const paper = THEME_STYLES[value.theme];
   const summary = `${themeLabel(value.theme)} · ${fontLabel(value.fontPct)} · ${spacingLabel(value.lineHeightPct)}`;
 
-  const detectedZone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
-  const currentZone = activityQuery.data?.readingTimezone ?? detectedZone;
-
   return (
     <div>
       <SettingsPanel>
-        <SettingsRow
-          label="Reading timezone"
-          description="Used for Home and public activity calendars. Changing it regroups past reading by local midnight."
-        >
-          <div className="grid gap-2">
-            <label className="sr-only" htmlFor="reading-timezone">
-              Reading timezone
-            </label>
-            <select
-              id="reading-timezone"
-              className="border-input bg-background h-11 w-full max-w-sm rounded-md border px-3 text-[15px]"
-              value={currentZone}
-              disabled={activityQuery.isPending || saveTimezone.isPending}
-              onChange={(event) => saveTimezone.mutate(event.target.value)}
-            >
-              {timezoneChoices().map((zone) => (
-                <option key={zone} value={zone}>
-                  {zone.replaceAll("_", " ")}
-                  {zone === detectedZone ? " (detected)" : ""}
-                </option>
-              ))}
-            </select>
-            <p className="text-muted-foreground text-[12.5px]" role="status" aria-live="polite">
-              {timezoneStatus === "pending"
-                ? "Saving…"
-                : timezoneStatus === "saved"
-                  ? "Saved"
-                  : timezoneStatus === "error"
-                    ? "Couldn't save timezone."
-                    : null}
-            </p>
-          </div>
-        </SettingsRow>
-
         <SettingsRow
           label="Reader paper theme"
           description="The page surface inside the reading room."

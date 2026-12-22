@@ -25,7 +25,7 @@ type PublicShowcasePayload = {
 };
 
 type PublicActivityPayload = {
-  heatmap: { days: Array<{ date: string; seconds: number }> };
+  heatmap: { from?: string; to?: string; days: Array<{ date: string; seconds: number }> };
 };
 
 type PublicDayPayload = {
@@ -302,6 +302,9 @@ export function PublicShowcase({ username }: { username: string }) {
             <div className="mt-4 grid gap-4">
               <ActivityHeatmap
                 days={activity.data.heatmap.days}
+                todayDate={
+                  activity.data.heatmap.to ?? activity.data.heatmap.days.at(-1)?.date ?? ""
+                }
                 selectedDate={activeDate}
                 onSelect={setSelectedDate}
               />
@@ -309,7 +312,23 @@ export function PublicShowcase({ username }: { username: string }) {
                 <div className="grid max-w-md gap-2">
                   <h3 className="text-[15px] font-medium">{activeDate}</h3>
                   {dayDetail.isPending ? (
-                    <Skeleton className="h-16 w-full" />
+                    <div role="status" aria-live="polite">
+                      <span className="sr-only">Loading reading for this day</span>
+                      <Skeleton className="h-16 w-full" />
+                    </div>
+                  ) : dayDetail.isError ? (
+                    <div className="grid gap-2">
+                      <p className="text-muted-foreground text-sm" role="alert">
+                        Couldn&apos;t load that day.
+                      </p>
+                      <button
+                        type="button"
+                        className="border-border min-h-11 w-fit rounded-md border px-3 text-sm"
+                        onClick={() => void dayDetail.refetch()}
+                      >
+                        Try again
+                      </button>
+                    </div>
                   ) : dayDetail.data && dayDetail.data.totalSeconds === 0 ? (
                     <p className="text-muted-foreground text-sm">No reading this day.</p>
                   ) : dayDetail.data ? (

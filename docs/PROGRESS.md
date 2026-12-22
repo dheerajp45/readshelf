@@ -4,8 +4,8 @@ Where we are and the exact next step. **Detailed tracker: [STATUS.md](STATUS.md)
 
 ## Current
 
-- **Phase:** D109 core quality + reading activity implemented on `feat/core-quality-reading-activity` (not committed/deployed unless asked).
-- **Status:** D109 merged through PR #18. Repair pass on `fix/d109-repair-and-ci-green`: session locking, lifecycle retries, single-pass aggregation, and CI test corrections. Migration unchanged.
+- **Phase:** D110 private Analytics, heatmap repairs, and Settings grouping implemented on `polish/home-analytics` (not committed/deployed unless asked).
+- **Status:** D109 merged through PR #18 and its repair through PR #19. D110 adds `/analytics`, repairs the shared heatmap, and groups timezone settings under Analytics. Migration unchanged.
 - **Blocked:** Deployment still needs owner accounts/secrets.
 - **Last updated:** 2026-12-20
 
@@ -23,9 +23,11 @@ Where we are and the exact next step. **Detailed tracker: [STATUS.md](STATUS.md)
 
 ## Next exact step
 
-1. Review the D109 repair PR and its CI results; no merge or deployment authorized.
-2. Complete signed-in live checks: Home, slow real-book opens, and public activity opt-in/out. Shared preview currently has no authenticated session; live consent dialog checked at three widths in both themes.
-3. Physical Escape in native fullscreen and real touch device remain open from earlier reader work.
+1. Review the D110 changes on `polish/home-analytics`; no commit, merge, or deployment authorized.
+2. Complete signed-in live checks with real books: Home, Analytics, slow real-book opens, and public activity opt-in/out.
+3. Run `apps/api/tests/database-integration.test.ts` when an isolated `TEST_DATABASE_URL` with migrations is available.
+4. Physical Escape in native fullscreen and real touch device remain open from earlier reader work.
+5. Discuss the broader visual redesign separately.
 
 ## Do not do yet
 

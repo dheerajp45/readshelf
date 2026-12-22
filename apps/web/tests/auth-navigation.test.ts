@@ -14,7 +14,7 @@ describe("OAuth return destinations", () => {
   ])("rejects %s", (value) => {
     expect(safeAuthNext(value)).toBe("/home");
   });
-  it.each(["/home", "/library", "/settings?deleteAccount=1", "/read/book-id#page=4"])(
+  it.each(["/home", "/library", "/analytics", "/settings?deleteAccount=1", "/read/book-id#page=4"])(
     "preserves %s",
     (value) => {
       expect(safeAuthNext(value)).toBe(value);

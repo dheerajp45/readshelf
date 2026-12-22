@@ -68,7 +68,8 @@ Not mounted. Design: `GET/POST/DELETE /api-keys` (session only) when/if keys shi
 | Method | Path | Notes |
 |---|---|---|
 | GET | `/activity/summary` | Today / Mon–Sun week / all-time seconds, streaks, 365-day heatmap; account timezone |
-| GET | `/activity/days/:date` | `YYYY-MM-DD` per-book browser vs paper seconds (owners see own titles) |
+| GET | `/activity/days/:date` | Valid `YYYY-MM-DD` calendar date; per-book browser vs paper seconds (owners see own titles). Impossible dates such as `2026-02-31` return 400 `INVALID_DATE` |
+| GET | `/activity/books` | Private saved book progress (D110): `completedBookCount`, `pdfProgress: { savedPages, totalPages, bookCount }`, and `books[]` with `bookId`, `title`, `author`, `format`, `percentComplete`, `completed`, `pdfProgress: { savedPage, totalPages } \| null`. Owner-scoped; `Cache-Control: private, no-store` |
 | GET | `/activity/settings` | `readingTimezone`, `shareReadingActivity`, `showcaseEnabled` |
 | PATCH | `/activity/settings` | Set timezone (IANA) and/or public activity opt-in (requires showcase on) |
 
@@ -77,7 +78,7 @@ Public (no auth; `Cache-Control: no-store`):
 | Method | Path | Notes |
 |---|---|---|
 | GET | `/public/showcase/:username/activity` | Heatmap; 404 unless showcase on **and** `shareReadingActivity` |
-| GET | `/public/showcase/:username/activity/days/:date` | Redacted day breakdown — titles only for showcase-visible books; others as **Private books** |
+| GET | `/public/showcase/:username/activity/days/:date` | Redacted day breakdown — titles only for showcase-visible books; others as **Private books**. Impossible calendar dates return 400 `INVALID_DATE` after the sharing gate. Private analytics fields are not included |
 
 ## Annotations
 
