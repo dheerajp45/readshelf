@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { invalidateActivityAfterProgress } from "@/lib/activity-queries";
 import { api } from "@/lib/api";
 import { PROGRESS_DEBOUNCE_MS } from "@/lib/progress";
 import type { ProgressPayload, ProgressPosition, SaveStatus } from "@/lib/progress";
@@ -21,6 +23,7 @@ type WriteOpts = {
  * go-back Save (D050).
  */
 export function useProgressSaver(bookId: string) {
+  const queryClient = useQueryClient();
   const [status, setStatus] = useState<SaveStatus>("idle");
   const [error, setError] = useState<string | null>(null);
   const [lastSaved, setLastSaved] = useState<ProgressPayload | null>(null);
@@ -80,6 +83,7 @@ export function useProgressSaver(bookId: string) {
           return null;
         }
         setLastSaved(progress);
+        invalidateActivityAfterProgress(queryClient);
         failedWriteRef.current = null;
         dirtyRef.current = latestRef.current !== opts.position;
         // Don't claim "Saved" when the server kept the old continue-here (D050)
@@ -103,7 +107,7 @@ export function useProgressSaver(bookId: string) {
       () => undefined,
     );
     return next;
-  }, []);
+  }, [queryClient]);
 
   const scheduleAutoSave = useCallback(
     (position: ProgressPosition) => {

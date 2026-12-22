@@ -101,6 +101,7 @@ export function UploadDialog({
       }
       void queryClient.invalidateQueries({ queryKey: queryKeys.books });
       void queryClient.invalidateQueries({ queryKey: queryKeys.me });
+      void queryClient.invalidateQueries({ queryKey: ["activity-books"] });
     }
     setRunning(false);
   }

@@ -79,7 +79,7 @@ See STATUS.md for checks and current limitations.
   and stay open while studying. Navigating to an annotation does not dismiss that panel.
 - Mobile defaults to vertical scrolling, with page turning still available.
 - Every page supports mobile, tablet portrait/landscape, desktop, and light/dark app themes.
-- Preserve Google-only auth, explicit account creation/terms acceptance, privacy, and saved-position semantics.
+- Preserve email/password and Google sign-in (D106), explicit account creation/terms acceptance, privacy, and saved-position semantics.
 
 ### Proposed details, ready for visual review
 
@@ -220,8 +220,9 @@ Suggested reading order:
 
 The form group is vertically balanced within the right page; text and controls are left-aligned.
 Keep it approximately 300–336px wide, with 48px outer page padding on a roomy desktop spread.
-The logo must not dominate the H1. Do not introduce email/password fields, an "or" separator,
-remember-me, password reset, or extra identity providers. There is one primary authentication action.
+The logo must not dominate the H1. D106 later approved email/password sign-in alongside Google,
+so email and password fields and the separator between the two methods are part of the current
+sign-in and sign-up pages. Remember-me, password reset, and extra identity providers remain excluded.
 
 ### 4.4 Right page — sign up
 
@@ -402,6 +403,8 @@ change API contracts or progress math just to simplify presentation.
 | 7. Public pages/SEO | Landing story, metadata and approved useful content pages | Root page/layout, approved marketing components/routes | Working links, responsive review, indexing checks |
 | 8. Finish | Cross-page consistency, accessibility, performance, design documentation | Scoped cleanup and docs | Checks green; limitations recorded; reviewed `DESIGN.md` describes built UI |
 
+Later approved work includes fullscreen and page views (D107), explicit Save behavior (D108), Home activity (D109), and the private Analytics page with heatmap and Settings grouping changes (D110). Those functional slices are implemented. The broader visual redesign of the interface, including the concern that it feels dull and boxy, remains a separate future discussion.
+
 The owner emphasized auth in this request: **foundation plus auth is the first implementation slice**.
 The reader brief is already confirmed and follows it. Planning does not authorize completing every slice
 in one unreviewed change. No new package is needed merely to draw the book: build its layout semantically.
@@ -412,7 +415,7 @@ Do not ship the mockup HTML or screenshots as the authentication interface.
 - Check 375/390px mobile, 768px tablet portrait, 1024px landscape, and 1440px desktop; also short heights,
   long titles, long errors, 200% zoom, keyboard navigation, reduced motion, and both app themes.
 - Auth: consent cannot be skipped; Google action disables during pending; errors are announced;
-  safe return path and sign-in/sign-up switching survive. No new password/email form appears.
+  safe return path and sign-in/sign-up switching survive. Email/password forms follow D106.
 - Reader: saved position survives open/reopen, mode/size changes, rotation, and panel changes;
   selection works with mouse and touch; note errors preserve drafts; sync errors have a recovery action.
 - Do not merely change a snapshot to make a test pass. Add focused tests for changed behavior such as

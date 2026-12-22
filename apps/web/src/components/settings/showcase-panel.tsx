@@ -214,7 +214,7 @@ export function ShowcasePanel() {
 
       <SettingsRow
         label="Share reading activity"
-        description="Off by default. Publishes reading dates and minutes on your public shelf, including anonymized time for books that stay private."
+        description="Share reading time, streaks, and the activity calendar on your public shelf. Private-book activity stays anonymous. Completed-book and saved-progress analytics remain private."
       >
         <div className="flex items-center justify-end">
           <SettingsSwitch

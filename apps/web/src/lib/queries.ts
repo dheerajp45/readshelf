@@ -3,6 +3,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from '@/lib/api';
 import type { Book, Me } from '@/lib/api';
+import {
+  activityBooksKey,
+  invalidateActivityAfterBookDelete,
+} from '@/lib/activity-queries';
 import { ensureDeviceRegistered } from '@/lib/device';
 import type { Device } from '@/lib/device';
 
@@ -44,6 +48,7 @@ export function useRenameBook() {
       queryClient.setQueryData<Array<Book>>(queryKeys.books, (books) =>
         books?.map((b) => (b.id === book.id ? { ...b, ...book } : b)),
       );
+      void queryClient.invalidateQueries({ queryKey: activityBooksKey });
     },
   });
 }
@@ -55,6 +60,7 @@ export function useDeleteBook() {
     onSuccess: (_data, id) => {
       queryClient.setQueryData<Array<Book>>(queryKeys.books, (books) => books?.filter((b) => b.id !== id));
       void queryClient.invalidateQueries({ queryKey: queryKeys.me });
+      invalidateActivityAfterBookDelete(queryClient);
     },
   });
 }

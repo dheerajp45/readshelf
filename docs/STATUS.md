@@ -5,11 +5,29 @@
 values here (passwords, keys, connection strings) — names and locations only.
 **Related:** `PROGRESS.md` = the exact next step · `DECISIONS.md` = why things are the way they are · `CREDITS.md` = open-source we use.
 
-_Last updated: 2026-12-19 (D109 core quality + reading activity)_
+_Last updated: 2026-12-20 (D110 private Analytics)_
 
 ---
 
 ## 1. Snapshot
+
+### D110 — Private Analytics, heatmap repairs, Settings grouping (2026-12-20)
+
+Branch: `polish/home-analytics`. No migration, dependency change, commit, or deployment.
+
+- Added private `/analytics`, linked from navigation between Library and Settings, from Home (“View analytics”), and from Settings → Analytics. Home remains at `/home` and remains the default sign-in destination. Signed-out `/analytics` returns through sign-in to `/analytics`.
+- Added `GET /api/v1/activity/books`, owner-scoped, `Cache-Control: private, no-store`. Completed books follow the library rule `percentComplete >= 100`. Saved PDF progress sums clamped `furthestPosition.page` for PDFs with valid totals. EPUB shows saved percentage only. Missing totals show “Progress unavailable”.
+- Heatmap is a Monday-first calendar with month and weekday labels. Today comes from the server’s account-timezone date, including on the public showcase where the heatmap end date is used. Arrow keys move focus, one cell is a tab stop, and “Choose a day” provides a date input. Labels distinguish no reading and less than one minute.
+- Impossible calendar dates return 400 `INVALID_DATE` on private and public day-detail routes. The public sharing gate still runs first.
+- Settings order: Account, Reading, Analytics, Appearance, Devices, Integrations, Danger zone. Timezone controls moved into Analytics, include the saved timezone even outside the fallback list, preserve a failed choice, and offer retry. Timezone changes invalidate the summary and all cached day details.
+- Existing public activity sharing is preserved. Its settings copy says completed-book and saved-progress analytics remain private. New analytics fields are absent from public activity responses.
+- Progress saves, paper logs, uploads, renames, and deletions invalidate book analytics as applicable.
+- Automated checks: typecheck, lint, production build, API unit tests, web unit tests, and Playwright. Database-backed integration tests in `apps/api/tests/database-integration.test.ts` are skipped because no isolated `TEST_DATABASE_URL` is configured; they refuse to run against the application database.
+- `npm audit` still reports 6 advisories (1 moderate, 5 high) whose fixes require deferred major changes to `epubjs`, `prisma`, and `happy-dom`. No forced fix was applied.
+- Module-format warnings remain for `oxlint.config.ts` and `apps/web/vitest.config.ts`. Removing them would require changing module configuration more broadly, including the suggested root `"type": "module"`, so they are documented and left unchanged.
+- Unverified: signed-in use against real account data and real books, live public sharing changes, physical touchscreen interaction, and physical Escape in native fullscreen. Deployment configuration remains separate.
+- The broader visual redesign remains a later discussion.
+
 
 ### D109 repair verification (2026-12-20)
 

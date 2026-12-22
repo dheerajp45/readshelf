@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { AccountPanel } from "@/components/settings/account-panel";
+import { AnalyticsPanel } from "@/components/settings/analytics-panel";
 import { AppearancePanel } from "@/components/settings/appearance-panel";
 import { DeleteAccountDialog } from "@/components/settings/delete-account-dialog";
 import { DevicesPanel } from "@/components/settings/devices-panel";
@@ -20,6 +21,7 @@ import { cn } from "@/lib/utils";
 const SECTIONS = [
   { id: "settings-account", label: "Account" },
   { id: "settings-reading", label: "Reading" },
+  { id: "settings-analytics", label: "Analytics" },
   { id: "settings-appearance", label: "Appearance" },
   { id: "settings-devices", label: "Devices" },
   { id: "settings-integrations", label: "Integrations" },
@@ -176,6 +178,14 @@ export function SettingsView() {
             description="Defaults used when a reflowable book opens. Changes you make inside a book apply immediately and are remembered for that book, overriding these defaults. Fixed-page PDFs keep their own layout and zoom."
           >
             <ReadingPanel />
+          </SettingsSection>
+
+          <SettingsSection
+            id="settings-analytics"
+            title="Analytics"
+            description="Your timezone determines reading days, weekly totals, and streaks."
+          >
+            <AnalyticsPanel />
           </SettingsSection>
 
           <SettingsSection

@@ -15,9 +15,11 @@ import {
   sessionToInterval,
 } from "../services/reading-activity.js";
 import type { DaySeconds } from "../services/reading-activity.js";
+import { buildActivityBooks } from "../services/reading-analytics.js";
 import {
   addCalendarDays,
   calendarDateInZone,
+  isValidCalendarDate,
   isValidTimeZone,
   listCalendarDays,
   normalizeTimeZone,
@@ -155,8 +157,8 @@ activityRouter.get("/summary", async (req, res) => {
 activityRouter.get("/days/:date", async (req, res) => {
   const user = currentUser(req);
   const parsed = dayParam.safeParse(String(req.params.date ?? ""));
-  if (!parsed.success) {
-    throw new AppError(400, "INVALID_DATE", "Use a calendar date like 2026-01-15.");
+  if (!parsed.success || !isValidCalendarDate(parsed.data)) {
+    throw new AppError(400, "INVALID_DATE", "Use a valid calendar date like 2026-01-15.");
   }
   const date = parsed.data;
   const account = await loadUserActivityContext(user.id);
@@ -194,6 +196,32 @@ activityRouter.get("/days/:date", async (req, res) => {
       };
     }),
   });
+});
+
+/** GET /activity/books — private saved book progress (D110). */
+activityRouter.get("/books", async (req, res) => {
+  const user = currentUser(req);
+  const books = await prisma.book.findMany({
+    where: { userId: user.id },
+    select: {
+      id: true,
+      title: true,
+      author: true,
+      format: true,
+      totalPages: true,
+      totalChars: true,
+      progress: {
+        select: {
+          userId: true,
+          furthestPosition: true,
+          percentComplete: true,
+        },
+      },
+    },
+  });
+
+  res.setHeader("Cache-Control", "private, no-store");
+  res.json(buildActivityBooks(user.id, books));
 });
 
 /** GET /activity/settings */

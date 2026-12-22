@@ -1408,6 +1408,26 @@ Format:
 
 ---
 
+## D110 — Private Analytics page, heatmap repairs, and Settings analytics section
+
+- **Status:** approved by human via implementation plan, 2026-12-20.
+- **Navigation:** Keep `/home` as the default sign-in destination and keep its reading summary, streaks, heatmap, and day detail. Add a separate `/analytics` page. Navigation order: Home, Library, Analytics, Settings. Analytics is protected and is an allowed sign-in return destination. Analytics is excluded from search indexing.
+- **Analytics contents:** reading time today, this Monday–Sunday week, and all time; current and longest streak; books complete; saved PDF progress; the last 365 days heatmap with day breakdown; and a book progress list.
+- **Metric meanings:**
+  - Completed books: books currently classified complete by the library rule, stored `percentComplete >= 100`. This is a current count, not a historical completion counter.
+  - Saved PDF progress: saved `furthestPosition.page`, clamped to `0…totalPages`, summed across current PDFs with valid extracted totals. The heading is “Saved PDF progress”.
+  - EPUB progress: the stored completion percentage, bounded to 0–100. No EPUB page count is invented.
+  - Missing or invalid extracted totals show “Progress unavailable” and are excluded from PDF aggregate totals.
+  - Deleted books are excluded. An explicit backward Save can reduce these totals (D108).
+  - Progress reflects the saved place. It does not count every page visited or reread.
+- **Privacy:** `GET /api/v1/activity/books` requires a session, is owner-scoped, and sends `Cache-Control: private, no-store`. Completed-book and saved-progress analytics are private and are not added to public showcase responses.
+- **Public activity:** existing optional public reading-activity sharing continues unchanged, including accounts that already opted in. Sharing stays off by default and still requires the showcase to be enabled.
+- **Heatmap:** Monday-first weeks, account timezone for today, keyboard navigation with one tab stop, a labeled date input, and readable labels including activity below one minute. Private and public day-detail routes reject impossible calendar dates with `INVALID_DATE`.
+- **Settings:** section order is Account, Reading, Analytics, Appearance, Devices, Integrations, Danger zone. Timezone controls move to Analytics. This pass changes grouping and functional behavior; the broader visual redesign remains separate.
+- **Data:** no migration and no new dependency.
+
+---
+
 ## Pending decisions (not locked)
 
 Reader implementation authorization (2026-12-10, D105): the owner supplied `Downloads/reader.html`, requested its implementation, and then requested completion and corrections. Adopt its compact reader chrome, single auxiliary panel, restrained annotation rows, display controls, current/furthest progress footer, and mobile reader tools. Keep real PDF.js/epub.js rendering, existing API contracts and Read/Skim semantics. The reference's demo controls, invented book content, and simulated saves are excluded from production. Fit width/page is included in this approved reader slice. No commit or deployment requested.

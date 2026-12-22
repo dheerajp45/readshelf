@@ -1594,6 +1594,7 @@ export function ReaderShell({ bookId }: { bookId: string }) {
           setLivePosition(progress.currentPosition);
           void queryClient.invalidateQueries({ queryKey: ["activity-summary"] });
           void queryClient.invalidateQueries({ queryKey: ["activity-day"] });
+          void queryClient.invalidateQueries({ queryKey: ["activity-books"] });
         }}
       />
 
