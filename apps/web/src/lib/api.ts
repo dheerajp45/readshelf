@@ -79,6 +79,8 @@ export type Book = {
   byteSize: number;
   totalPages: number | null;
   totalChars: number | null;
+  /** Pages in the owner's paper copy, for logging by its page numbers (D114) */
+  paperPages?: number | null;
   /** 0–100 from furthest progress; 0 when never opened */
   percentComplete?: number;
   /** Last server-saved place and its update time, supplied by the library endpoint. */

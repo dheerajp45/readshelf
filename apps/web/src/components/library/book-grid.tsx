@@ -5,9 +5,9 @@ import Link from "next/link";
 import {
   BookOpen,
   Check,
+  ClockPlus,
   Download,
   MoreVertical,
-  NotebookPen,
   Pencil,
   Trash2,
   Upload,
@@ -28,7 +28,6 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Progress } from "@/components/ui/progress";
@@ -98,7 +97,7 @@ export function BookGrid({ books, onUpload, canUpload, view = "grid" }: Props) {
         <div className="overflow-hidden rounded-r5-lg border border-r5-border bg-r5-surface">
           <div
             aria-hidden="true"
-            className="hidden h-9 grid-cols-[minmax(0,1fr)_140px_180px_120px_44px] items-center gap-4 px-4 text-[12px] font-medium text-r5-fg-muted md:grid"
+            className="hidden h-9 grid-cols-[minmax(0,1fr)_120px_170px_110px_84px] items-center gap-4 px-4 text-[12px] font-medium text-r5-fg-muted md:grid"
           >
             <span>Title</span>
             <span>Format</span>
@@ -170,6 +169,7 @@ function BookGridItem({
 
   return (
     <li className="min-w-0">
+      <div className="relative">
       <Link
         href={`/read/${book.id}`}
         aria-label={`Read ${book.title}`}
@@ -177,6 +177,12 @@ function BookGridItem({
       >
         <BookCover book={book} size="grid" />
       </Link>
+      <LogButton
+        book={book}
+        onLog={onLog}
+        className="absolute right-2 bottom-2 bg-r5-raised/95 text-r5-fg shadow-r5-raised hover:bg-r5-raised"
+      />
+      </div>
       <div className="mt-2.5 flex min-w-0 items-start gap-1">
         <div className="min-w-0 flex-1">
           <h3>
@@ -249,7 +255,7 @@ function BookListItem({
 
   return (
     <li className="min-w-0 px-3 py-3 transition-colors duration-150 hover:bg-r5-muted/35 md:px-4 md:py-2.5">
-      <div className="flex min-w-0 items-center gap-3 md:grid md:min-h-12 md:grid-cols-[minmax(0,1fr)_140px_180px_120px_44px] md:gap-4">
+      <div className="flex min-w-0 items-center gap-3 md:grid md:min-h-12 md:grid-cols-[minmax(0,1fr)_120px_170px_110px_84px] md:gap-4">
         {/* Title + cover thumbnail */}
         <div className="flex min-w-0 flex-1 items-center gap-3">
           <Link
@@ -334,13 +340,41 @@ function BookListItem({
         </div>
 
         {/* More actions */}
-        <div className="flex shrink-0 justify-end">
+        <div className="flex shrink-0 items-center justify-end gap-1">
+          <LogButton book={book} onLog={onLog} />
           <BookMenu book={book} onEdit={onEdit} onDelete={onDelete} onLog={onLog} />
         </div>
       </div>
     </li>
   );
 }
+
+/** One-tap offline log on every book (D114). */
+function LogButton({
+  book,
+  onLog,
+  className,
+}: {
+  book: Book;
+  onLog: () => void;
+  className?: string;
+}) {
+  return (
+    <Button
+      variant="ghost"
+      size="icon-sm"
+      aria-label={`Log reading for ${book.title}`}
+      title="Log reading"
+      onClick={onLog}
+      className={cn("size-9 shrink-0 rounded-full! max-md:size-11", className)}
+    >
+      <ClockPlus strokeWidth={1.75} />
+    </Button>
+  );
+}
+
+const TILE =
+  "flex min-h-[76px] flex-col items-center justify-center gap-1.5 rounded-[18px] px-2 text-[14px] font-medium transition-colors duration-150";
 
 function BookMenu({
   book,
@@ -373,7 +407,7 @@ function BookMenu({
       size="icon-sm"
       aria-label={`Options for ${book.title}`}
       className={cn(
-        "relative size-7 shrink-0 rounded-r5-md text-r5-fg-muted hover:text-r5-fg max-md:size-11",
+        "relative size-8 shrink-0 rounded-full! text-r5-fg-muted hover:text-r5-fg max-md:size-11",
         className,
       )}
     >
@@ -392,13 +426,14 @@ function BookMenu({
               {book.author || "Unknown author"}
             </SheetDescription>
           </SheetHeader>
-          <div className="flex flex-col pb-2">
+          <div className="flex flex-col px-1 pb-2">
+            <div className="mb-2 grid grid-cols-2 gap-2">
             <Link
               href={`/read/${book.id}`}
               onClick={() => setSheetOpen(false)}
-              className="flex min-h-11 items-center gap-3 rounded-r5-md px-3 text-[15px] font-medium text-r5-fg transition-colors duration-150 active:bg-r5-muted"
+              className={cn(TILE, "bg-r5-accent text-r5-on-accent active:bg-r5-accent-hover")}
             >
-              <BookOpen className="size-4 shrink-0 text-r5-fg-muted" strokeWidth={1.75} />
+              <BookOpen className="size-5" strokeWidth={1.75} />
               Read
             </Link>
             <button
@@ -407,18 +442,19 @@ function BookMenu({
                 setSheetOpen(false);
                 onLog();
               }}
-              className="flex min-h-11 items-center gap-3 rounded-r5-md px-3 text-left text-[15px] font-medium text-r5-fg transition-colors duration-150 active:bg-r5-muted"
+              className={cn(TILE, "bg-r5-muted text-r5-fg active:bg-r5-border/70")}
             >
-              <NotebookPen className="size-4 shrink-0 text-r5-fg-muted" strokeWidth={1.75} />
-              Log paper reading
+              <ClockPlus className="size-5" strokeWidth={1.75} />
+              Log reading
             </button>
+            </div>
             <button
               type="button"
               onClick={() => {
                 setSheetOpen(false);
                 onEdit();
               }}
-              className="flex min-h-11 items-center gap-3 rounded-r5-md px-3 text-left text-[15px] font-medium text-r5-fg transition-colors duration-150 active:bg-r5-muted"
+              className="flex min-h-12 items-center gap-3 rounded-[16px] px-3 text-left text-[15px] font-medium text-r5-fg transition-colors duration-150 active:bg-r5-muted"
             >
               <Pencil className="size-4 shrink-0 text-r5-fg-muted" strokeWidth={1.75} />
               Edit details
@@ -429,19 +465,18 @@ function BookMenu({
                 setSheetOpen(false);
                 void download();
               }}
-              className="flex min-h-11 items-center gap-3 rounded-r5-md px-3 text-left text-[15px] font-medium text-r5-fg transition-colors duration-150 active:bg-r5-muted"
+              className="flex min-h-12 items-center gap-3 rounded-[16px] px-3 text-left text-[15px] font-medium text-r5-fg transition-colors duration-150 active:bg-r5-muted"
             >
               <Download className="size-4 shrink-0 text-r5-fg-muted" strokeWidth={1.75} />
               Download file
             </button>
-            <div className="my-1.5 h-px bg-r5-border" />
             <button
               type="button"
               onClick={() => {
                 setSheetOpen(false);
                 onDelete();
               }}
-              className="flex min-h-11 items-center gap-3 rounded-r5-md px-3 text-left text-[15px] font-medium text-r5-danger transition-colors duration-150 active:bg-r5-danger-soft"
+              className="flex min-h-12 items-center gap-3 rounded-[16px] px-3 text-left text-[15px] font-medium text-r5-danger transition-colors duration-150 active:bg-r5-danger-soft"
             >
               <Trash2 className="size-4 shrink-0" strokeWidth={1.75} />
               Delete
@@ -455,22 +490,32 @@ function BookMenu({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-[220px]">
-        <DropdownMenuItem asChild>
-          <Link href={`/read/${book.id}`}>
-            <BookOpen strokeWidth={1.75} /> Read
-          </Link>
-        </DropdownMenuItem>
-        <DropdownMenuItem onSelect={onLog}>
-          <NotebookPen strokeWidth={1.75} /> Log paper reading
-        </DropdownMenuItem>
+      <DropdownMenuContent align="end" className="w-[248px] rounded-[24px] p-2">
+        <div className="mb-1.5 grid grid-cols-2 gap-1.5">
+          <DropdownMenuItem
+            asChild
+            className={cn(
+              TILE,
+              "bg-r5-accent text-r5-on-accent focus:bg-r5-accent-hover focus:text-r5-on-accent",
+            )}
+          >
+            <Link href={`/read/${book.id}`}>
+              <BookOpen className="size-5" strokeWidth={1.75} /> Read
+            </Link>
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            onSelect={onLog}
+            className={cn(TILE, "bg-r5-muted focus:bg-r5-border/70")}
+          >
+            <ClockPlus className="size-5" strokeWidth={1.75} /> Log reading
+          </DropdownMenuItem>
+        </div>
         <DropdownMenuItem onSelect={onEdit}>
           <Pencil strokeWidth={1.75} /> Edit details
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={() => void download()}>
           <Download strokeWidth={1.75} /> Download file
         </DropdownMenuItem>
-        <DropdownMenuSeparator />
         <DropdownMenuItem variant="destructive" onSelect={onDelete}>
           <Trash2 strokeWidth={1.75} /> Delete
         </DropdownMenuItem>

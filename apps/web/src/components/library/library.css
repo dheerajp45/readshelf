@@ -183,3 +183,8 @@
     transform: none;
   }
 }
+
+/* Keep the author clear of the log button in the cover corner (D114) */
+.library-grid .r5-cover-author {
+  padding-right: 36px;
+}

@@ -9,6 +9,8 @@ import { mockReader } from "./reader-fixtures";
 test.use({ timezoneId: "America/Los_Angeles" });
 const ACCOUNT_TZ = "Pacific/Kiritimati";
 
+const PAGE = /^Page you reached$/;
+
 const todayIn = (timeZone: string) =>
   new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(
     new Date(),
@@ -21,6 +23,8 @@ const daysBefore = (date: string, days: number) => {
 type OfflineLogBody = {
   page?: number;
   percent?: number;
+  paperPage?: number;
+  paperPages?: number;
   minutes: number | null;
   note: string | null;
   date: string;
@@ -89,7 +93,13 @@ async function mockLibrary(context: BrowserContext) {
       sameSite: "Lax",
     },
   ]);
-  const state = { books: libraryBooks(), logs: [] as Array<{ id: string; body: OfflineLogBody }>, bookFetches: 0 };
+  const state = {
+    books: libraryBooks(),
+    logs: [] as Array<{ id: string; body: OfflineLogBody }>,
+    past: [] as Array<Record<string, unknown> & { id: string }>,
+    patches: [] as Array<unknown>,
+    bookFetches: 0,
+  };
   await context.route(/\/api\//, async (route) => {
     const request = route.request();
     const path = new URL(request.url()).pathname;
@@ -123,6 +133,28 @@ async function mockLibrary(context: BrowserContext) {
       state.bookFetches++;
       return respond({ books: state.books });
     }
+    const past = /^\/api\/v1\/books\/([^/]+)\/offline-logs(?:\/([^/]+))?$/.exec(path);
+    if (past) {
+      const book = state.books.find((b) => b.id === past[1])!;
+      if (request.method() === "DELETE") {
+        state.past = state.past.filter((log) => log.id !== past[2]);
+        return respond({ progress: null });
+      }
+      if (request.method() === "PATCH") {
+        const body = request.postDataJSON() as Record<string, unknown>;
+        state.patches.push(body);
+        state.past = state.past.map((log) => (log.id === past[2] ? { ...log, ...body } : log));
+        return respond({
+          progress: {
+            currentPosition: book.currentPosition,
+            furthestPosition: book.currentPosition,
+            percentComplete: book.percentComplete,
+            updatedAt: book.progressUpdatedAt,
+          },
+        });
+      }
+      return respond({ paperPages: book.paperPages ?? null, logs: state.past });
+    }
     const offline = /^\/api\/v1\/books\/([^/]+)\/offline-log$/.exec(path);
     if (offline && request.method() === "POST") {
       const id = offline[1]!;
@@ -130,6 +162,11 @@ async function mockLibrary(context: BrowserContext) {
       state.logs.push({ id, body });
       const book = state.books.find((b) => b.id === id)!;
       const current = book.currentPosition as { page?: number; spineIndex?: number; charOffset?: number };
+      if (body.paperPage) {
+        body.percent = undefined;
+        book.paperPages = body.paperPages;
+      }
+      const sent = body.percent ?? (body.paperPage ? (body.paperPage / body.paperPages!) * 100 : 0);
       let logged: Record<string, number>;
       let behind: boolean;
       let loggedPercent: number;
@@ -138,10 +175,10 @@ async function mockLibrary(context: BrowserContext) {
         behind = body.page! < current.page!;
         loggedPercent = (body.page! / book.totalPages!) * 100;
       } else {
-        const chars = Math.round((body.percent! / 100) * 1000);
+        const chars = Math.round((sent / 100) * 1000);
         logged = chars >= 500 ? { spineIndex: 1, charOffset: chars - 500 } : { spineIndex: 0, charOffset: chars };
-        behind = body.percent! < 50;
-        loggedPercent = body.percent!;
+        behind = sent < 50;
+        loggedPercent = sent;
       }
       const moved = !behind || body.moveCurrentBack;
       book.currentPosition = moved ? logged : book.currentPosition;
@@ -188,28 +225,32 @@ test("Library desktop menu logs paper reading and refreshes the shelf", async ({
   await expect(card).toContainText("50%");
 
   await page.getByRole("button", { name: "Options for The Timeless Way of Building" }).click();
-  await page.getByRole("menuitem", { name: "Log paper reading" }).click();
+  await page.getByRole("menuitem", { name: "Log reading" }).click();
   const dialog = logDialog(page);
   await expect(dialog).toBeVisible();
-  await expect(dialog).toContainText("paper copy");
+  await expect(dialog).toContainText("Where did you stop?");
   // Starts from the saved place, and today in the account timezone (not the browser's)
-  await expect(dialog.getByLabel(/Page you reached/)).toHaveValue("100");
+  await expect(dialog.getByLabel(PAGE)).toHaveValue("100");
   const today = todayIn(ACCOUNT_TZ);
+  await expect(dialog.getByRole("button", { name: "Today" })).toHaveAttribute("aria-pressed", "true");
+  await dialog.getByRole("button", { name: "Pick a day" }).click();
   await expect(dialog.getByLabel("Date read")).toHaveValue(today);
   await expect(dialog.getByLabel("Date read")).toHaveAttribute("max", today);
 
   // Behind the current page → the unticked move-back choice appears (D091)
-  await dialog.getByLabel(/Page you reached/).fill("40");
+  await dialog.getByLabel(PAGE).fill("40");
   await expect(dialog.getByRole("checkbox")).not.toBeChecked();
   await expect(dialog).toContainText("Also move my reading position back to page 40");
   // Ahead → no choice needed
-  await dialog.getByLabel(/Page you reached/).fill("150");
+  await dialog.getByLabel(PAGE).fill("150");
   await expect(dialog.getByRole("checkbox")).toHaveCount(0);
 
   const yesterday = daysBefore(today, 1);
-  await dialog.getByLabel("Date read").fill(yesterday);
-  await dialog.getByLabel("Minutes read (optional)").fill("25");
-  await dialog.getByLabel("Note (optional)").fill("Train ride");
+  await dialog.getByRole("button", { name: "Yesterday" }).click();
+  await dialog.getByRole("button", { name: "Other" }).click();
+  await dialog.getByLabel("Minutes read").fill("25");
+  await dialog.getByRole("button", { name: "Add note" }).click();
+  await dialog.getByLabel("Note", { exact: true }).fill("Train ride");
   const fetchesBefore = state.bookFetches;
   await dialog.getByRole("button", { name: "Save log" }).click();
 
@@ -226,9 +267,9 @@ test("Library desktop menu logs paper reading and refreshes the shelf", async ({
 
   // Reopening starts from the new saved place
   await page.getByRole("button", { name: "Options for The Timeless Way of Building" }).click();
-  await page.getByRole("menuitem", { name: "Log paper reading" }).click();
-  await expect(logDialog(page).getByLabel(/Page you reached/)).toHaveValue("150");
-  await expect(logDialog(page).getByLabel("Minutes read (optional)")).toHaveValue("");
+  await page.getByRole("menuitem", { name: "Log reading" }).click();
+  await expect(logDialog(page).getByLabel(PAGE)).toHaveValue("150");
+  await expect(logDialog(page).getByRole("button", { name: "Other" })).toHaveAttribute("aria-pressed", "false");
 });
 
 for (const theme of ["light", "dark"] as const) {
@@ -239,7 +280,7 @@ for (const theme of ["light", "dark"] as const) {
     await page.goto("/library");
 
     await page.getByRole("button", { name: "Options for Invisible Cities" }).click();
-    await page.getByRole("button", { name: "Log paper reading" }).click();
+    await page.getByRole("button", { name: "Log reading", exact: true }).click();
     const dialog = logDialog(page);
     await expect(dialog).toBeVisible();
     // The sheet is gone and the dialog stays open and usable
@@ -247,7 +288,10 @@ for (const theme of ["light", "dark"] as const) {
     const box = await dialog.boundingBox();
     expect(box && box.x >= 0 && box.x + box.width <= 375).toBe(true);
 
-    const percent = dialog.getByLabel("Percent of the book you reached");
+    // First EPUB log asks for the paper copy's page count once; percent stays available
+    await expect(dialog).toContainText("How many pages does your paper copy have?");
+    await dialog.getByRole("button", { name: "I don't know, use percent" }).click();
+    const percent = dialog.getByLabel("Percent you reached", { exact: true });
     await expect(percent).toHaveValue("50");
     await percent.fill("30");
     await expect(dialog).toContainText("Also move my reading position back to 30%");
@@ -303,12 +347,13 @@ test("Reader desktop menu logs paper reading and moves to the logged page", asyn
   await expect(page.locator('.pdf-page[data-page="2"] canvas')).toHaveCount(1, { timeout: 20_000 });
 
   await page.getByRole("button", { name: "More reading actions" }).click();
-  await page.getByRole("menuitem", { name: "Log paper reading…" }).click();
+  await page.getByRole("menuitem", { name: "Log reading" }).click();
   const dialog = logDialog(page);
   await expect(dialog).toBeVisible();
-  await expect(dialog.getByLabel(/Page you reached/)).toHaveValue("2");
-  await dialog.getByLabel(/Page you reached/).fill("3");
-  await dialog.getByLabel("Minutes read (optional)").fill("10");
+  await expect(dialog.getByLabel(PAGE)).toHaveValue("2");
+  await dialog.getByLabel(PAGE).fill("3");
+  await dialog.getByRole("button", { name: "Other" }).click();
+  await dialog.getByLabel("Minutes read").fill("10");
   await dialog.getByRole("button", { name: "Save log" }).click();
 
   await expect(dialog).toBeHidden();
@@ -330,14 +375,15 @@ test("Reader mobile tools log a page behind without moving back", async ({ page,
   await expect(page.locator('.pdf-page[data-page="2"] canvas')).toHaveCount(1, { timeout: 20_000 });
 
   await page.getByRole("button", { name: "Open reader tools" }).click();
-  await page.getByRole("menuitem", { name: "Log paper reading…" }).click();
+  await page.getByRole("menuitem", { name: "Log reading" }).click();
   const dialog = logDialog(page);
   await expect(dialog).toBeVisible();
-  await expect(dialog.getByLabel(/Page you reached/)).toHaveValue("2");
-  await dialog.getByLabel(/Page you reached/).fill("1");
+  await expect(dialog.getByLabel(PAGE)).toHaveValue("2");
+  await dialog.getByLabel(PAGE).fill("1");
   await expect(dialog).toContainText("Also move my reading position back to page 1");
   await expect(dialog.getByRole("checkbox")).not.toBeChecked();
-  await dialog.getByLabel("Minutes read (optional)").fill("15");
+  await dialog.getByRole("button", { name: "Other" }).click();
+  await dialog.getByLabel("Minutes read").fill("15");
   await dialog.getByRole("button", { name: "Save log" }).click();
 
   await expect(dialog).toBeHidden();
@@ -372,9 +418,9 @@ for (const scenario of ["inside the auto-save debounce", "after a failed auto-sa
     }
 
     await page.getByRole("button", { name: "More reading actions" }).click();
-    await page.getByRole("menuitem", { name: "Log paper reading…" }).click();
+    await page.getByRole("menuitem", { name: "Log reading" }).click();
     const dialog = logDialog(page);
-    await dialog.getByLabel(/Page you reached/).fill("2");
+    await dialog.getByLabel(PAGE).fill("2");
     await expect(dialog.getByRole("checkbox")).not.toBeChecked();
     if (scenario === "after a failed auto-save") {
       state.failProgress = false;
@@ -392,3 +438,121 @@ for (const scenario of ["inside the auto-save debounce", "after a failed auto-sa
     await expect(place).toContainText("Page 3 / 3");
   });
 }
+
+const SHELF = (page: Page, title: string) =>
+  page.getByRole("list", { name: "Books" }).locator(":scope > li").filter({ hasText: title });
+
+test("EPUB logs use the paper copy's page numbers and remember the count", async ({ page, context }) => {
+  const state = await mockLibrary(context);
+  await page.goto("/library");
+  await page.getByRole("button", { name: "Log reading for Invisible Cities" }).click();
+  const dialog = logDialog(page);
+  await dialog.getByLabel("Pages in your paper copy").fill("300");
+  await dialog.getByRole("button", { name: "Continue" }).click();
+  // Saved place is 50% of the book
+  await expect(dialog.getByLabel(PAGE)).toHaveValue("150");
+  await dialog.getByLabel(PAGE).fill("301");
+  await expect(dialog).toContainText("Choose a number from 1 to 300.");
+  await expect(dialog.getByRole("button", { name: "Save log" })).toBeDisabled();
+  await dialog.getByRole("slider").fill("240");
+  await expect(dialog.getByLabel(PAGE)).toHaveValue("240");
+  await dialog.getByRole("button", { name: "30 min" }).click();
+  await dialog.getByRole("button", { name: "Save log" }).click();
+  await expect(dialog).toBeHidden();
+  expect(state.logs[0]!.body).toMatchObject({ paperPage: 240, paperPages: 300, minutes: 30 });
+  await expect(page.getByText("Logged 30 min of reading. Your place is now page 240.")).toBeVisible();
+
+  // The count is remembered, and Finished jumps to the last page
+  await page.getByRole("button", { name: "Log reading for Invisible Cities" }).click();
+  await expect(logDialog(page).getByLabel(PAGE)).toHaveValue("240");
+  await logDialog(page).getByRole("button", { name: "Finished the book" }).click();
+  await logDialog(page).getByRole("button", { name: "Save log" }).click();
+  await expect(SHELF(page, "Invisible Cities")).toContainText("Finished");
+});
+
+test("Past logs can be edited and deleted", async ({ page, context }) => {
+  const state = await mockLibrary(context);
+  const today = todayIn(ACCOUNT_TZ);
+  state.past = [
+    { id: "log-a", date: today, minutes: 30, note: "On the bus", page: 100, paperPage: null, percent: 50 },
+    { id: "log-b", date: daysBefore(today, 1), minutes: null, note: null, page: 80, paperPage: null, percent: 40 },
+  ];
+  await page.goto("/library");
+  await page.getByRole("button", { name: "Log reading for The Timeless Way of Building" }).click();
+  await page.getByRole("button", { name: "Past logs (2)" }).click();
+  const past = page.getByRole("dialog", { name: "Past logs" });
+  await expect(past).toContainText("On the bus");
+
+  await past.getByRole("button", { name: "Edit Page 100, Today, 30 min" }).click();
+  const edit = page.getByRole("dialog", { name: "Edit log" });
+  await expect(edit.getByLabel(PAGE)).toHaveValue("100");
+  await edit.getByLabel(PAGE).fill("90");
+  await edit.getByRole("button", { name: "45 min" }).click();
+  await edit.getByRole("button", { name: "Save changes" }).click();
+  await expect(past).toContainText("Page 90");
+  expect(state.patches).toEqual([{ page: 90, minutes: 45, note: "On the bus", date: today }]);
+
+  await past.getByRole("button", { name: "Delete Page 80, Yesterday" }).click();
+  await past.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(past).not.toContainText("Page 80");
+  expect(state.past.map((log) => log.id)).toEqual(["log-a"]);
+});
+
+test("Home starts an offline timer that survives a reload and logs its minutes", async ({ page, context }) => {
+  const state = await mockLibrary(context);
+  await page.setViewportSize({ width: 375, height: 800 });
+  await page.goto("/home");
+  await page.getByRole("button", { name: "Start offline reading" }).click();
+  const picker = page.getByRole("dialog", { name: "Start offline reading" });
+  await expect(picker.getByRole("button", { name: "Start timer" })).toBeDisabled();
+  await expect(picker.getByRole("button", { name: "Upload a new book" })).toBeEnabled();
+  await picker.getByRole("button", { name: /The Timeless Way of Building/ }).click();
+  await picker.getByRole("button", { name: "Start timer" }).click();
+
+  const bar = page.getByRole("region", { name: "Offline reading timer" });
+  await expect(bar).toContainText("The Timeless Way of Building");
+  await expect(page.getByRole("button", { name: "Start offline reading" })).toHaveCount(0);
+  // Pretend it started 32 minutes ago, then reload on another page
+  await page.evaluate(() => {
+    const timer = JSON.parse(localStorage.getItem("readshelf:offline-timer")!) as { startedAt: number };
+    localStorage.setItem(
+      "readshelf:offline-timer",
+      JSON.stringify({ ...timer, startedAt: Date.now() - 32 * 60_000 }),
+    );
+  });
+  await page.goto("/library");
+  // The Next.js dev badge sits over the dialog's corner in development only
+  await page.addStyleTag({ content: "nextjs-portal { display: none }" });
+  await expect(bar).toContainText("32:0");
+  const box = (await bar.boundingBox())!;
+  const dock = (await page.getByRole("navigation", { name: "Main" }).last().boundingBox())!;
+  expect(box.y + box.height).toBeLessThanOrEqual(dock.y);
+
+  await bar.getByRole("button", { name: "Stop" }).click();
+  const dialog = logDialog(page);
+  await expect(dialog.getByLabel("Minutes read")).toHaveValue("32");
+  await dialog.getByRole("button", { name: "Keep reading" }).click();
+  await expect(bar).toBeVisible();
+  await bar.getByRole("button", { name: "Stop" }).click();
+  await dialog.getByLabel(PAGE).fill("120");
+  await dialog.getByRole("button", { name: "Save log" }).click();
+  await expect(bar).toHaveCount(0);
+  expect(state.logs[0]!.body).toMatchObject({ page: 120, minutes: 32 });
+});
+
+test("The chooser logs a finished session and opens upload", async ({ page, context }) => {
+  await mockLibrary(context);
+  await page.goto("/home");
+  await page.getByRole("button", { name: "Start offline reading" }).click();
+  const picker = page.getByRole("dialog", { name: "Start offline reading" });
+  await picker.getByRole("button", { name: /The Timeless Way of Building/ }).click();
+  await picker.getByRole("button", { name: "I already read, log it" }).click();
+  await expect(logDialog(page).getByLabel(PAGE)).toHaveValue("100");
+  await page.keyboard.press("Escape");
+
+  await page.getByRole("button", { name: "Start offline reading" }).click();
+  await picker.getByRole("button", { name: "Upload a new book" }).click();
+  await expect(page.getByRole("dialog", { name: /Upload/ })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(picker).toBeVisible();
+});

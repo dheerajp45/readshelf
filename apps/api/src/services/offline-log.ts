@@ -5,7 +5,7 @@
 
 import { AppError } from "../errors.js";
 import { epubPercentToPosition, isBehind } from "./epub-position.js";
-import { maxPosition, percentFromFurthest } from "./progress.js";
+import { comparePositions, isPdfPosition, maxPosition, percentFromFurthest } from "./progress.js";
 import type { ProgressPosition } from "./progress.js";
 import { calendarDateInZone, isValidCalendarDate, zonedDayBounds } from "./timezone.js";
 
@@ -19,8 +19,16 @@ export type OfflineLogBook = {
 /** PDF page or EPUB overall % → the comparable stored position (D021, D084). */
 export function offlineLogPosition(
   book: OfflineLogBook,
-  input: { page?: number | null; percent?: number | null },
+  input: {
+    page?: number | null;
+    percent?: number | null;
+    paperPage?: number | null;
+    paperPages?: number | null;
+  },
 ): ProgressPosition {
+  if (input.paperPage !== null && input.paperPage !== undefined) {
+    return paperPagePosition(book, input.paperPage, input.paperPages ?? null);
+  }
   if (book.format === "pdf") {
     if (input.page === null || input.page === undefined) {
       throw new AppError(400, "VALIDATION_ERROR", "PDF logs need a page number.");
@@ -106,3 +114,78 @@ export function resolveOfflineLoggedAt(args: {
   return now;
 }
 
+
+/** Page in the owner's paper copy → the same share of this file (D114). */
+function paperPagePosition(
+  book: OfflineLogBook,
+  paperPage: number,
+  paperPages: number | null,
+): ProgressPosition {
+  if (!paperPages) {
+    throw new AppError(400, "VALIDATION_ERROR", "Add how many pages your paper copy has.");
+  }
+  if (paperPage > paperPages) {
+    throw new AppError(400, "VALIDATION_ERROR", `Page must be between 1 and ${paperPages}.`);
+  }
+  const share = paperPage / paperPages;
+  if (book.format === "epub") {
+    return epubPercentToPosition(share * 100, book.spineCharCounts, book.totalChars);
+  }
+  if (!book.totalPages) {
+    throw new AppError(400, "VALIDATION_ERROR", "This PDF has no page count, so log its own page number.");
+  }
+  return { page: Math.max(1, Math.round(share * book.totalPages)) };
+}
+
+/** Stored when a log was the first progress a book ever had. */
+export const NO_PREVIOUS_PLACE = { none: true } as const;
+export type PreviousPlace = ProgressPosition | typeof NO_PREVIOUS_PLACE | null;
+
+export type UndoResult =
+  | { kind: "unchanged" }
+  /** The log was the book's only progress: it goes back to "not started". */
+  | { kind: "clear" }
+  | { kind: "restore"; current: ProgressPosition; furthest: ProgressPosition; percentComplete: number };
+
+/**
+ * Take a log's effect back out of the saved progress (D114). Only undoes a place that is still
+ * exactly where this log put it: reading since then, or an older log with no memory, is left alone.
+ */
+export function undoOfflineLog(args: {
+  book: OfflineLogBook;
+  logged: ProgressPosition;
+  previousCurrent: PreviousPlace;
+  previousFurthest: PreviousPlace;
+  current: ProgressPosition;
+  furthest: ProgressPosition;
+}): UndoResult {
+  const { book, logged, previousCurrent, previousFurthest } = args;
+  const undoCurrent = previousCurrent !== null && samePlace(args.current, logged);
+  const undoFurthest = previousFurthest !== null && samePlace(args.furthest, logged);
+  if (undoCurrent && undoFurthest && "none" in previousCurrent) {
+    return { kind: "clear" };
+  }
+  const current = undoCurrent && !("none" in previousCurrent) ? previousCurrent : args.current;
+  const furthest =
+    undoFurthest && !("none" in previousFurthest)
+      ? maxPosition(previousFurthest, current)
+      : args.furthest;
+  if (samePlace(current, args.current) && samePlace(furthest, args.furthest)) {
+    return { kind: "unchanged" };
+  }
+  return {
+    kind: "restore",
+    current,
+    furthest,
+    percentComplete: percentFromFurthest({
+      furthest,
+      totalPages: book.totalPages,
+      spineCharCounts: book.spineCharCounts,
+      totalChars: book.totalChars,
+    }),
+  };
+}
+
+export function samePlace(a: ProgressPosition, b: ProgressPosition): boolean {
+  return isPdfPosition(a) === isPdfPosition(b) && comparePositions(a, b) === 0;
+}

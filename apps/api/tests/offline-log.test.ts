@@ -4,6 +4,8 @@ import {
   offlineLogPosition,
   planOfflineLogProgress,
   resolveOfflineLoggedAt,
+  undoOfflineLog,
+  NO_PREVIOUS_PLACE,
 } from "../src/services/offline-log.js";
 import type { OfflineLogBook } from "../src/services/offline-log.js";
 import { aggregateByCalendarDay } from "../src/services/reading-activity.js";
@@ -160,5 +162,65 @@ describe("offline log date → activity day (D109)", () => {
     expect(day?.browserSeconds).toBe(0);
     expect(day?.byBook.get("b1")?.paperSeconds).toBe(25 * 60);
     expect(days.has("2026-12-24")).toBe(false);
+  });
+});
+
+describe("paper page numbers (D114)", () => {
+  it("maps a paper page to the same share of the file", () => {
+    expect(offlineLogPosition(pdf, { paperPage: 150, paperPages: 300 })).toEqual({ page: 100 });
+    expect(offlineLogPosition(pdf, { paperPage: 1, paperPages: 900 })).toEqual({ page: 1 });
+    expect(offlineLogPosition(epub, { paperPage: 90, paperPages: 300 })).toEqual({
+      spineIndex: 1,
+      charOffset: 200,
+    });
+  });
+
+  it("needs a page count and rejects pages past the end", () => {
+    expect(() => offlineLogPosition(epub, { paperPage: 5 })).toThrow(/how many pages/);
+    expect(() => offlineLogPosition(epub, { paperPage: 301, paperPages: 300 })).toThrow(/between 1 and 300/);
+    expect(() =>
+      offlineLogPosition({ ...pdf, totalPages: null }, { paperPage: 5, paperPages: 300 }),
+    ).toThrow(/no page count/);
+  });
+});
+
+describe("undoing a log (D114)", () => {
+  const base = { book: pdf, logged: { page: 180 }, current: { page: 180 }, furthest: { page: 180 } };
+
+  it("restores the place and percent from before a wrong log", () => {
+    expect(
+      undoOfflineLog({ ...base, previousCurrent: { page: 40 }, previousFurthest: { page: 60 } }),
+    ).toEqual({ kind: "restore", current: { page: 40 }, furthest: { page: 60 }, percentComplete: 30 });
+  });
+
+  it("clears progress when the log was the first", () => {
+    expect(
+      undoOfflineLog({
+        ...base,
+        previousCurrent: NO_PREVIOUS_PLACE,
+        previousFurthest: NO_PREVIOUS_PLACE,
+      }),
+    ).toEqual({ kind: "clear" });
+  });
+
+  it("never touches a place reached since, or logs from before undo existed", () => {
+    const previous = { previousCurrent: { page: 40 }, previousFurthest: { page: 60 } };
+    expect(
+      undoOfflineLog({ ...base, ...previous, current: { page: 190 }, furthest: { page: 190 } }),
+    ).toEqual({ kind: "unchanged" });
+    expect(undoOfflineLog({ ...base, previousCurrent: null, previousFurthest: null })).toEqual({
+      kind: "unchanged",
+    });
+  });
+
+  it("keeps furthest at least as far as the reading place", () => {
+    expect(
+      undoOfflineLog({
+        ...base,
+        current: { page: 90 },
+        previousCurrent: { page: 40 },
+        previousFurthest: { page: 60 },
+      }),
+    ).toMatchObject({ current: { page: 90 }, furthest: { page: 90 }, percentComplete: 45 });
   });
 });

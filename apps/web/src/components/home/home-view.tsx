@@ -9,7 +9,6 @@ import {
   BookOpen,
   ChartNoAxesCombined,
   LibraryBig,
-  NotebookPen,
   RefreshCw,
   Upload,
 } from "lucide-react";
@@ -29,6 +28,7 @@ import type { WeekDay } from "@/components/home/home-reading";
 import { BookCover } from "@/components/library/book-cover";
 import { formatLastRead } from "@/components/library/library-ui";
 import "@/components/library/library.css";
+import { StartOfflineReading } from "@/components/offline/start-offline-reading";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -534,14 +534,20 @@ export function HomeView() {
             Pick up where you left off.
           </p>
         </div>
-        <div className="hidden shrink-0 items-center gap-2 sm:flex">
-          <Button variant="outline" size="md" asChild>
+        <div className="flex shrink-0 items-center gap-2">
+          <StartOfflineReading />
+          <Button className="hidden sm:inline-flex" variant="outline" size="md" asChild>
             <Link href="/analytics">
               <ChartNoAxesCombined strokeWidth={1.75} />
               View analytics
             </Link>
           </Button>
-          <Button variant={noBooks ? "primary" : "ghost"} size="md" asChild>
+          <Button
+            className="hidden sm:inline-flex"
+            variant={noBooks ? "primary" : "ghost"}
+            size="md"
+            asChild
+          >
             <Link href="/library">
               <LibraryBig strokeWidth={1.75} />
               Open library
@@ -554,26 +560,6 @@ export function HomeView() {
         <ContinueReadingSection />
         <aside className="grid min-w-0 content-start gap-4" aria-label="Reading summary">
           <WeekSection summary={summary} />
-          <p className="flex items-start gap-2 px-1 text-[13px] leading-relaxed text-r5-fg-muted">
-            <NotebookPen
-              className="mt-0.5 size-4 shrink-0"
-              strokeWidth={1.75}
-              aria-hidden="true"
-            />
-            <span>
-              Read a paper copy? Choose Log paper reading from a book&apos;s menu in your{" "}
-              <Link
-                href="/library"
-                className={cn(
-                  "font-medium text-r5-fg underline underline-offset-4 hover:text-r5-accent",
-                  FOCUS_RING,
-                )}
-              >
-                Library
-              </Link>{" "}
-              or in the reader.
-            </span>
-          </p>
         </aside>
       </div>
     </div>

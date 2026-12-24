@@ -1201,7 +1201,7 @@ export function ReaderShell({ bookId }: { bookId: string }) {
                   setLogOpen(true);
                 }}
               >
-                <BookOpen /> Log paper reading…
+                <BookOpen /> Log reading
               </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem
@@ -1511,7 +1511,7 @@ export function ReaderShell({ bookId }: { bookId: string }) {
                     setToolsOpen(false);
                   }}
                 >
-                  <BookOpen /> Log paper reading…
+                  <BookOpen /> Log reading
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>

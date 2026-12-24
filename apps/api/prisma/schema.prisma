@@ -125,6 +125,9 @@ model Book {
   spineCharCounts Int[]
   totalChars      Int?
 
+  /// Pages in the owner's paper copy, for logging by its page numbers (D114). Never used as totalPages.
+  paperPages      Int?
+
   coverStorageKey      String?
   /// Bytes of the stored cover (extracted or uploaded); counts toward the library quota (D112)
   coverByteSize        Int      @default(0)
@@ -375,6 +378,9 @@ model OfflineLog {
   loggedAt  DateTime
   minutes   Int?
   note      String?
+  /// Place before this log, so removing it can undo the move (D114). `{ "none": true }` = no progress yet; null = older log
+  previousCurrent  Json?
+  previousFurthest Json?
   createdAt DateTime @default(now())
 
   @@index([userId])

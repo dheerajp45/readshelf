@@ -36,6 +36,7 @@ All public ids: **UUID**. Soft deletes where sync needs tombstones.
 - `rightsAcknowledgedAt` — user confirmed they may store this file (upload acknowledgement, D068; exact shape at implement)
 - `showcaseVisible` — default **false**; book appears on the public showcase only when true (D095)
 - `createdAt`, `updatedAt`
+- `paperPages` (nullable): page count of the owner's paper copy, used only to log by its page numbers; never `totalPages` (D034, D114)
 
 ### PendingUpload (D088)
 - `id`, `userId`, `storageKey` (unique), `format`, `declaredSize`, `fileName` (title fallback when the file has no metadata), `rightsAcknowledgedAt` (copied to the Book), `expiresAt` (≈ 15 min), `createdAt`
@@ -79,6 +80,7 @@ All public ids: **UUID**. Soft deletes where sync needs tombstones.
 
 ### OfflineLog
 - Indexes include `(userId, loggedAt)` for calendar aggregation (D109)
+- `previousCurrent`, `previousFurthest`: place before the log, so an edit or delete can undo it; `{ "none": true }` = no progress yet, null = older log (D114)
 
 ### ActivityEvent
 - `id` (UUID), `userId`, `bookId` nullable

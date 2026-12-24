@@ -1456,6 +1456,20 @@ Format:
 
 ---
 
+## D114 — Offline reading: quick log, timer, paper pages, editable logs (extends D007, D021, D091)
+
+- **Status:** approved by human, 2026-12-24 (menu "B", a button on each book, all improvements including the timer, and a "Start offline reading" button)
+- **Name:** the action is called "Log reading" everywhere. Home no longer explains it in text.
+- **Where:** a round button on every Library book, the three-dot menus (Read and Log reading are the two large actions), the reader menus, and **Start offline reading** on Home. That button opens a chooser: pick a book, then Start timer or "I already read, log it"; "Upload a new book" is the last row.
+- **Log sheet:** big editable page number with a slider, "Finished the book", time and day chips, note behind "Add note". No boxed form fields.
+- **Paper pages:** the owner enters the page count of their paper copy once (`Book.paperPages`). Logs then use its page numbers and the server converts the share to a PDF page or EPUB place. It never replaces the extracted `totalPages` (D034). EPUB percent and PDF page numbers stay available.
+- **Timer:** one per browser, kept in localStorage as a start time, so it survives reloads and closed tabs. It does not sync between devices. Stop opens the log with the minutes filled in; nothing is saved until the owner saves.
+- **Past logs:** can be listed, edited and deleted. Each log remembers the place before it. Editing or deleting restores that place only while the saved place is still exactly where the log put it, so later reading is never rewound. Logs made before this change can be edited or deleted, but deleting them does not move the place.
+- **Menus:** all dropdown menus use softer corners.
+- **Why:** the owner found the boxed form and menu dated, and a wrong log could not be fixed.
+
+---
+
 ## Pending decisions (not locked)
 
 Reader implementation authorization (2026-12-10, D105): the owner supplied `Downloads/reader.html`, requested its implementation, and then requested completion and corrections. Adopt its compact reader chrome, single auxiliary panel, restrained annotation rows, display controls, current/furthest progress footer, and mobile reader tools. Keep real PDF.js/epub.js rendering, existing API contracts and Read/Skim semantics. The reference's demo controls, invented book content, and simulated saves are excluded from production. Fit width/page is included in this approved reader slice. No commit or deployment requested.

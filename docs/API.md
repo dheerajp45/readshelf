@@ -61,7 +61,10 @@ Not mounted. Design: `GET/POST/DELETE /api-keys` (session only) when/if keys shi
 |---|---|---|
 | GET | `/books/:id/progress` | current + furthest |
 | PUT | `/books/:id/progress` | Auto vs intentional; `raiseFurthest` (default true; false = Skim - D102); `preserveFurthest` (default false; intentional only, keeps the high-water mark - D108); forward-only unless intentional; intentional sets furthest to the saved place |
-| POST | `/books/:id/offline-log` | Paper/real-life log: `page` (PDF) or `percent` (EPUB, converted on the server), optional `minutes`, `note`, `date` (`YYYY-MM-DD` in the account timezone; today = now, past day = local noon; future → 400 `INVALID_DATE`); `moveCurrentBack` (default false) — only when true may a log behind current move it back (D091) |
+| POST | `/books/:id/offline-log` | Paper/real-life log: `page` (PDF) or `percent` (EPUB, converted on the server), or `paperPage` with `paperPages` (page in the owner's paper copy; the count is remembered on the book - D114), optional `minutes`, `note`, `date` (`YYYY-MM-DD` in the account timezone; today = now, past day = local noon; future → 400 `INVALID_DATE`); `moveCurrentBack` (default false) — only when true may a log behind current move it back (D091) |
+| GET | `/books/:id/offline-logs` | `{ paperPages, logs: [{ id, date, minutes, note, page, paperPage, percent }] }`, newest first, max 200 (D114) |
+| PATCH | `/books/:id/offline-logs/:logId` | Any of `page` / `percent` / `paperPage`+`paperPages`, `minutes`, `note`, `date`. A changed place undoes the old one first. Returns `{ progress }`; unknown log → 404 `LOG_NOT_FOUND` (D114) |
+| DELETE | `/books/:id/offline-logs/:logId` | Restores the place from before the log if nothing moved it since. Returns `{ progress }` (null = not started) (D114) |
 | POST | `/books/:id/sessions` | start (optional `clientSessionKey` UUID for retry-safe idempotency — D109) |
 | POST | `/books/:id/sessions/:sessionId/checkpoint` | body `{ sequence }` (monotonic); credits server time; gap &gt; 90s closes at last confirmed (D109) |
 | POST | `/books/:id/sessions/:sessionId/end` | end; idempotent if already ended; credits within gap window (D109) |

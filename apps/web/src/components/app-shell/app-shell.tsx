@@ -21,6 +21,7 @@ import {
   findSectionSearchInput,
 } from "@/components/app-shell/section-search";
 import { Brand } from "@/components/brand";
+import { OfflineTimerBar } from "@/components/offline/offline-timer-bar";
 import { ThemeToggle } from "@/components/theme-toggle";
 import {
   DropdownMenu,
@@ -131,6 +132,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </main>
 
+        {session ? <OfflineTimerBar aboveDock={!subScreen} /> : null}
         {subScreen ? null : <MobileDock pathname={pathname} />}
       </div>
     </SectionSearchProvider>

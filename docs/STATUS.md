@@ -11,6 +11,13 @@ _Last updated: 2026-12-24 (section search waits for hydration)_
 
 ## 1. Snapshot
 
+### Offline reading upgrade (D114, 2026-12-24)
+
+- Log reading is a round button on each Library book, a large action in the three-dot menus, and in the reader menus. Home has **Start offline reading** (book chooser, timer, or log straight away, plus upload). Code: `components/offline/`, `components/reader/log-reading-dialog.tsx`, `lib/offline-reading.ts`.
+- Logs accept the paper copy's page numbers; past logs can be edited and deleted with undo of the saved place. Timer and past logs are not offered inside the reader. The timer is per browser.
+- Migration `20261224120000_d114_offline_reading` (three nullable columns) applied to the linked Neon `production` branch on 2026-12-24 with owner approval.
+- Verified: typecheck, lint, API and web unit tests, all database-backed API tests (including `offline-logs-integration.test.ts`) on a throwaway local Postgres, and Playwright. Not tried on a physical phone.
+
 ### CI Playwright search fix (2026-12-24)
 
 - Section search stays disabled until the client has hydrated. The top-bar field is in the server HTML, so Playwright could fill it before React owned the value; the text was wiped and Library search never filtered. After hydration the field enables and typing, `?q=`, and Ctrl K work as before.

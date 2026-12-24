@@ -43,7 +43,7 @@ function DropdownMenuContent({
         sideOffset={sideOffset}
         align={align}
         className={cn(
-          "z-50 max-h-(--radix-dropdown-menu-content-available-height) min-w-44 origin-(--radix-dropdown-menu-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-[10px] border border-r5-border bg-r5-raised p-1 text-r5-fg shadow-r5-raised duration-150 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-[state=closed]:overflow-hidden data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+          "z-50 max-h-(--radix-dropdown-menu-content-available-height) min-w-44 origin-(--radix-dropdown-menu-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-[20px] border border-r5-border bg-r5-raised p-1.5 text-r5-fg shadow-r5-raised duration-150 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-[state=closed]:overflow-hidden data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
           className
         )}
         {...props}
@@ -75,7 +75,7 @@ function DropdownMenuItem({
       data-inset={inset}
       data-variant={variant}
       className={cn(
-        "group/dropdown-menu-item relative flex min-h-9 cursor-default items-center gap-2 rounded-r5-sm px-2.5 py-1.5 text-[14px] text-r5-fg outline-hidden select-none focus:bg-r5-muted focus:text-r5-fg data-inset:pl-7 data-[variant=destructive]:text-r5-danger data-[variant=destructive]:focus:bg-r5-danger-soft data-[variant=destructive]:focus:text-r5-danger data-disabled:pointer-events-none data-disabled:text-r5-fg-subtle [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 data-[variant=destructive]:*:[svg]:text-r5-danger",
+        "group/dropdown-menu-item relative flex min-h-10 cursor-default items-center gap-2 rounded-[14px] px-2.5 py-1.5 text-[14px] text-r5-fg outline-hidden select-none focus:bg-r5-muted focus:text-r5-fg data-inset:pl-7 data-[variant=destructive]:text-r5-danger data-[variant=destructive]:focus:bg-r5-danger-soft data-[variant=destructive]:focus:text-r5-danger data-disabled:pointer-events-none data-disabled:text-r5-fg-subtle [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 data-[variant=destructive]:*:[svg]:text-r5-danger",
         className
       )}
       {...props}
@@ -97,7 +97,7 @@ function DropdownMenuCheckboxItem({
       data-slot="dropdown-menu-checkbox-item"
       data-inset={inset}
       className={cn(
-        "relative flex min-h-9 cursor-default items-center gap-2 rounded-r5-sm py-1.5 pr-8 pl-2.5 text-[14px] text-r5-fg outline-hidden select-none focus:bg-r5-muted focus:text-r5-fg data-inset:pl-7 data-disabled:pointer-events-none data-disabled:text-r5-fg-subtle [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+        "relative flex min-h-10 cursor-default items-center gap-2 rounded-[14px] py-1.5 pr-8 pl-2.5 text-[14px] text-r5-fg outline-hidden select-none focus:bg-r5-muted focus:text-r5-fg data-inset:pl-7 data-disabled:pointer-events-none data-disabled:text-r5-fg-subtle [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
         className
       )}
       checked={checked}
@@ -140,7 +140,7 @@ function DropdownMenuRadioItem({
       data-slot="dropdown-menu-radio-item"
       data-inset={inset}
       className={cn(
-        "relative flex min-h-9 cursor-default items-center gap-2 rounded-r5-sm py-1.5 pr-8 pl-2.5 text-[14px] text-r5-fg outline-hidden select-none focus:bg-r5-muted focus:text-r5-fg data-inset:pl-7 data-disabled:pointer-events-none data-disabled:text-r5-fg-subtle [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+        "relative flex min-h-10 cursor-default items-center gap-2 rounded-[14px] py-1.5 pr-8 pl-2.5 text-[14px] text-r5-fg outline-hidden select-none focus:bg-r5-muted focus:text-r5-fg data-inset:pl-7 data-disabled:pointer-events-none data-disabled:text-r5-fg-subtle [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
         className
       )}
       {...props}
@@ -226,7 +226,7 @@ function DropdownMenuSubTrigger({
       data-slot="dropdown-menu-sub-trigger"
       data-inset={inset}
       className={cn(
-        "flex min-h-9 cursor-default items-center gap-2 rounded-r5-sm px-2.5 py-1.5 text-[14px] text-r5-fg outline-hidden select-none focus:bg-r5-muted focus:text-r5-fg data-inset:pl-7 data-open:bg-r5-muted data-open:text-r5-fg [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+        "flex min-h-10 cursor-default items-center gap-2 rounded-[14px] px-2.5 py-1.5 text-[14px] text-r5-fg outline-hidden select-none focus:bg-r5-muted focus:text-r5-fg data-inset:pl-7 data-open:bg-r5-muted data-open:text-r5-fg [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
         className
       )}
       {...props}
@@ -245,7 +245,7 @@ function DropdownMenuSubContent({
     <DropdownMenuPrimitive.SubContent
       data-slot="dropdown-menu-sub-content"
       className={cn(
-        "z-50 min-w-[120px] origin-(--radix-dropdown-menu-content-transform-origin) overflow-hidden rounded-[10px] border border-r5-border bg-r5-raised p-1 text-r5-fg shadow-r5-raised duration-150 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+        "z-50 min-w-[120px] origin-(--radix-dropdown-menu-content-transform-origin) overflow-hidden rounded-[20px] border border-r5-border bg-r5-raised p-1.5 text-r5-fg shadow-r5-raised duration-150 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
         className
       )}
       {...props}

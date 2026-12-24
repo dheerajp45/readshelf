@@ -36,8 +36,16 @@ import {
   startReadingSession,
 } from "../services/reading-sessions.js";
 import { nextSyncVersion } from "../services/sync.js";
-import { offlineLogPosition, planOfflineLogProgress, resolveOfflineLoggedAt } from "../services/offline-log.js";
-import { normalizeTimeZone } from "../services/timezone.js";
+import {
+  NO_PREVIOUS_PLACE,
+  offlineLogPosition,
+  planOfflineLogProgress,
+  resolveOfflineLoggedAt,
+  samePlace,
+  undoOfflineLog,
+} from "../services/offline-log.js";
+import type { PreviousPlace } from "../services/offline-log.js";
+import { calendarDateInZone, normalizeTimeZone } from "../services/timezone.js";
 import {
   getObjectBytes,
   headObjectSize,
@@ -58,6 +66,7 @@ const bookSelect = {
   byteSize: true,
   totalPages: true,
   totalChars: true,
+  paperPages: true,
   createdAt: true,
   updatedAt: true,
 } as const;
@@ -85,6 +94,7 @@ const bookProgressSelect = {
   totalPages: true,
   totalChars: true,
   spineCharCounts: true,
+  paperPages: true,
 } as const;
 
 // ---------- GET /books — the library ----------
@@ -558,9 +568,16 @@ booksRouter.put("/:id/progress", mutationLimiter, async (req, res) => {
 
 // ---------- POST /books/:id/offline-log — paper / real-life reading (D021, D091) ----------
 
-const offlineLogBody = z.object({
+const offlineLogPlace = {
   page: z.number().int().positive().optional(),
   percent: z.number().min(0).max(100).optional(),
+  /** Page in the owner's paper copy, with its total (remembered on the book) (D114). */
+  paperPage: z.number().int().positive().optional(),
+  paperPages: z.number().int().positive().max(20_000).optional(),
+};
+
+const offlineLogBody = z.object({
+  ...offlineLogPlace,
   minutes: z.number().int().positive().max(24 * 60).optional().nullable(),
   note: z.string().trim().max(1000).optional().nullable(),
   /** Calendar day in the account timezone (D109); today = now, past days = local noon. */
@@ -575,7 +592,8 @@ booksRouter.post("/:id/offline-log", mutationLimiter, withIdempotency, async (re
   const body = offlineLogBody.parse(req.body);
 
   const book = await findOwnedBook(user.id, bookId, bookProgressSelect);
-  const loggedPosition = offlineLogPosition(book, body);
+  const paperPages = body.paperPages ?? book.paperPages;
+  const loggedPosition = offlineLogPosition(book, { ...body, paperPages });
 
   const account = await prisma.user.findUnique({
     where: { id: user.id },
@@ -599,11 +617,16 @@ booksRouter.post("/:id/offline-log", mutationLimiter, withIdempotency, async (re
   const { behind, moveCurrent, current, furthest, percentComplete } = plan;
 
   const result = await prisma.$transaction(async (tx) => {
+    if (body.paperPages && body.paperPages !== book.paperPages) {
+      await tx.book.update({ where: { id: bookId }, data: { paperPages: body.paperPages } });
+    }
     const log = await tx.offlineLog.create({
       data: {
         userId: user.id,
         bookId,
-        position: loggedPosition,
+        position: storedLogPosition(loggedPosition, body.paperPage),
+        previousCurrent: existing ? asPosition(existing.currentPosition) : NO_PREVIOUS_PLACE,
+        previousFurthest: existing ? asPosition(existing.furthestPosition) : NO_PREVIOUS_PLACE,
         loggedAt,
         minutes: body.minutes ?? null,
         note: body.note || null,
@@ -680,6 +703,228 @@ booksRouter.post("/:id/offline-log", mutationLimiter, withIdempotency, async (re
     movedCurrent: result.moveCurrent,
   });
 });
+
+// ---------- Past offline logs: list, edit, delete (D114) ----------
+
+const LOG_NOT_FOUND = { code: "LOG_NOT_FOUND", message: "That reading log wasn't found." };
+
+const logSelect = {
+  id: true,
+  position: true,
+  loggedAt: true,
+  minutes: true,
+  note: true,
+  previousCurrent: true,
+  previousFurthest: true,
+} as const;
+
+booksRouter.get("/:id/offline-logs", async (req, res) => {
+  const user = currentUser(req);
+  const book = await findOwnedBook(user.id, idParam(req.params.id), bookProgressSelect);
+  const timeZone = await accountTimeZone(user.id);
+  const logs = await prisma.offlineLog.findMany({
+    where: { userId: user.id, bookId: book.id },
+    orderBy: [{ loggedAt: "desc" }, { createdAt: "desc" }],
+    take: 200,
+    select: logSelect,
+  });
+  res.setHeader("Cache-Control", "private, no-store");
+  res.json({
+    paperPages: book.paperPages,
+    logs: logs.map((log) => {
+      const position = asPosition(log.position);
+      return {
+        id: log.id,
+        date: calendarDateInZone(log.loggedAt, timeZone),
+        minutes: log.minutes,
+        note: log.note,
+        page: isPdfPosition(position) ? position.page : null,
+        paperPage: paperPageOf(log.position),
+        percent: percentFromFurthest({ ...book, furthest: position }),
+      };
+    }),
+  });
+});
+
+const patchLogBody = z.object({
+  ...offlineLogPlace,
+  minutes: z.number().int().positive().max(24 * 60).optional().nullable(),
+  note: z.string().trim().max(1000).optional().nullable(),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+});
+
+booksRouter.patch("/:id/offline-logs/:logId", mutationLimiter, async (req, res) => {
+  const user = currentUser(req);
+  const bookId = idParam(req.params.id);
+  const logId = idParam(req.params.logId, LOG_NOT_FOUND);
+  const body = patchLogBody.parse(req.body);
+  const book = await findOwnedBook(user.id, bookId, bookProgressSelect);
+  const timeZone = await accountTimeZone(user.id);
+  const hasPlace =
+    body.page !== undefined || body.percent !== undefined || body.paperPage !== undefined;
+  const nextPosition = hasPlace
+    ? offlineLogPosition(book, { ...body, paperPages: body.paperPages ?? book.paperPages })
+    : null;
+
+  const progress = await prisma.$transaction(async (tx) => {
+    await lockUser(tx, user.id);
+    const log = await tx.offlineLog.findFirst({
+      where: { id: logId, bookId, userId: user.id },
+      select: logSelect,
+    });
+    if (!log) {throw new AppError(404, LOG_NOT_FOUND.code, LOG_NOT_FOUND.message);}
+    const logged = asPosition(log.position);
+    const sameDay = !body.date || body.date === calendarDateInZone(log.loggedAt, timeZone);
+    const data: Prisma.OfflineLogUpdateInput = {
+      ...(body.minutes !== undefined && { minutes: body.minutes }),
+      ...(body.note !== undefined && { note: body.note || null }),
+      ...(!sameDay && { loggedAt: resolveOfflineLoggedAt({ date: body.date, timeZone }) }),
+    };
+    if (body.paperPages && body.paperPages !== book.paperPages) {
+      await tx.book.update({ where: { id: bookId }, data: { paperPages: body.paperPages } });
+    }
+    if (nextPosition) {
+      data.position = storedLogPosition(nextPosition, body.paperPage);
+    }
+    if (nextPosition && !samePlace(nextPosition, logged)) {
+      // Undo the old place, then apply the corrected one like a fresh log.
+      const base = await undoLogProgress(tx, { userId: user.id, bookId, book, log });
+      const plan = planOfflineLogProgress({
+        book,
+        logged: nextPosition,
+        existingCurrent: base?.current ?? null,
+        existingFurthest: base?.furthest ?? null,
+        moveCurrentBack: false,
+      });
+      data.previousCurrent = base?.current ?? NO_PREVIOUS_PLACE;
+      data.previousFurthest = base?.furthest ?? NO_PREVIOUS_PLACE;
+      await writeLogProgress(tx, { userId: user.id, bookId, ...plan });
+    }
+    await tx.offlineLog.update({ where: { id: logId }, data });
+    return tx.readingProgress.findUnique({ where: { bookId }, select: progressSelect });
+  });
+  res.json({ progress });
+});
+
+booksRouter.delete("/:id/offline-logs/:logId", mutationLimiter, async (req, res) => {
+  const user = currentUser(req);
+  const bookId = idParam(req.params.id);
+  const logId = idParam(req.params.logId, LOG_NOT_FOUND);
+  const book = await findOwnedBook(user.id, bookId, bookProgressSelect);
+  const progress = await prisma.$transaction(async (tx) => {
+    await lockUser(tx, user.id);
+    const log = await tx.offlineLog.findFirst({
+      where: { id: logId, bookId, userId: user.id },
+      select: logSelect,
+    });
+    if (!log) {throw new AppError(404, LOG_NOT_FOUND.code, LOG_NOT_FOUND.message);}
+    await undoLogProgress(tx, { userId: user.id, bookId, book, log });
+    await tx.offlineLog.delete({ where: { id: logId } });
+    return tx.readingProgress.findUnique({ where: { bookId }, select: progressSelect });
+  });
+  res.json({ progress });
+});
+
+type OwnedLog = Prisma.OfflineLogGetPayload<{ select: typeof logSelect }>;
+type LogBook = Prisma.BookGetPayload<{ select: typeof bookProgressSelect }>;
+
+/** Serialize log edits per user so two undos can't both restore from the same snapshot. */
+async function lockUser(tx: Prisma.TransactionClient, userId: string): Promise<void> {
+  await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${userId}::uuid FOR UPDATE`;
+}
+
+/** Remove a log's effect on saved progress. Returns the place left behind, or null when none is left. */
+async function undoLogProgress(
+  tx: Prisma.TransactionClient,
+  args: { userId: string; bookId: string; book: LogBook; log: OwnedLog },
+): Promise<{ current: ProgressPosition; furthest: ProgressPosition } | null> {
+  const { userId, bookId, book, log } = args;
+  const logged = asPosition(log.position);
+  const previousCurrent = asPreviousPlace(log.previousCurrent);
+  const previousFurthest = asPreviousPlace(log.previousFurthest);
+
+  // Later logs that remembered this log's place now remember the place before it.
+  if (previousCurrent && previousFurthest) {
+    const others = await tx.offlineLog.findMany({
+      where: { userId, bookId, id: { not: log.id } },
+      select: { id: true, previousCurrent: true, previousFurthest: true },
+    });
+    for (const other of others) {
+      const current = asPreviousPlace(other.previousCurrent);
+      const furthest = asPreviousPlace(other.previousFurthest);
+      const fixCurrent = current && !("none" in current) && samePlace(current, logged);
+      const fixFurthest = furthest && !("none" in furthest) && samePlace(furthest, logged);
+      if (fixCurrent || fixFurthest) {
+        await tx.offlineLog.update({
+          where: { id: other.id },
+          data: {
+            ...(fixCurrent && { previousCurrent }),
+            ...(fixFurthest && { previousFurthest }),
+          },
+        });
+      }
+    }
+  }
+
+  const row = await tx.readingProgress.findUnique({ where: { bookId } });
+  if (!row) {return null;}
+  const current = asPosition(row.currentPosition);
+  const furthest = asPosition(row.furthestPosition);
+  const undo = undoOfflineLog({ book, logged, previousCurrent, previousFurthest, current, furthest });
+  if (undo.kind === "unchanged") {return { current, furthest };}
+  if (undo.kind === "clear") {
+    await tx.readingProgress.delete({ where: { bookId } });
+    return null;
+  }
+  await writeLogProgress(tx, { userId, bookId, ...undo });
+  return { current: undo.current, furthest: undo.furthest };
+}
+
+async function writeLogProgress(
+  tx: Prisma.TransactionClient,
+  args: {
+    userId: string;
+    bookId: string;
+    current: ProgressPosition;
+    furthest: ProgressPosition;
+    percentComplete: number;
+  },
+): Promise<void> {
+  const data = {
+    currentPosition: args.current,
+    furthestPosition: args.furthest,
+    percentComplete: args.percentComplete,
+    syncVersion: await nextSyncVersion(tx, args.userId),
+  };
+  await tx.readingProgress.upsert({
+    where: { bookId: args.bookId },
+    create: { userId: args.userId, bookId: args.bookId, ...data },
+    update: data,
+  });
+}
+
+async function accountTimeZone(userId: string): Promise<string> {
+  const account = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { readingTimezone: true },
+  });
+  return normalizeTimeZone(account?.readingTimezone);
+}
+
+/** Keep the paper page next to the converted place so the list shows what was typed. */
+function storedLogPosition(position: ProgressPosition, paperPage: number | undefined) {
+  return paperPage ? { ...position, paperPage } : position;
+}
+
+function paperPageOf(value: unknown): number | null {
+  const parsed = z.object({ paperPage: z.number() }).safeParse(value);
+  return parsed.success ? parsed.data.paperPage : null;
+}
+
+function asPreviousPlace(value: unknown): PreviousPlace {
+  if (value === null || value === undefined) {return null;}
+  return typeof value === "object" && "none" in value ? NO_PREVIOUS_PLACE : asPosition(value);
+}
 
 // ---------- Reading sessions (D047 / D109) ----------
 
