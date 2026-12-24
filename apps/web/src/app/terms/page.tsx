@@ -1,11 +1,12 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { LegalSection, LegalShell } from "@/components/legal/legal-shell";
+import { buildPageMetadata } from "@/lib/site";
 
-export const metadata: Metadata = {
+export const metadata = buildPageMetadata({
   title: "Terms of use",
   description: "Plain-English rules for storing and reading books on Readshelf.",
-};
+  path: "/terms",
+});
 
 const SECTIONS = [
   { id: "private-library", title: "Your library is private" },
@@ -19,7 +20,7 @@ const SECTIONS = [
 ] as const;
 
 const inlineLinkClass =
-  "text-foreground font-medium underline decoration-[var(--border)] underline-offset-[3px] transition-colors hover:decoration-current";
+  "font-medium text-r5-accent underline decoration-r5-accent/40 underline-offset-4 transition-colors duration-150 hover:decoration-r5-accent focus-visible:rounded-r5-sm focus-visible:shadow-[0_0_0_3px_var(--color-r5-focus)] focus-visible:outline-none";
 
 /** Product terms from locked decisions (D011, D068, D094, D095). */
 export default function TermsPage() {

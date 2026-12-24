@@ -11,6 +11,44 @@ _Last updated: 2026-12-20 (D110 private Analytics)_
 
 ## 1. Snapshot
 
+### Three review fixes (2026-12-24, uncommitted)
+
+- PDF thumbnails release each page's pdf.js resources (`page.cleanup()`) after the render settles.
+- Reader paper log saves the pending place before posting; if that save fails, an unticked log never moves the reader back (D091).
+- `deleteBook` reads the storage keys and deletes the row under the same user-row lock as cover saves (D112), so no cover is orphaned.
+- Verified: typecheck, lint, unit/API tests, and `e2e/log-reading.spec.ts` + `e2e/reader.spec.ts` (21 tests) on a production build.
+
+### PDF page thumbnails in Contents (Round 5 reader spec, 2026-12-24, uncommitted)
+
+- PDF Contents (desktop panel and phone sheet) has **Outline** and **Pages** tabs. Pages is a 3-column thumbnail grid with page numbers; every page on screen (both pages of a spread) gets an accent ring and `aria-current="page"`. A click or Enter calls the same `goToOutline` path as outline rows, so Read/Skim and auto-save rules are unchanged. Arrow keys, Page Up/Down, Home and End move focus through the grid. Without a PDF outline, Pages opens first. EPUB is unchanged.
+- Thumbnails come from the pdf.js document that is already open (D085, no second download). Only rows near the viewport are in the DOM (about 27 tiles for a 600-page book). Visible tiles (IntersectionObserver) render one at a time from idle callbacks after the reader's first page is ready, 120 CSS px wide at up to 2× pixel ratio, as WebP object URLs. An LRU cache keeps 150 images per document and frees the rest. Renders are cancelled when tiles scroll away or the panel closes. Pages keep their own colours in every theme. Code: `apps/web/src/components/reader/pdf-thumbnails.ts` and `pdf-thumbnail-grid.tsx`.
+- Verified: typecheck, lint, unit tests (`tests/pdf-thumbnails.test.ts`), and all 13 tests in `e2e/reader.spec.ts` on a production build. Checked at 1280 and 375, plus the dark reading room, and in a one-off 600-page check.
+
+### Phone Settings section screens (Round 5, 2026-12-24, uncommitted)
+
+- Below 1024px `/settings` is a searchable section index, and each section has its own screen at `/settings/{account,reading,analytics,appearance,devices,integrations,danger}` with a back bar and no dock. Unknown names show the 404 page.
+- From 1024px up the single page is unchanged; `/settings/<section>` redirects to `/settings#settings-<section>`. On phones, `#settings-<section>` and `?deleteAccount=1` redirect to the matching screen.
+- Verified on a production build: typecheck, unit tests and the Playwright specs for settings, Google auth, smoke and analytics. Checked at 375 and 1280 in both themes with mocked APIs.
+
+### One section search and selected states (D113, 2026-12-24, uncommitted)
+
+- One search per page: the desktop top bar (Ctrl K / ⌘K), or the top of Library and Settings below 1024px. Library filters books; Settings filters whole sections by section and row label; on Home and Analytics, Enter opens `/library?q=`. The query lives in `?q=`.
+- Segmented controls, tabs and toggles use an accent-soft fill with a 1px accent edge (`apps/web/src/lib/selected-control.ts`). Library sort is remembered in `localStorage`. The landing menu has a 44px close button and moves focus to the chosen section.
+- Verified on a production build: typecheck, lint, unit tests and the Playwright specs for library, settings, reader, smoke, showcase, analytics and Google auth.
+
+### Home vs Analytics split (D113, 2026-12-24, uncommitted)
+
+- **Home** (`components/home/home-view.tsx`) is for getting back to reading: H1 "Home" + "Pick up where you left off."; **Continue reading** (up to 5 books opened and not finished, newest `progressUpdatedAt` first — large first card, smaller rest, cover/progress/"Last read …", whole card links to `/read/<id>`); empty states "Upload your first book" (no books) and "Start reading" (only unopened books); **This week** card (Today, This week, Current streak + a Mon–Sun bar strip from the existing summary/heatmap) with "See all analytics"; paper-log hint pointing to the Library menu / reader. Each section has its own skeleton and error banner with Try again. Selection logic: `components/home/home-reading.ts`.
+- The 365-day heatmap, day breakdown, all-time total and longest streak are no longer on Home; they live only on **Analytics** (unchanged D110 content, plus the tracking note and a heatmap skeleton while loading).
+- No API or query-key changes. Tests: `tests/home-reading.test.ts`, `e2e/home.spec.ts` (ordering, empty states, independent errors, 1280/375 light/dark). Verified on a production build: typecheck, lint, web unit tests, Playwright home + analytics + smoke (22/22).
+
+### Paper "Log reading" repair (2026-12-24, uncommitted)
+
+- Fixed: dialog had no date (every log stamped "now"); Library entry points passed no current place (form always page 1 / 0%, no move-back choice, no shelf/activity refresh); reader form kept stale defaults from first mount; EPUB move-back checkbox never appeared; reader kept showing the old page and could auto-save it over a moved place.
+- API: `POST /books/:id/offline-log` accepts `date` (`YYYY-MM-DD`, account timezone): today = now, past day = local noon so minutes land on that heatmap day; future dates → 400 `INVALID_DATE`. Rules moved into `services/offline-log.ts` (unit-tested). No migration.
+- Web: form remounts per open, defaults to the saved/live place and today in the account timezone, mirrors the server EPUB % conversion for the D091 checkbox, updates the books cache and invalidates books + activity queries. Reader adopts the server progress (cancels queued auto-save) and jumps to the logged place (EPUB without cfi scrolls to charOffset). Menu copy: "Log paper reading".
+- Verified: root typecheck/lint/test; Playwright `log-reading.spec.ts` (Library desktop menu + mobile sheet light/dark, reader desktop menu + mobile tools) plus `reader.spec.ts` and `library.spec.ts` (23/23) on a production build.
+
 ### D110 — Private Analytics, heatmap repairs, Settings grouping (2026-12-20)
 
 Branch: `polish/home-analytics`. No migration, dependency change, commit, or deployment.
@@ -401,3 +439,25 @@ npm run typecheck && npm run lint && npm test
 neon deploy                    # re-apply neon.ts and re-pull Neon env into .env.local
 npm run storage:cors -w api    # (re)apply bucket CORS
 ```
+
+## Round 5 UI, EPUB covers, SEO foundation — 2026-12-24 (branch `feat/round5-ui`, uncommitted)
+
+Built:
+- **UI restyle** from Doop canvas `-HkEGUxP55`: ink-blue `r5-*` tokens, Geist, desktop top bar and mobile dock, landing, auth, library (filter tabs and sort, client-side), Home, Analytics, Settings, public shelf, legal, both readers, not-found, and new `error.tsx` / `global-error.tsx`. Local specs: `.agents/round5-specs/`.
+- **Removed on purpose:** the Library "Jump back in" cards. "Log reading" is kept.
+- **Sign out on small screens:** Settings → Account (the account menu is desktop-only).
+- **D033 EPUB covers:** extracted at finalize (JPEG/PNG/GIF/WebP, max 2 MB, padded files rejected), stored privately, deleted with the book or account. `GET /api/v1/books/:id/cover-url` (owner only) and `hasCover` on books. Existing books get no cover (no backfill). PDFs use typographic covers.
+- **D112 custom covers:** Edit details has Upload cover / Change cover / Remove cover (JPG, PNG or WebP, max 2 MB, checked in the browser and by magic bytes on the API). `PUT` / `DELETE /api/v1/books/:id/cover` (raw body through the web origin; no presigned PUT, so no bucket CORS change). Random key per cover so replaced covers are never served stale. Cover bytes (uploaded and extracted) now count toward the 250 MB quota via the new `Book.coverByteSize` column. Public showcase still shows typographic covers only.
+- **Orphan fix:** account deletion now also sweeps every object under `users/<userId>/` after the User row is deleted (`sweepUserObjects`, paginated `listObjectKeys`). Cover writes lock the user row and delete their own object if the book or account is gone; finalize deletes the file when its pending row vanished (expired or account deleted).
+- **D104 SEO:** `robots.ts`, `sitemap.ts`, canonical/Open Graph metadata; app, reader and `/u/*` are noindex. Origin comes from `NEXT_PUBLIC_APP_URL`. No new keywords.
+
+Verified: typecheck, lint, build; API tests 118 passed / 10 skipped; web tests 100/100; Playwright 51/51 against the production build. Against the dev server some tests time out on first-compile page loads.
+
+Not verified: signed-in pages by eye, cover upload and display against real storage, real touch devices.
+
+**Owner action:** apply migration `20261224000000_d112_cover_byte_size` with `npm run db:migrate -w api` (adds `Book.coverByteSize`; the API's book queries fail until it is applied). Covers extracted before it count as 0 bytes.
+
+Known gaps:
+- Fixed: a browser that finishes a presigned book PUT after its account was deleted no longer leaves the file behind. Account deletion queues a `users/<id>/` row in `PendingObjectDelete` that the cleanup job runs 30 minutes later (`ACCOUNT_RESWEEP_DELAY_MS`: pending-upload TTL plus a margin, after every upload link has expired), sweeping that exact prefix, with backoff if storage is down. Test: `apps/api/tests/account-sweep.test.ts`.
+- Cover upload not verified against real storage or in the browser by eye (API tests mock storage).
+- Not built from the mockups: routed mobile Settings sub-pages (the PDF thumbnail strip is now built, see Snapshot).

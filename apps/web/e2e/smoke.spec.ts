@@ -4,7 +4,7 @@ test.describe("public smoke", () => {
   test("landing loads", async ({ page }) => {
     await page.goto("/");
     await expect(
-      page.getByRole("heading", { name: /your books\. your place\. wherever you read/i }),
+      page.getByRole("heading", { name: /your books\.\s*your place\.\s*wherever you read/i }),
     ).toBeVisible();
     await expect(page.getByRole("link", { name: "Readshelf" }).first()).toBeVisible();
   });

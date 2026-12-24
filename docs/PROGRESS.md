@@ -4,10 +4,10 @@ Where we are and the exact next step. **Detailed tracker: [STATUS.md](STATUS.md)
 
 ## Current
 
-- **Phase:** D110 private Analytics, heatmap repairs, and Settings grouping implemented on `polish/home-analytics` (not committed/deployed unless asked).
-- **Status:** D109 merged through PR #18 and its repair through PR #19. D110 adds `/analytics`, repairs the shared heatmap, and groups timezone settings under Analytics. Migration unchanged.
+- **Phase:** Round 5 UI (D111) plus the owner feedback pass on `feat/round5-ui`. That pass covers D112 custom covers, D113 (Home/Analytics split and one section-scoped search), the paper-log fix, PDF page thumbnails and routed mobile Settings. Not committed, merged or deployed.
+- **Status:** typecheck, lint, build, API tests (149 passed, 10 skipped), web tests (122) and Playwright (72/72, production build) pass. Migration `20261224000000_d112_cover_byte_size` is written but not applied.
 - **Blocked:** Deployment still needs owner accounts/secrets.
-- **Last updated:** 2026-12-20
+- **Last updated:** 2026-12-24
 
 ## Completed
 
@@ -23,11 +23,10 @@ Where we are and the exact next step. **Detailed tracker: [STATUS.md](STATUS.md)
 
 ## Next exact step
 
-1. Review the D110 changes on `polish/home-analytics`; no commit, merge, or deployment authorized.
-2. Complete signed-in live checks with real books: Home, Analytics, slow real-book opens, and public activity opt-in/out.
-3. Run `apps/api/tests/database-integration.test.ts` when an isolated `TEST_DATABASE_URL` with migrations is available.
-4. Physical Escape in native fullscreen and real touch device remain open from earlier reader work.
-5. Discuss the broader visual redesign separately.
+1. Owner runs `npm run db:migrate -w api` (adds `Book.coverByteSize`). Until then the API's book and `/me` queries fail.
+2. Owner reviews `feat/round5-ui` locally with real books: cover upload/change/remove against real storage, Log paper reading (past date, move back), Home vs Analytics, top-bar search on Library and Settings, PDF Pages tab, mobile Settings screens, light/dark/Night. No commit, merge, or deployment authorized.
+3. Later, at deploy: set `NEXT_PUBLIC_APP_URL` to the real origin (canonical, sitemap, robots).
+4. Still open: `database-integration.test.ts` with an isolated `TEST_DATABASE_URL`; physical Escape in native fullscreen; real touch device.
 
 ## Do not do yet
 

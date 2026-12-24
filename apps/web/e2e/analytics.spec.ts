@@ -217,24 +217,30 @@ for (const theme of ["light", "dark"] as const) {
 
     await expect(page.getByRole("heading", { name: "Analytics", exact: true })).toBeVisible({ timeout: 15_000 });
     await expect(page.getByText("Reading days follow your account timezone, Asia/Kolkata.")).toBeVisible();
-    const totals = page.getByRole("region", { name: "Reading totals" });
+    const totals = page.getByRole("region", { name: "Reading time" });
     await expect(totals.getByText("2 hr", { exact: true })).toBeVisible();
-    await expect(page.getByText("1 book", { exact: true })).toBeVisible();
-    await expect(page.getByText("130 of 300 pages")).toBeVisible();
-    await expect(page.getByText("42% saved progress")).toBeVisible();
-    await expect(page.getByText("Page 30 of 200")).toBeVisible();
-    await expect(page.getByText("Page 100 of 100")).toBeVisible();
-    await expect(page.getByText("Complete", { exact: true })).toBeVisible();
+    const summary = page.getByRole("region", { name: "Book progress summary" });
+    await expect(summary.getByText("1 book", { exact: true })).toBeVisible();
+    await expect(summary.getByText("130 of 300 pages")).toBeVisible();
+    const progress = page.getByRole("region", { name: "Book progress" });
+    await expect(progress.getByText("42%", { exact: true }).filter({ visible: true })).toBeVisible();
+    await expect(
+      progress.getByText("Saved progress", { exact: true }).filter({ visible: true }),
+    ).toBeVisible();
+    await expect(progress.getByText("Page 30 of 200").filter({ visible: true })).toBeVisible();
+    await expect(progress.getByText("Page 100 of 100").filter({ visible: true })).toBeVisible();
+    await expect(
+      progress.getByText("Complete", { exact: true }).filter({ visible: true }),
+    ).toBeVisible();
     await expect(page.getByRole("link", { name: "Finished Essays" })).toHaveAttribute("href", "/read/book-done");
     await expect(
       page.getByText("Progress reflects your saved place. It does not count every page visited or reread."),
     ).toBeVisible();
     await expectNoOverflow(page);
 
-    await page.getByRole("button", { name: "Open menu" }).click();
-    const menu = page.getByRole("dialog");
-    const links = menu.getByRole("navigation", { name: "Main" }).getByRole("link");
-    await expect(links).toHaveText(["Home", "Library", "Analytics", "Settings"]);
+    const nav = page.getByRole("navigation", { name: "Main" });
+    await expect(nav.getByRole("link")).toHaveText(["Home", "Library", "Analytics", "Settings"]);
+    await expect(nav.getByRole("link", { name: "Analytics" })).toHaveAttribute("aria-current", "page");
   });
 }
 
@@ -242,7 +248,7 @@ test("Analytics is in desktop navigation and Home stays available", async ({ pag
   await mockApp(context);
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/home");
-  const nav = page.locator("aside").getByRole("navigation", { name: "Main" });
+  const nav = page.getByRole("navigation", { name: "Main" });
   await expect(nav.getByRole("link")).toHaveText(["Home", "Library", "Analytics", "Settings"], {
     timeout: 15_000,
   });
@@ -287,10 +293,14 @@ test("keyboard and date input select heatmap days", async ({ page, context }) =>
 test("a book-progress failure keeps reading time visible", async ({ page, context }) => {
   const state = await mockApp(context, { books: true });
   await page.goto("/analytics");
-  await expect(page.getByRole("region", { name: "Reading totals" }).getByText("2 hr")).toBeVisible({
+  await expect(page.getByRole("region", { name: "Reading time" }).getByText("2 hr")).toBeVisible({
     timeout: 15_000,
   });
-  await expect(page.getByText("Couldn't load your book progress.")).toBeVisible();
+  await expect(
+    page
+      .getByRole("region", { name: "Book progress summary" })
+      .getByText("Couldn't load your book progress."),
+  ).toBeVisible();
   state.failures.books = false;
   await page.getByRole("button", { name: "Try again" }).first().click();
   await expect(page.getByText("130 of 300 pages")).toBeVisible();
@@ -331,25 +341,29 @@ test("Settings places timezone controls under Analytics", async ({ page, context
   await expect(section.getByText("Saved", { exact: true })).toBeVisible();
   expect(state.timezonePatches).toContain("Europe/Paris");
 
-  const sectionNavs = page.getByRole("navigation", { name: "Settings sections", includeHidden: true });
-  await expect(sectionNavs).toHaveCount(2);
-  for (let index = 0; index < 2; index++) {
-    await expect(sectionNavs.nth(index).getByRole("link", { includeHidden: true })).toHaveText([
-      "Account",
-      "Reading",
-      "Analytics",
-      "Appearance",
-      "Devices",
-      "Integrations",
-      "Danger zone",
-    ]);
-  }
+  const order = [
+    "Account",
+    "Reading",
+    "Analytics",
+    "Appearance",
+    "Devices",
+    "Integrations",
+    "Danger zone",
+  ];
+  const sectionLinks = page
+    .getByRole("navigation", { name: "Settings sections" })
+    .getByRole("link");
+  await expect(sectionLinks).toHaveText(order);
 
   await expect(
     page.getByText(
       "Share reading time, streaks, and the activity calendar on your public shelf. Private-book activity stays anonymous. Completed-book and saved-progress analytics remain private.",
     ),
   ).toBeVisible();
+
+  // Phones list the same sections, in the same order, on the index (each row adds a summary).
+  await page.setViewportSize({ width: 375, height: 812 });
+  await expect(sectionLinks).toHaveText(order.map((label) => new RegExp(`^${label}`)));
 });
 
 test("public activity sharing still renders and excludes private analytics", async ({ page, context }) => {

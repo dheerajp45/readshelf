@@ -3,44 +3,53 @@
 import type { ReactNode } from "react";
 import { ChevronLeft, ChevronRight, Minus, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import type { EpubDisplaySettings, EpubFontFace } from "@/components/reader/epub-types";
 import { pdfSpreadPages, turnPdfPage } from "@/components/reader/page-layout";
 import type { PageLayout } from "@/components/reader/page-layout";
 import type { PdfFit, PdfReadMode } from "@/components/reader/reader-contract";
 import { READER_MARGIN_PRESETS, READER_THEME_PRESETS } from "@/lib/reader-preferences";
+import { SELECTED_CONTROL } from "@/lib/selected-control";
 import { cn } from "@/lib/utils";
 
 /** Small labelled grouping used by every control row in the panel. */
 function ControlGroup({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="grid gap-1.5">
-      <p className="text-muted-foreground text-[12.5px] font-medium">{label}</p>
+      <p className="text-r5-fg-muted text-[13px] font-medium">{label}</p>
       {children}
     </div>
   );
 }
 
-/** Selected chip — brand ring so it stays obvious in light and dark reading themes. */
-const selectedControlClass =
-  "bg-background text-foreground shadow-sm ring-1 ring-[color:var(--brand-accent)]";
+const R5_THEME_SWATCH: Record<EpubDisplaySettings["theme"], string> = {
+  light: "#ffffff",
+  sepia: "#f5ecd9",
+  dark: "#16161a",
+};
 
 function Segmented<T extends string>({
   label,
   value,
   options,
   onChange,
+  className,
 }: {
   label: string;
   value: T;
   options: ReadonlyArray<{ value: T; label: string; swatch?: string; disabled?: boolean }>;
   onChange: (value: T) => void;
+  className?: string;
 }) {
   return (
     <div
       role="group"
       aria-label={label}
-      className="bg-muted grid auto-cols-fr grid-flow-col gap-1 rounded-md border border-border p-1"
+      className={cn(
+        "bg-r5-muted grid auto-cols-fr grid-flow-col gap-0.5 rounded-[9px] p-[3px]",
+        className,
+      )}
     >
       {options.map((option) => {
         const selected = option.value === value;
@@ -52,14 +61,14 @@ function Segmented<T extends string>({
             disabled={option.disabled}
             onClick={() => onChange(option.value)}
             className={cn(
-              "focus-visible:ring-ring inline-flex min-h-9 items-center justify-center gap-1.5 rounded px-2 text-[13px] font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-45",
-              selected ? selectedControlClass : "text-muted-foreground hover:text-foreground",
+              "inline-flex min-h-8 items-center justify-center gap-1.5 rounded-r5-sm px-2 text-[13px] font-medium transition-colors duration-150 focus-visible:shadow-[0_0_0_3px_var(--color-r5-focus)] focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-45",
+              selected ? SELECTED_CONTROL : "text-r5-fg-muted hover:text-r5-fg",
             )}
           >
             {option.swatch ? (
               <span
                 aria-hidden="true"
-                className="size-3 rounded-full border border-border"
+                className="border-r5-border-strong size-3 rounded-full border"
                 style={{ backgroundColor: option.swatch }}
               />
             ) : null}
@@ -87,29 +96,29 @@ function Stepper({
   increaseDisabled?: boolean;
 }) {
   return (
-    <div className="bg-secondary/60 flex items-center justify-between gap-2 rounded-md border p-1">
+    <div className="flex items-center justify-between gap-2">
       <Button
         type="button"
-        variant="ghost"
+        variant="outline"
         size="icon-sm"
         aria-label={`Decrease ${label}`}
         disabled={decreaseDisabled}
         onClick={onDecrease}
-        className="size-8"
+        className="size-8 shrink-0"
       >
         <Minus />
       </Button>
-      <span className="min-w-14 text-center text-[13.5px] font-medium tabular-nums">
+      <span className="min-w-12 text-center font-mono text-[13px] font-medium text-r5-fg tabular-nums">
         {valueLabel}
       </span>
       <Button
         type="button"
-        variant="ghost"
+        variant="outline"
         size="icon-sm"
         aria-label={`Increase ${label}`}
         disabled={increaseDisabled}
         onClick={onIncrease}
-        className="size-8"
+        className="size-8 shrink-0"
       >
         <Plus />
       </Button>
@@ -136,8 +145,13 @@ export function EpubDisplayControls({
   display: EpubDisplaySettings;
   onChange: (next: EpubDisplaySettings) => void;
 }) {
+  const themeOptions = READER_THEME_PRESETS.map((preset) => ({
+    ...preset,
+    swatch: R5_THEME_SWATCH[preset.value],
+  }));
+
   return (
-    <div className="grid gap-4">
+    <div className="grid gap-[18px]">
       <ControlGroup label="Font">
         <Segmented
           label="Book font"
@@ -193,15 +207,19 @@ export function EpubDisplayControls({
         <Segmented
           label="Book paper theme"
           value={display.theme}
-          options={READER_THEME_PRESETS}
+          options={themeOptions}
           onChange={(theme) => onChange({ ...display, theme })}
         />
       </ControlGroup>
 
-      <p className="text-muted-foreground border-t pt-3 text-[12px] leading-[1.5]">
-        Scroll, Pages, and the one- or two-page view are in the reading bar below the book. New
-        books inherit your account reading defaults; changes here apply only to this book.
-      </p>
+      <div className="border-r5-border text-r5-fg-muted grid gap-1.5 border-t pt-3 text-[12px] leading-[1.5]">
+        <p>
+          Scroll, Pages, and the one- or two-page view are in the reading bar below the book. New
+          books inherit your account reading defaults; changes here apply only to this book.
+        </p>
+        <p className="font-mono text-[11.5px]">← → or PageUp PageDown: turn pages</p>
+        <p className="font-mono text-[11.5px]">F: fullscreen · Esc: exit</p>
+      </div>
     </div>
   );
 }
@@ -237,7 +255,7 @@ export function PdfDisplayControls({
   const visible = pdfSpreadPages(page, pageCount, navLayout);
 
   return (
-    <div className="grid gap-4">
+    <div className="grid gap-[18px]">
       <ControlGroup label="Page navigation">
         <div className="flex w-full items-center justify-center gap-1.5">
           <Button
@@ -247,7 +265,7 @@ export function PdfDisplayControls({
             aria-label="Previous page"
             disabled={(visible[0] ?? 1) <= 1}
             onClick={() => onGoToPage(turnPdfPage(page, pageCount, navLayout, -1))}
-            className="size-9 shrink-0"
+            className="size-8 shrink-0"
           >
             <ChevronLeft />
           </Button>
@@ -270,10 +288,10 @@ export function PdfDisplayControls({
               inputMode="numeric"
               defaultValue={page}
               disabled={!pageCount}
-              className="h-9 w-16 shrink-0 text-center text-[13.5px] tabular-nums"
+              className="h-8 w-16 shrink-0 text-center font-mono text-[13px] tabular-nums"
               onBlur={(event) => onGoToPage(Number(event.currentTarget.value))}
             />
-            <span className="text-muted-foreground shrink-0 text-[13px] tabular-nums">
+            <span className="text-r5-fg-muted shrink-0 font-mono text-[12px] tabular-nums">
               of {pageCount || "…"}
             </span>
           </form>
@@ -284,7 +302,7 @@ export function PdfDisplayControls({
             aria-label="Next page"
             disabled={!pageCount || (visible.at(-1) ?? page) >= pageCount}
             onClick={() => onGoToPage(turnPdfPage(page, pageCount, navLayout, 1))}
-            className="size-9 shrink-0"
+            className="size-8 shrink-0"
           >
             <ChevronRight />
           </Button>
@@ -300,46 +318,38 @@ export function PdfDisplayControls({
           onDecrease={() => onZoomChange(Math.round((zoom - 0.1) * 10) / 10)}
           onIncrease={() => onZoomChange(Math.round((zoom + 0.1) * 10) / 10)}
         />
-        <div className="mt-1.5 grid grid-cols-2 gap-1.5">
-          <Button
-            type="button"
-            variant="outline"
-            aria-pressed={fit === "width"}
-            className={cn("min-h-9 text-[13px]", fit === "width" && selectedControlClass)}
-            onClick={() => onFitChange("width")}
-          >
-            Fit width
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            aria-pressed={fit === "page"}
-            className={cn("min-h-9 text-[13px]", fit === "page" && selectedControlClass)}
-            onClick={() => onFitChange("page")}
-          >
-            Fit page
-          </Button>
-        </div>
+        <Segmented
+          label="Page fit"
+          value={fit}
+          options={[
+            { value: "width", label: "Fit width" },
+            { value: "page", label: "Fit page" },
+          ]}
+          onChange={onFitChange}
+          className="mt-1.5"
+        />
       </ControlGroup>
 
-      <label className="flex items-start justify-between gap-3 text-[13.5px]">
-        <span className="font-medium">Dark reading room</span>
-        <input
-          type="checkbox"
+      <label className="flex min-h-8 cursor-pointer items-center justify-between gap-3 text-[13.5px]">
+        <span className="text-r5-fg font-medium">Dark reading room</span>
+        <Checkbox
           checked={darkRender}
-          onChange={(event) => onDarkRenderChange(event.target.checked)}
-          className="accent-brand-accent mt-0.5 size-4 shrink-0"
+          onCheckedChange={(checked) => onDarkRenderChange(checked === true)}
         />
       </label>
-      <p className="text-muted-foreground -mt-2 text-[12px] leading-[1.5]">
+      <p className="text-r5-fg-muted -mt-2.5 text-[12px] leading-[1.5]">
         Darkens the reader and surrounding background while keeping original PDF colors and images
         intact.
       </p>
 
-      <p className="text-muted-foreground border-t pt-3 text-[12px] leading-[1.5]">
-        PDF pages are fixed. Zoom and fit change the view only, not the document. Scroll, Pages, and
-        the one- or two-page view are in the reading bar below the book.
-      </p>
+      <div className="border-r5-border text-r5-fg-muted grid gap-1.5 border-t pt-3 text-[12px] leading-[1.5]">
+        <p>
+          PDF pages are fixed. Zoom and fit change the view only, not the document. Scroll, Pages,
+          and the one- or two-page view are in the reading bar below the book.
+        </p>
+        <p className="font-mono text-[11.5px]">← → or PageUp PageDown: turn pages</p>
+        <p className="font-mono text-[11.5px]">F: fullscreen · Esc: exit</p>
+      </div>
     </div>
   );
 }

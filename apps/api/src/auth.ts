@@ -9,7 +9,7 @@ import {
 } from "better-auth/api";
 import { prisma } from "./db.js";
 import { env, isProduction } from "./env.js";
-import { deleteAllUserObjects } from "./services/books.js";
+import { deleteAllUserObjects, scheduleDelayedUserSweep, sweepUserObjects } from "./services/books.js";
 
 import {
   FRESH_SESSION_SECONDS,
@@ -197,6 +197,12 @@ export const auth = betterAuth({
       beforeDelete: async (user) => {
         await deleteAllUserObjects(user.id);
       },
+      // Second pass once the row is gone: removes objects from uploads that were in flight (D112).
+      // Third pass later: a presigned book PUT can still land until its link expires.
+      afterDelete: async (user) => {
+        await sweepUserObjects(user.id);
+        await scheduleDelayedUserSweep(user.id);
+      },
     },
   },
 
@@ -264,7 +270,7 @@ export const auth = betterAuth({
             throw new APIError("FORBIDDEN", {
               code: "ACCOUNT_DISABLED",
               message:
-                "This account has been disabled. Contact support if you think this is a mistake.",
+                "This account has been disabled.",
             });
           }
         },

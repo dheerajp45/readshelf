@@ -1,26 +1,24 @@
 import Link from "next/link";
+import { LibraryBig } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-/** Wordmark: a small open-book glyph + the name in the reading serif. */
+/** Round 5 wordmark: 28x28 ink-blue accent badge with library icon + Geist 15px/600 name. */
 export function Brand({ href = "/", className }: { href?: string; className?: string }) {
   return (
     <Link
       href={href}
       className={cn(
-        "inline-flex items-center gap-2 rounded-sm font-serif text-[17px] font-medium text-foreground",
-        "focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
+        "inline-flex items-center gap-2.5 rounded-r5-md font-sans text-[15px] font-semibold tracking-[-0.01em] text-r5-fg",
+        "focus-visible:shadow-[0_0_0_3px_var(--color-r5-focus)] focus-visible:outline-none",
         className,
       )}
     >
-      <svg viewBox="0 0 24 24" aria-hidden="true" className="size-5 text-brand-accent" fill="none">
-        <path
-          d="M12 6.5C10.2 5.2 7.6 4.6 4 4.75v13.5c3.6-.15 6.2.45 8 1.75 1.8-1.3 4.4-1.9 8-1.75V4.75c-3.6-.15-6.2.45-8 1.75Z"
-          stroke="currentColor"
-          strokeWidth="1.6"
-          strokeLinejoin="round"
-        />
-        <path d="M12 6.5V20" stroke="currentColor" strokeWidth="1.6" />
-      </svg>
+      <span
+        aria-hidden="true"
+        className="inline-flex size-7 shrink-0 items-center justify-center rounded-r5-md bg-r5-accent text-r5-on-accent"
+      >
+        <LibraryBig className="size-4" strokeWidth={1.75} />
+      </span>
       Readshelf
     </Link>
   );

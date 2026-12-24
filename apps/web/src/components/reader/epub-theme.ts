@@ -13,21 +13,21 @@ const BASE_LINE_HEIGHT = 1.65;
 
 export const FONT_STACKS: Record<EpubFontFace, string | null> = {
   serif: 'Literata, Georgia, "Times New Roman", serif',
-  sans: '"Source Sans 3", "Segoe UI", system-ui, sans-serif',
+  sans: "Geist, ui-sans-serif, system-ui, sans-serif",
   publisher: null,
 };
 
 /**
- * Book surfaces are independent of the app theme (DESIGN_PLAN §7): a dark app may
- * surround a light book page. The desk colour fills whatever the page does not.
+ * Book surfaces use the Round 5 page tokens (reader.md). The desk fills
+ * whatever the page does not; bars follow the matching light/dark reader theme.
  */
 export const THEME_STYLES: Record<
   EpubBookTheme,
   { host: string; desk: string; bg: string; fg: string }
 > = {
-  light: { host: "bg-[#e6e7ea]", desk: "#e6e7ea", bg: "#fdfdfb", fg: "#141517" },
-  sepia: { host: "bg-[#ded3bf]", desk: "#ded3bf", bg: "#f6efe2", fg: "#2a231b" },
-  dark: { host: "bg-[#0d0d0d]", desk: "#0d0d0d", bg: "#181a1f", fg: "#e5e7eb" },
+  light: { host: "bg-[#f6f6f3]", desk: "#f6f6f3", bg: "#ffffff", fg: "#1c1c1e" },
+  sepia: { host: "bg-[#ece2ce]", desk: "#ece2ce", bg: "#f5ecd9", fg: "#3b2f22" },
+  dark: { host: "bg-[#0b0b0d]", desk: "#0b0b0d", bg: "#16161a", fg: "#d9d9de" },
 };
 
 /** Gutter + page width per margin choice. Narrow margins hold more characters per line. */
@@ -213,7 +213,7 @@ export function readerFontCss(source: Document): string {
   const faces: Array<string> = [];
   const collect = (rules: CSSRuleList, base: string) => {
     for (const rule of Array.from(rules)) {
-      if (rule.type === 5 && /Literata|Source Sans 3/.test(rule.cssText)) {
+      if (rule.type === 5 && /Literata|Geist/.test(rule.cssText)) {
         faces.push(
           rule.cssText.replaceAll(
             /url\(["']?([^"')]+)["']?\)/g,

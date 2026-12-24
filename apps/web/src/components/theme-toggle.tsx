@@ -2,6 +2,7 @@
 
 import { Moon, Sun } from "lucide-react";
 import { useTheme } from "next-themes";
+import { cn } from "@/lib/utils";
 
 export function ThemeToggle({
   className,
@@ -19,14 +20,16 @@ export function ThemeToggle({
       onClick={() => setTheme(isDark ? "light" : "dark")}
       aria-label="Toggle color theme"
       title="Toggle color theme"
-      className={[
-        "text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-ring inline-flex items-center justify-center rounded-full transition-colors focus-visible:ring-2 focus-visible:outline-none",
-        showLabel ? "border-border min-h-11 gap-2 border px-4 text-sm" : "size-10",
-        className ?? "",
-      ].join(" ")}
+      className={cn(
+        "inline-flex shrink-0 items-center justify-center rounded-r5-md text-r5-fg-muted transition-colors duration-150",
+        "hover:bg-r5-muted hover:text-r5-fg",
+        "focus-visible:shadow-[0_0_0_3px_var(--color-r5-focus)] focus-visible:outline-none",
+        showLabel ? "h-9 gap-2 px-3 text-[14px] font-medium" : "size-9",
+        className,
+      )}
     >
-      <Sun className="hidden size-4 dark:block" aria-hidden="true" />
-      <Moon className="block size-4 dark:hidden" aria-hidden="true" />
+      <Sun className="hidden size-4 dark:block" strokeWidth={1.75} aria-hidden="true" />
+      <Moon className="block size-4 dark:hidden" strokeWidth={1.75} aria-hidden="true" />
       {showLabel ? (
         <span aria-hidden="true">
           <span className="dark:hidden">Dark</span>

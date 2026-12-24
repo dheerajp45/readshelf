@@ -1,9 +1,11 @@
 "use client";
 
-import { useState } from "react";
-import { Loader2 } from "lucide-react";
+import { useRef, useState } from "react";
+import { Loader2, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { Field, FormError } from "@/components/form";
+import { BookCover } from "@/components/library/book-cover";
+import { useIsMobile } from "@/components/library/library-ui";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -13,10 +15,18 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
 import type { Book } from "@/lib/api";
-import { useRenameBook } from "@/lib/queries";
+import { COVER_TYPES, MAX_COVER_BYTES, useRenameBook, useSetBookCover } from "@/lib/queries";
 
-/** Title and author are editable; page totals are not (D033, D034). */
+/** Title, author and cover are editable; page totals are not (D033, D034, D112). */
 export function EditBookDialog({
   book,
   onOpenChange,
@@ -24,18 +34,42 @@ export function EditBookDialog({
   book: Book | null;
   onOpenChange: (open: boolean) => void;
 }) {
+  const isMobile = useIsMobile();
+
+  if (isMobile) {
+    return (
+      <Sheet open={book !== null} onOpenChange={onOpenChange}>
+        <SheetContent side="bottom" className="gap-0 px-0 pt-0">
+          {book ? (
+            <EditForm key={book.id} book={book} mobile onDone={() => onOpenChange(false)} />
+          ) : null}
+        </SheetContent>
+      </Sheet>
+    );
+  }
+
   return (
     <Dialog open={book !== null} onOpenChange={onOpenChange}>
-      <DialogContent className="library-dialog sm:max-w-md">
+      <DialogContent size="md" className="max-h-[calc(100dvh-32px)] overflow-y-auto">
         {book ? <EditForm key={book.id} book={book} onDone={() => onOpenChange(false)} /> : null}
       </DialogContent>
     </Dialog>
   );
 }
 
-function EditForm({ book, onDone }: { book: Book; onDone: () => void }) {
+function EditForm({
+  book,
+  mobile = false,
+  onDone,
+}: {
+  book: Book;
+  mobile?: boolean;
+  onDone: () => void;
+}) {
   const rename = useRenameBook();
   const [error, setError] = useState<string | null>(null);
+  // `book` is a snapshot taken when the dialog opened, so track the cover here
+  const [hasCover, setHasCover] = useState(Boolean(book.hasCover));
 
   async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -59,12 +93,14 @@ function EditForm({ book, onDone }: { book: Book; onDone: () => void }) {
     }
   }
 
-  return (
-    <form onSubmit={onSubmit} className="grid gap-5">
-      <DialogHeader>
-        <DialogTitle className="font-serif text-xl font-medium">Edit details</DialogTitle>
-        <DialogDescription>Change how this book appears in your library.</DialogDescription>
-      </DialogHeader>
+  const body = (
+    <div className="grid gap-5">
+      <CoverControl
+        book={{ ...book, hasCover }}
+        mobile={mobile}
+        onChange={setHasCover}
+      />
+
       <Field
         id="title"
         name="title"
@@ -72,7 +108,8 @@ function EditForm({ book, onDone }: { book: Book; onDone: () => void }) {
         defaultValue={book.title}
         maxLength={300}
         required
-        autoFocus
+        autoFocus={!mobile}
+        className={mobile ? "[&_input]:h-11" : undefined}
       />
       <Field
         id="author"
@@ -80,8 +117,40 @@ function EditForm({ book, onDone }: { book: Book; onDone: () => void }) {
         label="Author"
         defaultValue={book.author ?? ""}
         maxLength={300}
+        className={mobile ? "[&_input]:h-11" : undefined}
       />
       <FormError message={error} />
+    </div>
+  );
+
+  if (mobile) {
+    return (
+      <form onSubmit={onSubmit} className="flex flex-col">
+        <SheetHeader className="px-4 pt-4 pb-3 pr-12 text-left">
+          <SheetTitle>Edit details</SheetTitle>
+          <SheetDescription>Change how this book appears in your library.</SheetDescription>
+        </SheetHeader>
+        <div className="px-4 pb-5">{body}</div>
+        <SheetFooter className="grid grid-cols-2 gap-2">
+          <Button type="button" variant="outline" size="lg" onClick={onDone}>
+            Cancel
+          </Button>
+          <Button type="submit" size="lg" disabled={rename.isPending}>
+            {rename.isPending ? <Loader2 className="animate-spin" /> : null}
+            Save
+          </Button>
+        </SheetFooter>
+      </form>
+    );
+  }
+
+  return (
+    <form onSubmit={onSubmit} className="grid gap-5">
+      <DialogHeader>
+        <DialogTitle>Edit details</DialogTitle>
+        <DialogDescription>Change how this book appears in your library.</DialogDescription>
+      </DialogHeader>
+      {body}
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone}>
           Cancel
@@ -92,5 +161,114 @@ function EditForm({ book, onDone }: { book: Book; onDone: () => void }) {
         </Button>
       </DialogFooter>
     </form>
+  );
+}
+
+const ACCEPTED_COVER_TYPES: ReadonlyArray<string> = COVER_TYPES;
+
+/** D112: upload, change or remove the cover. Changes apply right away, separate from Save. */
+function CoverControl({
+  book,
+  mobile,
+  onChange,
+}: {
+  book: Book & { hasCover: boolean };
+  mobile: boolean;
+  onChange: (hasCover: boolean) => void;
+}) {
+  const setCover = useSetBookCover();
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState<"upload" | "remove" | null>(null);
+
+  async function apply(file: File | null) {
+    if (busy) {
+      return;
+    }
+    setError(null);
+    setBusy(file ? "upload" : "remove");
+    try {
+      const result = await setCover.mutateAsync({ id: book.id, file });
+      onChange(result.hasCover);
+      toast.success(file ? "Cover updated." : "Cover removed.");
+    } catch (error_) {
+      setError(error_ instanceof Error ? error_.message : "Couldn't update the cover. Try again.");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  function onFile(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) {
+      return;
+    }
+    if (!ACCEPTED_COVER_TYPES.includes(file.type)) {
+      setError("Choose a JPG, PNG or WebP image.");
+      return;
+    }
+    if (file.size > MAX_COVER_BYTES) {
+      setError("This image is over 2 MB. Choose a smaller one.");
+      return;
+    }
+    void apply(file);
+  }
+
+  const size = mobile ? "default" : "sm";
+
+  return (
+    <div className="flex items-start gap-4">
+      <div className="w-20 shrink-0">
+        <BookCover book={book} size="preview" />
+      </div>
+      <div role="group" aria-labelledby={`cover-label-${book.id}`} className="min-w-0 flex-1">
+        <p id={`cover-label-${book.id}`} className="text-[13px] font-medium text-r5-fg">
+          Cover
+        </p>
+        <div className="mt-2 flex flex-wrap gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size={size}
+            disabled={busy !== null}
+            aria-describedby={`cover-help-${book.id}`}
+            onClick={() => inputRef.current?.click()}
+          >
+            {busy === "upload" ? <Loader2 className="animate-spin" /> : <Upload />}
+            {busy === "upload" ? "Uploading…" : book.hasCover ? "Change cover" : "Upload cover"}
+          </Button>
+          {book.hasCover ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size={size}
+              disabled={busy !== null}
+              onClick={() => void apply(null)}
+            >
+              {busy === "remove" ? <Loader2 className="animate-spin" /> : null}
+              Remove cover
+            </Button>
+          ) : null}
+        </div>
+        <input
+          ref={inputRef}
+          type="file"
+          accept={COVER_TYPES.join(",")}
+          className="sr-only"
+          tabIndex={-1}
+          aria-hidden="true"
+          onChange={onFile}
+        />
+        <p id={`cover-help-${book.id}`} className="mt-2 text-[13px] leading-[1.45] text-r5-fg-muted">
+          JPG, PNG or WebP, up to 2 MB. Without one, we show the title and author.
+        </p>
+        {error ? (
+          <p role="alert" className="mt-2 text-[13px] leading-[1.45] text-r5-danger">
+            {error}
+          </p>
+        ) : null}
+      </div>
+    </div>
   );
 }

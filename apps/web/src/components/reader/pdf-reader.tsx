@@ -51,6 +51,8 @@ type Props = {
   fit: PdfFit;
   darkRender: boolean;
   onPageCount?: (count: number) => void;
+  /** The open pdf.js document (null when closed) — reused for Contents thumbnails (D085). */
+  onDocument?: (doc: PDFDocumentProxy | null) => void;
   /** PDF outline (bookmarks in the document), flattened for the Contents panel. */
   onOutline?: (items: Array<ReaderOutlineItem>) => void;
   /** False when the PDF has no text layer (scans) — search and selection are unavailable. */
@@ -143,6 +145,7 @@ export function PdfReader({
   fit,
   darkRender,
   onPageCount,
+  onDocument,
   onOutline,
   onTextAvailable,
   onSelectionChange,
@@ -239,6 +242,7 @@ export function PdfReader({
         setPdf(doc);
         setPageCount(doc.numPages);
         onPageCount?.(doc.numPages);
+        onDocument?.(doc);
         setPage((p) => Math.min(Math.max(1, p), doc.numPages));
         try {
           const first = await doc.getPage(1);
@@ -272,6 +276,7 @@ export function PdfReader({
       void pdfRef.current?.cleanup();
       pdfRef.current = null;
       setPdf(null);
+      onDocument?.(null);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data]);

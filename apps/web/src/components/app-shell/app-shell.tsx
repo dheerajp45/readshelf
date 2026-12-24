@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
@@ -9,16 +9,19 @@ import {
   Home,
   LibraryBig,
   LogOut,
-  Menu,
   Monitor,
   Moon,
   Settings,
   Sun,
 } from "lucide-react";
 import { useTheme } from "next-themes";
-import { ThemeToggle } from "@/components/theme-toggle";
+import {
+  SectionSearch,
+  SectionSearchProvider,
+  findSectionSearchInput,
+} from "@/components/app-shell/section-search";
 import { Brand } from "@/components/brand";
-import { Button } from "@/components/ui/button";
+import { ThemeToggle } from "@/components/theme-toggle";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -29,7 +32,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { authClient, useSession } from "@/lib/auth-client";
 import { cn } from "@/lib/utils";
@@ -41,10 +43,28 @@ const NAV = [
   { href: "/settings", label: "Settings", icon: Settings },
 ] as const;
 
+function isNavActive(pathname: string, href: string) {
+  return pathname === href || pathname.startsWith(`${href}/`);
+}
+
+function getInitials(name: string) {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) {
+    return "?";
+  }
+  if (parts.length === 1) {
+    return parts[0].charAt(0).toUpperCase();
+  }
+  return `${parts[0].charAt(0)}${parts.at(-1)!.charAt(0)}`.toUpperCase();
+}
+
 export function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const { data: session, isPending } = useSession();
+  const focusSearchPendingRef = useRef(false);
+  // Sub-screens (a settings section on a phone) use a back bar instead of the dock.
+  const subScreen = pathname.startsWith("/settings/");
 
   // The proxy only checks that a cookie exists; if the session is actually gone, go to sign-in.
   useEffect(() => {
@@ -53,89 +73,154 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     }
   }, [isPending, session, router, pathname]);
 
-  return (
-    <div className="flex min-h-dvh">
-      <aside className="bg-card sticky top-0 hidden h-dvh w-[216px] shrink-0 flex-col border-r md:flex lg:w-[248px]">
-        <div className="flex h-[68px] items-center border-b px-6">
-          <Brand href="/home" />
-        </div>
-        <SidebarNav className="px-3 py-6" />
-        <div className="mt-auto border-t p-3">
-          <UserMenu />
-        </div>
-      </aside>
+  const focusSearch = useCallback(() => {
+    const input = findSectionSearchInput();
+    input?.focus();
+    input?.select();
+    return input !== null;
+  }, []);
 
-      <div className="flex min-w-0 flex-1 flex-col">
-        <MobileBar />
-        <main className="mx-auto w-full max-w-[1160px] flex-1 px-4 py-8 sm:px-8 md:py-10 lg:px-12">
-          {isPending || !session ? <ShellSkeleton /> : children}
+  // Complete a deferred focus after Ctrl+K sent a phone-width page to the Library.
+  useEffect(() => {
+    if (!focusSearchPendingRef.current || pathname !== "/library" || isPending || !session) {
+      return;
+    }
+    const frame = requestAnimationFrame(() => {
+      if (focusSearch()) {
+        focusSearchPendingRef.current = false;
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [pathname, isPending, session, focusSearch]);
+
+  // Global Ctrl+K / Cmd+K: jump to the section search.
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (
+        !(event.ctrlKey || event.metaKey) ||
+        event.altKey ||
+        event.shiftKey ||
+        event.key.toLowerCase() !== "k" ||
+        isBusyElsewhere(event.target)
+      ) {
+        return;
+      }
+      event.preventDefault();
+      if (!focusSearch()) {
+        focusSearchPendingRef.current = true;
+        router.push("/library");
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [focusSearch, router]);
+
+  return (
+    <SectionSearchProvider>
+      <div className="flex min-h-dvh flex-col bg-r5-bg text-r5-fg">
+        <TopBar pathname={pathname} />
+
+        <main
+          className={cn(
+            "flex-1 px-4 pt-6 lg:mx-2 lg:mb-2 lg:min-h-[calc(100dvh-72px)] lg:rounded-r5-lg lg:border lg:border-r5-border lg:bg-r5-surface lg:px-10 lg:pt-8 lg:pb-12",
+            subScreen ? "pb-12" : "pb-24",
+          )}
+        >
+          <div className="mx-auto w-full max-w-[1120px]">
+            {isPending || !session ? <ShellSkeleton /> : children}
+          </div>
         </main>
+
+        {subScreen ? null : <MobileDock pathname={pathname} />}
       </div>
-    </div>
+    </SectionSearchProvider>
   );
 }
 
-function SidebarNav({ className, onNavigate }: { className?: string; onNavigate?: () => void }) {
-  const pathname = usePathname();
+/** Leave Ctrl+K alone while the person is typing elsewhere or a dialog or menu is open. */
+function isBusyElsewhere(target: EventTarget | null) {
+  if (!(target instanceof HTMLElement) || target.matches("[data-section-search]")) {
+    return false;
+  }
+  if (target.closest('[role="dialog"], [role="alertdialog"], [role="menu"]')) {
+    return true;
+  }
+  if (target instanceof HTMLInputElement) {
+    return !["button", "checkbox", "radio", "range", "submit"].includes(target.type);
+  }
+  return target.isContentEditable || target.matches("textarea, select");
+}
+
+function TopBar({ pathname }: { pathname: string }) {
   return (
-    <nav className={cn("grid gap-0.5", className)} aria-label="Main">
+    <header className="hidden h-16 w-full shrink-0 grid-cols-[1fr_auto_1fr] items-center pr-5 pl-6 lg:grid">
+      <div className="flex items-center justify-start">
+        <Brand href="/home" />
+      </div>
+
+      <nav
+        aria-label="Main"
+        className="flex items-center gap-1 rounded-r5-pill border border-r5-nav-edge bg-r5-nav-bg p-1 shadow-r5-raised"
+      >
+        {NAV.map(({ href, label }) => {
+          const active = isNavActive(pathname, href);
+          return (
+            <Link
+              key={href}
+              href={href}
+              aria-current={active ? "page" : undefined}
+              className={cn(
+                "inline-flex h-[34px] items-center rounded-r5-pill px-4 text-[14px] whitespace-nowrap transition-colors duration-150",
+                "focus-visible:shadow-[0_0_0_3px_var(--color-r5-focus)] focus-visible:outline-none",
+                active
+                  ? "bg-r5-nav-active font-semibold text-r5-nav-active-ink"
+                  : "font-medium text-r5-nav-ink hover:text-r5-nav-active",
+              )}
+            >
+              {label}
+            </Link>
+          );
+        })}
+      </nav>
+
+      <div className="flex items-center justify-end gap-2">
+        <SectionSearch variant="bar" />
+
+        <ThemeToggle />
+
+        <UserMenu />
+      </div>
+    </header>
+  );
+}
+
+function MobileDock({ pathname }: { pathname: string }) {
+  return (
+    <nav
+      aria-label="Main"
+      className="fixed bottom-[max(20px,env(safe-area-inset-bottom))] left-1/2 z-40 flex max-w-[calc(100vw-24px)] -translate-x-1/2 items-center gap-0.5 rounded-r5-pill border border-r5-nav-edge bg-r5-nav-bg p-1 shadow-r5-raised lg:hidden"
+    >
       {NAV.map(({ href, label, icon: Icon }) => {
-        const active = pathname === href || pathname.startsWith(`${href}/`);
+        const active = isNavActive(pathname, href);
         return (
           <Link
             key={href}
             href={href}
-            onClick={onNavigate}
             aria-current={active ? "page" : undefined}
             className={cn(
-              "relative flex min-h-11 items-center gap-3 rounded-md px-4 text-[15px] transition-colors duration-150",
-              "focus-visible:ring-ring/50 focus-visible:ring-3 focus-visible:outline-none",
+              "inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-r5-pill px-3 text-[12px] whitespace-nowrap transition-colors duration-150",
+              "focus-visible:shadow-[0_0_0_3px_var(--color-r5-focus)] focus-visible:outline-none",
               active
-                ? "text-foreground font-medium"
-                : "text-muted-foreground hover:bg-sidebar-accent/60 hover:text-foreground",
+                ? "bg-r5-nav-active font-semibold text-r5-nav-active-ink"
+                : "font-medium text-r5-nav-ink hover:text-r5-nav-active",
             )}
           >
-            {active ? (
-              <span aria-hidden="true" className="bg-brand-accent absolute left-0 h-4 w-0.5" />
-            ) : null}
-            <Icon className="size-4" aria-hidden="true" />
-            {label}
+            <Icon className="size-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+            <span className="sr-only min-[370px]:not-sr-only">{label}</span>
           </Link>
         );
       })}
     </nav>
-  );
-}
-
-function MobileBar() {
-  const [open, setOpen] = useState(false);
-  return (
-    <header className="bg-card sticky top-0 z-20 flex h-14 items-center justify-between border-b px-4 md:hidden">
-      <Brand href="/home" />
-      <div className="flex items-center gap-1">
-        <ThemeToggle className="min-h-11 min-w-11" />
-        <Sheet open={open} onOpenChange={setOpen}>
-          <SheetTrigger asChild>
-            <Button variant="ghost" size="icon" className="size-11" aria-label="Open menu">
-              <Menu />
-            </Button>
-          </SheetTrigger>
-          <SheetContent
-            side="left"
-            aria-describedby={undefined}
-            className="bg-card w-[280px] overflow-y-auto p-3 pt-5 [&_[data-slot=sheet-close]]:size-11"
-          >
-            <SheetTitle className="px-2">
-              <Brand href="/home" />
-            </SheetTitle>
-            <SidebarNav className="mt-6" onNavigate={() => setOpen(false)} />
-            <div className="mt-auto border-t p-3">
-              <UserMenu />
-            </div>
-          </SheetContent>
-        </Sheet>
-      </div>
-    </header>
   );
 }
 
@@ -152,8 +237,10 @@ function UserMenu() {
   }
 
   if (!session) {
-    return <Skeleton className="h-11 w-full" />;
+    return <Skeleton className="size-8 rounded-full" />;
   }
+
+  const initials = getInitials(session.user.name);
 
   return (
     <DropdownMenu>
@@ -161,45 +248,43 @@ function UserMenu() {
         <button
           type="button"
           aria-label="Account menu"
-          className="hover:bg-sidebar-accent/60 focus-visible:ring-ring/50 flex min-h-12 w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left transition-colors duration-150 focus-visible:ring-3 focus-visible:outline-none"
+          title={session.user.name || session.user.email}
+          className={cn(
+            "inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-r5-accent-soft text-[12px] font-semibold text-r5-accent-ink transition-colors duration-150",
+            "hover:brightness-95 dark:hover:brightness-110",
+            "focus-visible:shadow-[0_0_0_3px_var(--color-r5-focus)] focus-visible:outline-none",
+          )}
         >
-          <span className="bg-secondary flex size-8 shrink-0 items-center justify-center rounded-full font-serif text-sm">
-            {session.user.name.trim().charAt(0).toUpperCase() || "?"}
-          </span>
-          <span className="min-w-0">
-            <span className="block truncate text-sm">{session.user.name}</span>
-            <span className="text-muted-foreground block truncate text-[13px]">
-              {session.user.email}
-            </span>
-          </span>
+          {initials}
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent
-        side="top"
-        align="start"
-        className="w-56 [&_[role=menuitem]]:min-h-11 [&_[role=menuitemradio]]:min-h-11"
+        side="bottom"
+        align="end"
+        sideOffset={8}
+        className="w-56"
       >
         <DropdownMenuItem asChild>
           <Link href="/settings">
-            <Settings /> Account settings
+            <Settings strokeWidth={1.75} /> Account settings
           </Link>
         </DropdownMenuItem>
         <DropdownMenuSeparator />
-        <DropdownMenuLabel className="text-muted-foreground">Theme</DropdownMenuLabel>
+        <DropdownMenuLabel>Theme</DropdownMenuLabel>
         <DropdownMenuRadioGroup value={theme ?? "system"} onValueChange={setTheme}>
           <DropdownMenuRadioItem value="light">
-            <Sun /> Light
+            <Sun strokeWidth={1.75} /> Light
           </DropdownMenuRadioItem>
           <DropdownMenuRadioItem value="dark">
-            <Moon /> Dark
+            <Moon strokeWidth={1.75} /> Dark
           </DropdownMenuRadioItem>
           <DropdownMenuRadioItem value="system">
-            <Monitor /> Match system
+            <Monitor strokeWidth={1.75} /> Match system
           </DropdownMenuRadioItem>
         </DropdownMenuRadioGroup>
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={handleSignOut}>
-          <LogOut /> Sign out
+          <LogOut strokeWidth={1.75} /> Sign out
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
@@ -208,12 +293,12 @@ function UserMenu() {
 
 function ShellSkeleton() {
   return (
-    <div aria-busy="true" aria-label="Loading" className="[&_[data-slot=skeleton]]:animate-none">
+    <div aria-busy="true" aria-label="Loading">
       <Skeleton className="h-8 w-40" />
       <Skeleton className="mt-3 h-4 w-64" />
       <div className="mt-10 grid grid-cols-2 gap-6 sm:grid-cols-3 lg:grid-cols-4">
         {Array.from({ length: 4 }, (_, i) => (
-          <Skeleton key={i} className="aspect-[2/3] w-full" />
+          <Skeleton key={i} className="aspect-[2/3] w-full rounded-r5-md" />
         ))}
       </div>
     </div>

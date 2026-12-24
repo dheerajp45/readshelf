@@ -1,24 +1,37 @@
 import type { Metadata, Viewport } from "next";
-import { Literata, Source_Sans_3 } from "next/font/google";
+import { Geist, Geist_Mono, Literata } from "next/font/google";
 import { Analytics } from "@vercel/analytics/next";
 import { Providers } from "@/components/providers";
+import { siteUrl } from "@/lib/site";
 import "./globals.css";
 
-// Literata was designed for long-form reading on screens — used for headings and book titles.
-const serif = Literata({
-  variable: "--font-serif",
+// Geist — all interface text (Round 5 tokens).
+const sans = Geist({
+  variable: "--font-geist-sans",
   subsets: ["latin"],
+  weight: ["400", "500", "600"],
   display: "swap",
 });
 
-// Source Sans 3 — quiet, readable UI text.
-const sans = Source_Sans_3({
-  variable: "--font-sans",
+// Geist Mono — page numbers, running heads, keyboard hints, webhook secrets.
+const mono = Geist_Mono({
+  variable: "--font-geist-mono",
   subsets: ["latin"],
+  weight: ["400", "500"],
+  display: "swap",
+});
+
+// Literata — book text in readers, typographic covers, and rare editorial moments.
+const serif = Literata({
+  variable: "--font-literata",
+  subsets: ["latin"],
+  style: ["normal", "italic"],
+  axes: ["opsz"],
   display: "swap",
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(siteUrl),
   applicationName: "Readshelf",
   title: {
     default: "Readshelf — Your books, wherever you read",
@@ -45,7 +58,11 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" className={`${serif.variable} ${sans.variable} h-full`} suppressHydrationWarning>
+    <html
+      lang="en"
+      className={`${sans.variable} ${mono.variable} ${serif.variable} h-full`}
+      suppressHydrationWarning
+    >
       <body className="flex min-h-full flex-col">
         <Providers>{children}</Providers>
         <Analytics />

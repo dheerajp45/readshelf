@@ -1,6 +1,8 @@
+/* eslint-disable no-console -- cover failures must be logged without failing uploads */
 import { XMLParser } from "fast-xml-parser";
 import { unzipSync } from "fflate";
 import { ExtractError } from "./errors.js";
+import { MAX_COVER_BYTES, MAX_COVER_UNPACK_RATIO } from "../limits.js";
 import { countXhtmlChars } from "./text.js";
 
 /**
@@ -14,6 +16,7 @@ export type EpubInfo = {
   author: string | null;
   spineCharCounts: Array<number>;
   totalChars: number;
+  cover: { bytes: Uint8Array; ext: string; mime: string } | null;
 };
 
 const MAX_UNCOMPRESSED_BYTES = 300 * 1024 * 1024; // zip-bomb guard
@@ -33,7 +36,7 @@ const xml = new XMLParser({
 });
 
 export function extractEpub(bytes: Uint8Array): EpubInfo {
-  const files = unzipSafely(bytes);
+  const { files, packedSizes } = unzipSafely(bytes);
   const readText = (path: string): string | null => {
     const entry = files[path];
     return entry ? new TextDecoder("utf-8").decode(entry) : null;
@@ -89,15 +92,35 @@ export function extractEpub(bytes: Uint8Array): EpubInfo {
     throw new ExtractError("FILE_UNREADABLE", "This EPUB has no readable text (image-only books aren't supported yet).");
   }
 
-  return { title, author, spineCharCounts, totalChars };
+  let cover: EpubInfo["cover"] = null;
+  try {
+    const items = (pkg.manifest?.item ?? []) as Array<{ id?: string; href?: string; properties?: string }>;
+    const rawMeta = pkg.metadata?.meta;
+    const metas = Array.isArray(rawMeta) ? rawMeta : rawMeta ? [rawMeta] : [];
+    const coverId = metas.find((meta: { name?: string }) => meta.name === "cover")?.content;
+    const item = items.find((entry) => String(entry.properties ?? "").split(/\s+/).includes("cover-image")) ?? items.find((entry) => entry.id === coverId && coverId);
+    const coverPath = item?.href ? resolvePath(baseDir, item.href) : "";
+    const data = files[coverPath];
+    if (data && data.length <= MAX_COVER_BYTES && data.length <= (packedSizes.get(coverPath) ?? 0) * MAX_COVER_UNPACK_RATIO) {
+      const b = data;
+      const type = b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff ? ["jpg", "image/jpeg"] :
+        b.length >= 8 && [137,80,78,71,13,10,26,10].every((v, i) => b[i] === v) ? ["png", "image/png"] :
+        new TextDecoder().decode(b.slice(0, 6)).match(/^GIF8[79]a$/) ? ["gif", "image/gif"] :
+        new TextDecoder().decode(b.slice(0, 4)) === "RIFF" && new TextDecoder().decode(b.slice(8, 12)) === "WEBP" ? ["webp", "image/webp"] : null;
+      if (type) {cover = { bytes: data, ext: type[0]!, mime: type[1]! };}
+    }
+  } catch (error) { console.warn("[epub] cover extraction failed", error); }
+  return { title, author, spineCharCounts, totalChars, cover };
 }
 
-function unzipSafely(bytes: Uint8Array): Record<string, Uint8Array> {
+function unzipSafely(bytes: Uint8Array): { files: Record<string, Uint8Array>; packedSizes: Map<string, number> } {
+  const packedSizes = new Map<string, number>();
   let totalSize = 0;
   let entries = 0;
   try {
-    return unzipSync(bytes, {
+    const files = unzipSync(bytes, {
       filter: (file) => {
+        packedSizes.set(file.name, file.size);
         entries++;
         totalSize += file.originalSize;
         if (entries > MAX_ENTRIES || totalSize > MAX_UNCOMPRESSED_BYTES) {
@@ -106,6 +129,7 @@ function unzipSafely(bytes: Uint8Array): Record<string, Uint8Array> {
         return true;
       },
     });
+    return { files, packedSizes };
   } catch (error) {
     if (error instanceof ExtractError) {throw error;}
     throw new ExtractError("FILE_UNREADABLE", "This EPUB file is damaged and can't be opened.");

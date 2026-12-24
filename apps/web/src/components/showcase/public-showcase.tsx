@@ -1,13 +1,17 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
+import { BookOpen, Check, CircleAlert, RefreshCw } from "lucide-react";
 import { ActivityHeatmap } from "@/components/home/activity-heatmap";
 import "@/components/home/home.css";
 import { ShowcaseCover } from "@/components/showcase/showcase-cover";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError, api } from "@/lib/api";
 import { formatReadingMinutes } from "@/lib/format-reading-time";
+import { SELECTED_CONTROL } from "@/lib/selected-control";
 import { cn } from "@/lib/utils";
 import "./public-showcase.css";
 
@@ -46,6 +50,17 @@ const FILTERS: ReadonlyArray<{ value: Filter; label: string }> = [
   { value: "in-progress", label: "In progress" },
   { value: "finished", label: "Finished" },
 ];
+
+function getInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) {
+    return "?";
+  }
+  if (parts.length === 1) {
+    return parts[0].charAt(0).toUpperCase();
+  }
+  return `${parts[0].charAt(0)}${parts.at(-1)!.charAt(0)}`.toUpperCase();
+}
 
 function percentOf(book: PublicBook): number {
   return Math.max(0, Math.min(100, Math.round(book.percentComplete ?? 0)));
@@ -129,17 +144,23 @@ export function PublicShowcase({ username }: { username: string }) {
   if (query.isPending) {
     return (
       <div aria-busy="true" aria-label="Loading showcase">
-        <div className="border-b pb-6">
-          <Skeleton className="h-9 w-60" />
-          <Skeleton className="mt-2 h-4 w-28" />
-          <Skeleton className="mt-4 h-4 w-52" />
+        <div className="flex items-center gap-4">
+          <Skeleton className="size-12 rounded-full" />
+          <div className="space-y-2">
+            <Skeleton className="h-7 w-48" />
+            <Skeleton className="h-3.5 w-24" />
+          </div>
         </div>
-        <div className="showcase-grid pt-7" aria-hidden="true">
-          {[0, 1, 2, 3, 4, 5, 6, 7].map((index) => (
+        <div className="mt-7 flex flex-wrap items-center justify-between gap-3 border-b border-r5-border pb-4">
+          <Skeleton className="h-3.5 w-44" />
+          <Skeleton className="h-9 w-64 rounded-[9px]" />
+        </div>
+        <div className="showcase-grid pt-8" aria-hidden="true">
+          {[0, 1, 2, 3, 4, 5].map((index) => (
             <div key={index}>
-              <Skeleton className="aspect-[2/3] w-full rounded-[5px]" />
-              <Skeleton className="mt-2.5 h-4 w-4/5" />
-              <Skeleton className="mt-1.5 h-3.5 w-1/2" />
+              <Skeleton className="aspect-[2/3] w-full rounded-r5-sm" />
+              <Skeleton className="mt-2.5 h-3.5 w-4/5" />
+              <Skeleton className="mt-1.5 h-3 w-1/2" />
             </div>
           ))}
         </div>
@@ -150,26 +171,51 @@ export function PublicShowcase({ username }: { username: string }) {
   if (query.isError) {
     const notFound = query.error instanceof ApiError && query.error.status === 404;
     return (
-      <section className="showcase-state" role={notFound ? "status" : "alert"}>
-        <h1 className="font-serif text-[21px] leading-snug font-medium">
+      <section
+        className="mx-auto flex max-w-[480px] flex-col items-center py-20 text-center"
+        role={notFound ? "status" : "alert"}
+      >
+        <span
+          aria-hidden="true"
+          className={cn(
+            "mb-4 inline-flex size-12 items-center justify-center rounded-full",
+            notFound ? "bg-r5-accent-soft text-r5-accent-ink" : "bg-r5-danger-soft text-r5-danger",
+          )}
+        >
+          {notFound ? (
+            <BookOpen className="size-5" strokeWidth={1.75} />
+          ) : (
+            <CircleAlert className="size-5" strokeWidth={1.75} />
+          )}
+        </span>
+        <h1 className="font-sans text-[16px] leading-snug font-semibold text-r5-fg">
           {notFound ? "Showcase not found" : "Couldn't load showcase"}
         </h1>
-        <p className="text-muted-foreground mx-auto mt-2 max-w-[420px] text-[15px]">
+        <p className="mt-1.5 text-[14px] leading-[1.55] text-r5-fg-muted">
           {notFound
             ? "This profile is off, or that username doesn't exist."
             : query.error instanceof Error
               ? query.error.message
               : "Something went wrong while fetching this shelf."}
         </p>
-        {notFound ? null : (
-          <button
-            type="button"
-            onClick={() => void query.refetch()}
-            className="border-border bg-background hover:border-foreground focus-visible:ring-ring mt-5 min-h-11 rounded-[5px] border px-4 text-[14px] font-medium focus-visible:ring-2 focus-visible:outline-none"
-          >
-            Try again
-          </button>
-        )}
+        <div className="mt-5">
+          {notFound ? (
+            <Button variant="primary" size="md" asChild className="min-h-11 sm:min-h-9">
+              <Link href="/">Go to Readshelf</Link>
+            </Button>
+          ) : (
+            <Button
+              type="button"
+              variant="primary"
+              size="md"
+              className="min-h-11 sm:min-h-9"
+              onClick={() => void query.refetch()}
+            >
+              <RefreshCw strokeWidth={1.75} aria-hidden="true" />
+              Try again
+            </Button>
+          )}
+        </div>
       </section>
     );
   }
@@ -179,21 +225,31 @@ export function PublicShowcase({ username }: { username: string }) {
 
   return (
     <div>
-      <header className="border-b pb-6">
-        <h1 className="font-serif text-[26px] leading-[1.22] font-medium tracking-[-0.015em] break-words sm:text-[30px]">
-          {profile.displayName}
-        </h1>
-        <p className="text-muted-foreground mt-1 text-[15px]">@{profile.username}</p>
+      <header>
+        <div className="flex items-center gap-4">
+          <div
+            aria-hidden="true"
+            className="inline-flex size-12 shrink-0 items-center justify-center rounded-full bg-r5-accent-soft text-[16px] font-semibold text-r5-accent-ink"
+          >
+            {getInitials(profile.displayName)}
+          </div>
+          <div className="min-w-0">
+            <h1 className="font-serif text-[26px] leading-[1.2] font-medium tracking-[-0.015em] break-words text-r5-fg sm:text-[28px]">
+              {profile.displayName}
+            </h1>
+            <p className="mt-0.5 text-[14px] text-r5-fg-muted">@{profile.username}</p>
+          </div>
+        </div>
 
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3.5">
-          <p className="text-muted-foreground text-[15px] tabular-nums">
+        <div className="mt-7 flex flex-wrap items-center justify-between gap-3.5 border-b border-r5-border pb-4">
+          <p className="text-[14px] text-r5-fg-muted tabular-nums">
             {summaryLine(books)}
           </p>
           {books.length > 0 ? (
             <div
               role="group"
               aria-label="Filter books by reading status"
-              className="border-border bg-card inline-flex w-full items-center gap-1 rounded-md border p-0.5 sm:w-auto"
+              className="inline-flex w-full items-center gap-0.5 rounded-[9px] bg-r5-muted p-[3px] sm:w-auto"
             >
               {FILTERS.map(({ value, label }) => {
                 const count = books.filter((book) => matches(book, value)).length;
@@ -205,14 +261,17 @@ export function PublicShowcase({ username }: { username: string }) {
                     aria-pressed={selected}
                     onClick={() => setFilter(value)}
                     className={cn(
-                      "focus-visible:ring-ring flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded px-3 text-[13.5px] tabular-nums transition-colors focus-visible:ring-2 focus-visible:outline-none sm:min-h-9 sm:flex-initial sm:text-[14px]",
+                      "flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-r5-sm px-3 text-[13px] whitespace-nowrap tabular-nums transition-colors duration-150 sm:min-h-8 sm:flex-initial",
+                      "focus-visible:shadow-[0_0_0_3px_var(--color-r5-focus)] focus-visible:outline-none",
                       selected
-                        ? "bg-background text-foreground font-medium shadow-[inset_0_0_0_1px_var(--border)]"
-                        : "text-muted-foreground hover:text-foreground",
+                        ? cn("font-medium", SELECTED_CONTROL)
+                        : "font-normal text-r5-fg-muted hover:text-r5-fg",
                     )}
                   >
                     {label}
-                    <span className="text-muted-foreground font-mono text-[12px]">{count}</span>
+                    <span className={cn("font-mono text-[12px]", !selected && "text-r5-fg-muted")}>
+                      {count}
+                    </span>
                   </button>
                 );
               })}
@@ -222,31 +281,40 @@ export function PublicShowcase({ username }: { username: string }) {
       </header>
 
       {books.length === 0 ? (
-        <section className="showcase-state" role="status">
-          <h2 className="font-serif text-[21px] leading-snug font-medium">
+        <section
+          className="mx-auto flex max-w-[480px] flex-col items-center py-16 text-center"
+          role="status"
+        >
+          <span
+            aria-hidden="true"
+            className="mb-4 inline-flex size-12 items-center justify-center rounded-full bg-r5-muted text-r5-fg-muted"
+          >
+            <BookOpen className="size-5" strokeWidth={1.75} />
+          </span>
+          <h2 className="font-sans text-[16px] leading-snug font-semibold text-r5-fg">
             No books on this showcase yet.
           </h2>
-          <p className="text-muted-foreground mx-auto mt-2 max-w-[420px] text-[15px]">
+          <p className="mt-1.5 text-[14px] text-r5-fg-muted">
             Books added to @{profile.username}&apos;s library will appear here.
           </p>
         </section>
       ) : shown.length === 0 ? (
-        <section className="showcase-state" role="status">
-          <h2 className="font-serif text-[21px] leading-snug font-medium">No books in this view</h2>
-          <p className="text-muted-foreground mx-auto mt-2 max-w-[420px] text-[15px]">
+        <section
+          className="mx-auto flex max-w-[480px] flex-col items-center py-16 text-center"
+          role="status"
+        >
+          <h2 className="font-sans text-[16px] leading-snug font-semibold text-r5-fg">
+            No books in this view
+          </h2>
+          <p className="mt-1.5 text-[14px] text-r5-fg-muted">
             Switch back to All to see every book on this shelf.
           </p>
         </section>
       ) : (
-        <ul className="showcase-grid pt-7" aria-label="Books on this shelf">
+        <ul className="showcase-grid pt-8" aria-label="Books on this shelf">
           {shown.map((book) => {
             const percent = percentOf(book);
             const finished = percent >= 100;
-            const progressText = finished
-              ? "Finished"
-              : percent > 0
-                ? `${percent}% read`
-                : "Not started";
             return (
               <li key={book.id} className="flex min-w-0 flex-col">
                 <ShowcaseCover
@@ -256,30 +324,46 @@ export function PublicShowcase({ username }: { username: string }) {
                   format={book.format}
                   finished={finished}
                 />
-                <div className="mt-2.5 flex min-w-0 flex-col gap-1">
+                <div className="mt-2.5 flex min-w-0 flex-col gap-0.5">
                   <h2
-                    className="font-serif truncate text-[15px] font-medium"
+                    className="truncate font-sans text-[14px] font-medium text-r5-fg"
                     title={book.title}
                   >
                     {book.title}
                   </h2>
-                  <p className="text-muted-foreground truncate text-[14px]">
+                  <p className="truncate text-[13px] text-r5-fg-muted">
                     {book.author || "Unknown author"}
                   </p>
-                  <div className="mt-0.5 flex flex-col gap-1">
-                    <div
-                      role="meter"
-                      aria-label={`Reading progress for ${book.title}`}
-                      aria-valuemin={0}
-                      aria-valuemax={100}
-                      aria-valuenow={percent}
-                      className="bg-border h-0.5 w-full overflow-hidden rounded-sm"
-                    >
-                      <div className="bg-brand-accent h-full" style={{ width: `${percent}%` }} />
-                    </div>
-                    <span className="text-muted-foreground font-mono text-[12px] tabular-nums">
-                      {progressText}
-                    </span>
+                  <div className="mt-1.5 flex h-5 items-center gap-2">
+                    {finished ? (
+                      <span className="inline-flex h-5 items-center gap-1 rounded-r5-pill bg-r5-success-soft px-2 text-[12px] leading-none font-medium text-r5-success">
+                        <Check className="size-3" strokeWidth={2.25} aria-hidden="true" />
+                        Finished
+                      </span>
+                    ) : percent > 0 ? (
+                      <>
+                        <div
+                          role="meter"
+                          aria-label={`Reading progress for ${book.title}`}
+                          aria-valuemin={0}
+                          aria-valuemax={100}
+                          aria-valuenow={percent}
+                          className="h-1 flex-1 overflow-hidden rounded-r5-pill bg-r5-muted"
+                        >
+                          <div
+                            className="h-full rounded-r5-pill bg-r5-accent"
+                            style={{ width: `${percent}%` }}
+                          />
+                        </div>
+                        <span className="shrink-0 font-mono text-[12px] text-r5-fg-muted tabular-nums">
+                          {percent}%
+                        </span>
+                      </>
+                    ) : (
+                      <span className="inline-flex h-5 items-center rounded-r5-pill bg-r5-muted px-2 text-[12px] leading-none font-medium text-r5-fg-muted">
+                        Not started
+                      </span>
+                    )}
                   </div>
                 </div>
               </li>
@@ -289,56 +373,67 @@ export function PublicShowcase({ username }: { username: string }) {
       )}
 
       {shareActivity ? (
-        <section className="mt-10 border-t pt-8" aria-label="Reading activity">
-          <h2 className="font-serif text-[21px] font-medium tracking-[-0.015em]">Reading activity</h2>
-          <p className="text-muted-foreground mt-1 text-[14px]">
+        <section className="mt-14 border-t border-r5-border pt-8" aria-label="Reading activity">
+          <h2 className="font-serif text-[20px] leading-[1.3] font-medium text-r5-fg">
+            Reading activity
+          </h2>
+          <p className="mt-1 text-[14px] text-r5-fg-muted">
             Dates and minutes only. Private books are grouped without titles.
           </p>
           {activity.isPending ? (
-            <Skeleton className="mt-4 h-32 w-full max-w-xl" />
+            <Skeleton className="mt-5 h-32 w-full max-w-xl" />
           ) : activity.isError ? (
-            <p className="text-muted-foreground mt-4 text-[14px]">Activity isn&apos;t available.</p>
+            <p className="mt-5 text-[14px] text-r5-fg-muted">Activity isn&apos;t available.</p>
           ) : activity.data ? (
-            <div className="mt-4 grid gap-4">
-              <ActivityHeatmap
-                days={activity.data.heatmap.days}
-                todayDate={
-                  activity.data.heatmap.to ?? activity.data.heatmap.days.at(-1)?.date ?? ""
-                }
-                selectedDate={activeDate}
-                onSelect={setSelectedDate}
-              />
+            <div className="mt-6 grid gap-8 lg:grid-cols-[minmax(0,1fr)_280px]">
+              <div className="min-w-0">
+                <ActivityHeatmap
+                  days={activity.data.heatmap.days}
+                  todayDate={
+                    activity.data.heatmap.to ?? activity.data.heatmap.days.at(-1)?.date ?? ""
+                  }
+                  selectedDate={activeDate}
+                  onSelect={setSelectedDate}
+                />
+              </div>
               {activeDate ? (
-                <div className="grid max-w-md gap-2">
-                  <h3 className="text-[15px] font-medium">{activeDate}</h3>
+                <div className="grid content-start gap-3 lg:border-l lg:border-r5-border lg:pl-8">
+                  <h3 className="text-[14px] font-semibold text-r5-fg tabular-nums">{activeDate}</h3>
                   {dayDetail.isPending ? (
                     <div role="status" aria-live="polite">
                       <span className="sr-only">Loading reading for this day</span>
-                      <Skeleton className="h-16 w-full" />
+                      <Skeleton className="h-14 w-full" />
                     </div>
                   ) : dayDetail.isError ? (
                     <div className="grid gap-2">
-                      <p className="text-muted-foreground text-sm" role="alert">
+                      <p className="text-[13px] text-r5-danger" role="alert">
                         Couldn&apos;t load that day.
                       </p>
-                      <button
+                      <Button
                         type="button"
-                        className="border-border min-h-11 w-fit rounded-md border px-3 text-sm"
+                        variant="outline"
+                        size="sm"
+                        className="min-h-11 w-fit sm:min-h-8"
                         onClick={() => void dayDetail.refetch()}
                       >
+                        <RefreshCw strokeWidth={1.75} aria-hidden="true" />
                         Try again
-                      </button>
+                      </Button>
                     </div>
                   ) : dayDetail.data && dayDetail.data.totalSeconds === 0 ? (
-                    <p className="text-muted-foreground text-sm">No reading this day.</p>
+                    <p className="text-[13px] text-r5-fg-muted">No reading this day.</p>
                   ) : dayDetail.data ? (
-                    <ul className="grid gap-2">
+                    <ul className="divide-y divide-r5-border">
                       {dayDetail.data.entries.map((entry) => (
-                        <li key={entry.title} className="text-[14px]">
-                          <span className="font-medium">{entry.title}</span>
-                          <span className="text-muted-foreground">
-                            {" "}
-                            · {formatReadingMinutes(entry.totalSeconds)}
+                        <li
+                          key={entry.title}
+                          className="flex items-baseline justify-between gap-4 py-2 text-[14px] first:pt-0"
+                        >
+                          <span className="min-w-0 truncate font-medium text-r5-fg">
+                            {entry.title}
+                          </span>
+                          <span className="shrink-0 font-mono text-[12px] text-r5-fg-muted tabular-nums">
+                            {formatReadingMinutes(entry.totalSeconds)}
                           </span>
                         </li>
                       ))}
@@ -350,6 +445,18 @@ export function PublicShowcase({ username }: { username: string }) {
           ) : null}
         </section>
       ) : null}
+
+      <section className="mt-14 flex flex-col gap-4 rounded-r5-lg border border-r5-border bg-r5-surface px-6 py-6 sm:flex-row sm:items-center sm:justify-between sm:px-7">
+        <div className="min-w-0">
+          <h2 className="text-[16px] font-semibold text-r5-fg">Shared from Readshelf</h2>
+          <p className="mt-1 text-[14px] text-r5-fg-muted">
+            A private library for your PDFs and EPUBs. Notes and files stay off this page.
+          </p>
+        </div>
+        <Button variant="primary" size="lg" asChild className="w-full shrink-0 sm:w-auto">
+          <Link href="/sign-up">Start your shelf</Link>
+        </Button>
+      </section>
     </div>
   );
 }

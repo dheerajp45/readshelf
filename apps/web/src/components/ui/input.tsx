@@ -1,13 +1,21 @@
 import * as React from "react"
 import { cn } from "cn"
 
-function Input({ className, type, ...props }: React.ComponentProps<"input">) {
+function Input({
+  className,
+  type,
+  inputSize = "md",
+  ...props
+}: React.ComponentProps<"input"> & {
+  inputSize?: "md" | "lg"
+}) {
   return (
     <input
       type={type}
       data-slot="input"
       className={cn(
-        "h-8 w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 py-1 text-base transition-colors outline-none file:inline-flex file:h-6 file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:cursor-not-allowed disabled:bg-input/50 disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 md:text-sm dark:bg-input/30 dark:disabled:bg-input/80 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40",
+        "w-full min-w-0 rounded-r5-md border border-r5-border-strong bg-r5-surface px-3 py-1 text-base text-r5-fg transition-colors duration-150 outline-none file:inline-flex file:h-6 file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-r5-fg placeholder:text-r5-fg-subtle focus-visible:border-r5-accent focus-visible:shadow-[0_0_0_3px_var(--color-r5-focus)] disabled:pointer-events-none disabled:cursor-not-allowed disabled:border-r5-border disabled:bg-r5-muted disabled:text-r5-fg-subtle aria-invalid:border-r5-danger aria-invalid:shadow-[0_0_0_3px_color-mix(in_srgb,var(--color-r5-danger)_22%,transparent)] md:text-[14px]",
+        inputSize === "lg" ? "h-11" : "h-9",
         className
       )}
       {...props}

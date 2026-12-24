@@ -59,6 +59,7 @@ type Props = {
   onAddHighlightNote?: (highlight: Highlight) => void;
   /** "docked" renders beside the book on wide screens and stays open on jump; "sheet" uses a drawer. */
   mode?: "sheet" | "docked";
+  readerTheme?: "light" | "dark";
 };
 
 const NOTE_MAX = 5000;
@@ -76,6 +77,7 @@ export function AnnotationsPanel({
   onAddBookmark,
   onAddHighlightNote,
   mode = "sheet",
+  readerTheme,
 }: Props) {
   const query = useAnnotations(bookId);
   const { highlights, bookmarks, notes } = query;
@@ -220,7 +222,7 @@ export function AnnotationsPanel({
             <div className="annotation-row-top">
               <button
                 type="button"
-                className="annotation-place"
+                className="annotation-place font-mono"
                 onClick={() => jump(h.position)}
                 title="Jump to this passage"
               >
@@ -254,6 +256,7 @@ export function AnnotationsPanel({
             <button
               type="button"
               className="annotation-quote text-left"
+              style={{ borderLeftColor: HIGHLIGHT_DOT[h.color] }}
               onClick={() => jump(h.position)}
             >
               {h.textSnapshot}
@@ -311,7 +314,7 @@ export function AnnotationsPanel({
               <div className="annotation-row-top">
                 <button
                   type="button"
-                  className="annotation-place"
+                  className="annotation-place font-mono"
                   onClick={() => jump(b.position)}
                   title="Jump to this bookmark"
                 >
@@ -422,7 +425,7 @@ export function AnnotationsPanel({
               <div className="annotation-row-top">
                 <button
                   type="button"
-                  className="annotation-place"
+                  className="annotation-place font-mono"
                   onClick={() => notePosition && jump(notePosition)}
                   disabled={!notePosition}
                 >
@@ -434,7 +437,12 @@ export function AnnotationsPanel({
                 </span>
               </div>
               {highlight ? (
-                <blockquote className="annotation-quote">{highlight.textSnapshot}</blockquote>
+                <blockquote
+                  className="annotation-quote"
+                  style={{ borderLeftColor: HIGHLIGHT_DOT[highlight.color] }}
+                >
+                  {highlight.textSnapshot}
+                </blockquote>
               ) : null}
 
               {editing ? (
@@ -458,7 +466,7 @@ export function AnnotationsPanel({
                         disabled={noteSaving}
                         onClick={() => void saveNote(n.id)}
                       >
-                        Retry
+                        Try again
                       </button>
                     </p>
                   ) : null}
@@ -525,9 +533,9 @@ export function AnnotationsPanel({
         <span className="sr-only">Loading annotations</span>
         {[0, 1, 2].map((row) => (
           <div key={row} className="annotation-skeleton">
-            <div className="bg-muted h-3 w-24 rounded" />
-            <div className="bg-muted mt-2.5 h-3 w-full rounded" />
-            <div className="bg-muted mt-2 h-3 w-2/3 rounded" />
+            <div className="bg-r5-muted h-3 w-24 rounded-r5-sm" />
+            <div className="bg-r5-muted mt-2.5 h-3 w-full rounded-r5-sm" />
+            <div className="bg-r5-muted mt-2 h-3 w-2/3 rounded-r5-sm" />
           </div>
         ))}
       </div>
@@ -541,7 +549,7 @@ export function AnnotationsPanel({
             : "Couldn't load this book's annotations."}
         </p>
         <Button type="button" variant="outline" size="sm" onClick={() => void query.refetch()}>
-          Retry
+          Try again
         </Button>
       </div>
     );
@@ -635,12 +643,12 @@ export function AnnotationsPanel({
     return (
       <aside
         aria-label="Annotations"
-        className="annotation-docked bg-card flex h-full w-[336px] shrink-0 flex-col border-l lg:w-[352px]"
+        className="annotation-docked bg-r5-surface border-r5-border flex h-full w-[320px] shrink-0 flex-col border-l"
       >
         <div className="annotation-panel-header">
           <div>
-            <h2 className="font-serif text-[16px] font-medium">Annotations</h2>
-            <p className="text-muted-foreground mt-0.5 text-[12px]">
+            <h2 className="font-sans text-[15px] font-semibold text-r5-fg">Annotations</h2>
+            <p className="text-r5-fg-muted mt-0.5 text-[12px]">
               Stays open beside the book while you read.
             </p>
           </div>
@@ -672,10 +680,13 @@ export function AnnotationsPanel({
       <SheetContent
         side="right"
         className="annotation-sheet flex w-full flex-col gap-0 sm:max-w-md"
+        data-reader-theme={readerTheme}
       >
         <SheetHeader className="annotation-panel-header">
-          <SheetTitle className="font-serif text-[16px] font-medium">Annotations</SheetTitle>
-          <SheetDescription className="text-[12.5px]">
+          <SheetTitle className="font-sans text-[15px] font-semibold text-r5-fg">
+            Annotations
+          </SheetTitle>
+          <SheetDescription className="text-r5-fg-muted text-[12.5px]">
             Highlights mark text. Bookmarks mark a place. Notes are your own words.
           </SheetDescription>
         </SheetHeader>

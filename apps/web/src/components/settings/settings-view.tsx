@@ -1,44 +1,138 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { ChevronDown } from "lucide-react";
-import { AccountPanel } from "@/components/settings/account-panel";
-import { AnalyticsPanel } from "@/components/settings/analytics-panel";
-import { AppearancePanel } from "@/components/settings/appearance-panel";
-import { DeleteAccountDialog } from "@/components/settings/delete-account-dialog";
-import { DevicesPanel } from "@/components/settings/devices-panel";
-import { IntegrationsPanel } from "@/components/settings/integrations-panel";
-import { ReadingPanel } from "@/components/settings/reading-panel";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useSectionSearch } from "@/components/app-shell/section-search";
+import { SectionBody } from "@/components/settings/section-body";
 import {
-  SettingsPanel,
-  SettingsRow,
-  SettingsSection,
-} from "@/components/settings/settings-ui";
-import { Skeleton } from "@/components/ui/skeleton";
-import { useMe } from "@/lib/queries";
+  SETTINGS_SECTIONS,
+  findSettingsSectionByHash,
+  matchSettingsSections,
+} from "@/components/settings/sections";
+import type { SettingsSlug } from "@/components/settings/sections";
+import {
+  NoSettingsMatch,
+  SearchStatus,
+  SettingsHeader,
+  SettingsIndex,
+  SettingsSubScreen,
+} from "@/components/settings/settings-screens";
+import { SettingsSection } from "@/components/settings/settings-ui";
 import { cn } from "@/lib/utils";
 
-const SECTIONS = [
-  { id: "settings-account", label: "Account" },
-  { id: "settings-reading", label: "Reading" },
-  { id: "settings-analytics", label: "Analytics" },
-  { id: "settings-appearance", label: "Appearance" },
-  { id: "settings-devices", label: "Devices" },
-  { id: "settings-integrations", label: "Integrations" },
-  { id: "settings-danger", label: "Danger zone" },
-] as const;
+/** Tailwind's `lg`: the single page with the side nav. Below it, an index and one screen each. */
+const DESKTOP_QUERY = "(min-width: 64rem)";
 
-function useActiveSection() {
-  const [active, setActive] = useState<string>(SECTIONS[0].id);
+const sectionIds = SETTINGS_SECTIONS.map(({ slug }) => `settings-${slug}`);
+
+function subscribeDesktop(callback: () => void) {
+  const media = window.matchMedia(DESKTOP_QUERY);
+  media.addEventListener("change", callback);
+  return () => media.removeEventListener("change", callback);
+}
+
+function subscribeHash(callback: () => void) {
+  window.addEventListener("hashchange", callback);
+  return () => window.removeEventListener("hashchange", callback);
+}
+
+/**
+ * Chooses what /settings and /settings/<section> show at this width, and moves old or
+ * cross-width links to the right place:
+ * - desktop /settings/<s> goes to /settings#settings-<s>
+ * - phone /settings#settings-<s> goes to /settings/<s>
+ * - phone /settings?deleteAccount=1 (Google reauth return) goes to /settings/danger
+ * The query string is always carried over.
+ */
+export function SettingsView({ section }: { section?: SettingsSlug }) {
+  const router = useRouter();
+  const params = useSearchParams();
+  // The app shell renders a skeleton until the session loads, so this never runs on the server.
+  const desktop = useSyncExternalStore(
+    subscribeDesktop,
+    () => window.matchMedia(DESKTOP_QUERY).matches,
+    () => false,
+  );
+  const hash = useSyncExternalStore(
+    subscribeHash,
+    () => window.location.hash,
+    () => "",
+  );
+  const linked =
+    findSettingsSectionByHash(hash)?.slug ??
+    (params.get("deleteAccount") === "1" ? "danger" : undefined);
+  const redirecting = desktop ? section !== undefined : section === undefined && !!linked;
+
+  useEffect(() => {
+    if (!redirecting) {
+      return;
+    }
+    const { search } = window.location;
+    router.replace(
+      desktop ? `/settings${search}#settings-${section}` : `/settings/${linked}${search}`,
+    );
+  }, [redirecting, desktop, section, linked, router]);
+
+  if (redirecting) {
+    return null;
+  }
+  if (desktop) {
+    return <SettingsPage />;
+  }
+  return section ? <SettingsSubScreen slug={section} /> : <SettingsIndex />;
+}
+
+/**
+ * Brings `#settings-<section>` into view. Panels above it grow as their data arrives, so keep
+ * it in place for a few seconds or until the person does anything.
+ */
+function useScrollToLinkedSection(onFound: (id: string) => void) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const container = containerRef.current;
+    const linked = findSettingsSectionByHash(window.location.hash);
+    if (!container || !linked) {
+      return;
+    }
+    const id = `settings-${linked.slug}`;
+    const target = container.querySelector(`#${id}`);
+    if (!target) {
+      return;
+    }
+    const events = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
+    const observer = new ResizeObserver(() => {
+      target.scrollIntoView({ block: "start" });
+      onFound(id);
+    });
+    const stop = () => {
+      observer.disconnect();
+      window.clearTimeout(timer);
+      for (const event of events) {
+        window.removeEventListener(event, stop);
+      }
+    };
+    const timer = window.setTimeout(stop, 4000);
+    for (const event of events) {
+      window.addEventListener(event, stop, { passive: true });
+    }
+    observer.observe(container);
+    return stop;
+  }, [onFound]);
+  return containerRef;
+}
+
+/** `shown` changes when the search filters sections, which moves what is on screen. */
+function useActiveSection(shown: string) {
+  const [active, setActive] = useState<string>(sectionIds[0]);
   useEffect(() => {
     let frame = 0;
     const update = () => {
       frame = 0;
-      let current: string = SECTIONS[0].id;
-      for (const section of SECTIONS) {
-        const element = document.getElementById(section.id);
-        if (element && element.getBoundingClientRect().top <= 160) {
-          current = section.id;
+      let current: string = shown.split(" ")[0];
+      for (const id of sectionIds) {
+        const element = document.getElementById(id);
+        if (element && !element.hidden && element.getBoundingClientRect().top <= 160) {
+          current = id;
         }
       }
       setActive(current);
@@ -56,7 +150,7 @@ function useActiveSection() {
         window.cancelAnimationFrame(frame);
       }
     };
-  }, []);
+  }, [shown]);
 
   return [active, setActive] as const;
 }
@@ -65,13 +159,13 @@ function SectionNavLink({
   id,
   label,
   active,
-  mobile,
+  danger,
   onSelect,
 }: {
   id: string;
   label: string;
   active: boolean;
-  mobile?: boolean;
+  danger?: boolean;
   onSelect: (id: string) => void;
 }) {
   return (
@@ -80,18 +174,22 @@ function SectionNavLink({
       aria-current={active ? "location" : undefined}
       onClick={() => onSelect(id)}
       className={cn(
-        "focus-visible:ring-ring relative inline-flex min-h-11 items-center rounded-md text-[14px] font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none",
-        mobile ? "px-3" : "w-full px-3.5",
+        "relative inline-flex h-9 w-full items-center rounded-r5-md px-3 text-[14px] font-medium transition-colors duration-150 motion-reduce:transition-none",
+        "focus-visible:shadow-[0_0_0_3px_var(--color-r5-focus)] focus-visible:outline-none",
         active
-          ? "text-foreground"
-          : "text-muted-foreground hover:text-foreground",
-        mobile && active ? "bg-card shadow-sm" : "",
+          ? "bg-r5-muted text-r5-fg"
+          : danger
+            ? "text-r5-danger hover:bg-r5-danger-soft/60"
+            : "text-r5-fg-muted hover:bg-r5-muted/60 hover:text-r5-fg",
       )}
     >
-      {!mobile && active ? (
+      {active ? (
         <span
           aria-hidden="true"
-          className="bg-brand-accent absolute left-0 top-1/2 h-4 w-[3px] -translate-y-1/2 rounded-r-[2px]"
+          className={cn(
+            "absolute top-1.5 bottom-1.5 left-0 w-[3px] rounded-r-[2px]",
+            danger ? "bg-r5-danger" : "bg-r5-accent",
+          )}
         />
       ) : null}
       {label}
@@ -99,150 +197,69 @@ function SectionNavLink({
   );
 }
 
-function DangerZone() {
-  const me = useMe();
-  return (
-    <SettingsPanel>
-      <SettingsRow
-        label="Delete account"
-        description="Permanently deletes your account, uploaded books, reading progress, highlights, bookmarks, notes, devices, and webhooks."
-      >
-        {me.data ? (
-          <DeleteAccountDialog email={me.data.user.email} />
-        ) : (
-          <Skeleton className="h-11 w-36" />
-        )}
-      </SettingsRow>
-    </SettingsPanel>
-  );
-}
-
-export function SettingsView() {
-  const [active, setActive] = useActiveSection();
+function SettingsPage() {
+  const { query, setQuery } = useSectionSearch();
+  const matches = matchSettingsSections(query).map(({ slug }) => slug);
+  const searching = query.trim() !== "";
+  const shows = (slug: SettingsSlug) => matches.includes(slug);
+  const mainMatches = SETTINGS_SECTIONS.filter(({ slug }) => slug !== "danger" && shows(slug));
+  const [active, setActive] = useActiveSection(matches.map((slug) => `settings-${slug}`).join(" "));
+  const containerRef = useScrollToLinkedSection(setActive);
 
   return (
-    <div className="mx-auto w-full max-w-[1040px]">
-      <header className="max-w-[856px] border-b pb-7">
-        <h1 className="font-serif text-[30px] leading-[1.15] font-medium tracking-[-0.02em] sm:text-[34px]">
-          Settings
-        </h1>
-        <p className="text-muted-foreground mt-1.5 text-[15.5px]">
-          Make Readshelf feel right for you.
-        </p>
-      </header>
+    <div className="w-full">
+      <SettingsHeader />
+      <SearchStatus searching={searching} count={matches.length} />
 
-      <nav
-        aria-label="Settings sections"
-        className="flex flex-wrap items-center gap-1 border-b py-3 lg:hidden"
+      {searching && matches.length === 0 ? (
+        <NoSettingsMatch query={query} onClear={() => setQuery("")} />
+      ) : null}
+
+      <div
+        ref={containerRef}
+        hidden={matches.length === 0}
+        className="mt-10 flex items-start gap-16"
       >
-        {SECTIONS.map((section) => (
-          <SectionNavLink
-            key={section.id}
-            id={section.id}
-            label={section.label}
-            active={active === section.id}
-            mobile
-            onSelect={setActive}
-          />
-        ))}
-      </nav>
-
-      <div className="flex flex-col items-start gap-10 pt-7 lg:flex-row lg:pt-9">
         <nav
           aria-label="Settings sections"
-          className="hidden w-[176px] shrink-0 flex-col gap-1 lg:sticky lg:top-8 lg:flex"
+          className="sticky top-8 flex w-[192px] shrink-0 flex-col gap-0.5"
         >
-          {SECTIONS.map((section) => (
+          {mainMatches.map(({ slug, label }) => (
             <SectionNavLink
-              key={section.id}
-              id={section.id}
-              label={section.label}
-              active={active === section.id}
+              key={slug}
+              id={`settings-${slug}`}
+              label={label}
+              active={active === `settings-${slug}`}
               onSelect={setActive}
             />
           ))}
+          {mainMatches.length > 0 && shows("danger") ? (
+            <div className="my-2 h-px bg-r5-border" aria-hidden="true" />
+          ) : null}
+          {shows("danger") ? (
+            <SectionNavLink
+              id="settings-danger"
+              label="Danger zone"
+              active={active === "settings-danger"}
+              danger
+              onSelect={setActive}
+            />
+          ) : null}
         </nav>
 
-        <div className="w-full min-w-0 max-w-[640px] space-y-12">
-          <SettingsSection
-            id="settings-account"
-            title="Account"
-            description="Your identity, profile name, and private-by-default shelf visibility."
-          >
-            <AccountPanel />
-          </SettingsSection>
-
-          <SettingsSection
-            id="settings-reading"
-            title="Reading"
-            description="Defaults used when a reflowable book opens. Changes you make inside a book apply immediately and are remembered for that book, overriding these defaults. Fixed-page PDFs keep their own layout and zoom."
-          >
-            <ReadingPanel />
-          </SettingsSection>
-
-          <SettingsSection
-            id="settings-analytics"
-            title="Analytics"
-            description="Your timezone determines reading days, weekly totals, and streaks."
-          >
-            <AnalyticsPanel />
-          </SettingsSection>
-
-          <SettingsSection
-            id="settings-appearance"
-            title="Appearance"
-            description="The app theme for your library, notes, and settings. Your book reading paper is configured separately under Reading."
-          >
-            <AppearancePanel />
-          </SettingsSection>
-
-          <SettingsSection
-            id="settings-devices"
-            title="Devices"
-            description="Browsers and devices signed in to your Readshelf account."
-          >
-            <DevicesPanel />
-            <p className="text-muted-foreground mt-2 text-[13px] leading-[1.55]">
-              <span className="text-foreground font-medium">Install Readshelf:</span> in Chrome or
-              Edge, choose <span className="text-foreground">Install app</span> or{" "}
-              <span className="text-foreground">Add to Home screen</span>; on iPhone or iPad, use
-              Share → <span className="text-foreground">Add to Home Screen</span>. Book files still
-              need the network — books aren&apos;t stored offline.
-            </p>
-          </SettingsSection>
-
-          <SettingsSection
-            id="settings-integrations"
-            title="Integrations"
-            description="Optional outgoing event delivery for your personal tools. Personal API keys are not part of this release."
-          >
-            <details className="bg-card group overflow-hidden rounded-lg border">
-              <summary className="hover:bg-secondary/30 focus-visible:ring-ring flex min-h-16 cursor-pointer list-none items-center justify-between gap-4 px-5 py-4 transition-colors focus-visible:ring-2 focus-visible:outline-none sm:px-6 [&::-webkit-details-marker]:hidden">
-                <div className="min-w-0">
-                  <p className="text-[15px] font-medium">Webhooks</p>
-                  <p className="text-muted-foreground mt-0.5 text-[13.5px] leading-[1.55]">
-                    Send highlight, bookmark, note, progress, and reading-session events to your
-                    own HTTPS endpoint.
-                  </p>
-                </div>
-                <ChevronDown
-                  className="text-muted-foreground size-4 shrink-0 transition-transform duration-150 group-open:rotate-180 motion-reduce:transition-none"
-                  aria-hidden="true"
-                />
-              </summary>
-              <div className="border-t">
-                <IntegrationsPanel />
-              </div>
-            </details>
-          </SettingsSection>
-
-          <SettingsSection
-            id="settings-danger"
-            title="Danger zone"
-            className="border-t pt-8"
-          >
-            <DangerZone />
-          </SettingsSection>
+        <div className="w-full min-w-0 max-w-[720px] space-y-14">
+          {SETTINGS_SECTIONS.map(({ slug, label, description }) => (
+            <SettingsSection
+              key={slug}
+              id={`settings-${slug}`}
+              hidden={!shows(slug)}
+              title={label}
+              description={description}
+              className={slug === "danger" ? "border-t border-r5-border pt-8" : undefined}
+            >
+              <SectionBody slug={slug} />
+            </SettingsSection>
+          ))}
         </div>
       </div>
     </div>

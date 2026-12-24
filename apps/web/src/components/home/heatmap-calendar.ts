@@ -80,6 +80,47 @@ export function heatmapDayLabel(date: string, seconds: number): string {
   return `${label}: ${formatHeatmapDuration(seconds)}`;
 }
 
+/** Short display date ("Dec 23, 2026") for Round 5 UI surfaces. */
+export function formatDisplayDate(date: string): string {
+  const value = utcDate(date);
+  if (!value) {
+    return date;
+  }
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone: "UTC",
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  }).format(value);
+}
+
+/** Long display date with weekday ("Wednesday, Dec 23, 2026") for day breakdown headings. */
+export function formatLongDisplayDate(date: string): string {
+  const value = utcDate(date);
+  if (!value) {
+    return date;
+  }
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone: "UTC",
+    weekday: "long",
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  }).format(value);
+}
+
+/** Tooltip text ("Dec 23, 2026: 42 minutes") for heatmap hover/focus tooltips. */
+export function formatHeatmapTooltip(date: string, seconds: number): string {
+  const label = formatDisplayDate(date);
+  if (seconds <= 0) {
+    return `${label}: no reading`;
+  }
+  if (seconds < 60) {
+    return `${label}: less than 1 min`;
+  }
+  return `${label}: ${formatHeatmapDuration(seconds)}`;
+}
+
 function monthName(date: string): string {
   const value = utcDate(date);
   if (!value) {

@@ -4,30 +4,34 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, RefObject } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
   BookOpen,
   Bookmark as BookmarkIcon,
   BookmarkPlus,
+  Check,
   CircleAlert,
   ChevronLeft,
   ChevronRight,
   Highlighter,
+  LayoutGrid,
   List,
   Moon,
   MoreHorizontal,
   NotebookPen,
+  RefreshCw,
   Save,
   ScanSearch,
   Search,
   StickyNote,
   SlidersHorizontal,
   Sun,
+  WifiOff,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Popover } from "radix-ui";
+import { R5Banner, useIsOnline } from "@/components/library/library-ui";
 import { AnnotationsPanel } from "@/components/reader/annotations-panel";
 import type { AnnotationsTab } from "@/components/reader/annotations-panel";
 import { EpubReader } from "@/components/reader/epub-reader";
@@ -44,6 +48,8 @@ import { ReaderLoadingSkeleton } from "@/components/reader/reader-loading-skelet
 import { EpubDisplayControls, PdfDisplayControls } from "@/components/reader/reader-display-panel";
 import { ReaderViewControls } from "@/components/reader/reader-view-controls";
 import { PdfReader, PDF_ZOOM_MAX, PDF_ZOOM_MIN } from "@/components/reader/pdf-reader";
+import { PdfThumbnailGrid, releasePdfThumbnails } from "@/components/reader/pdf-thumbnail-grid";
+import type { PDFDocumentProxy } from "pdfjs-dist";
 import { useReaderFullscreen } from "@/hooks/use-reader-fullscreen";
 import type {
   PdfFit,
@@ -97,6 +103,7 @@ import {
   formatProgressLabel,
   isPdfPosition,
   percentFromPosition,
+  isPositionBehind,
   positionFromUnknown,
 } from "@/lib/progress";
 import type { EpubPosition, ProgressPayload, ProgressPosition, SaveStatus } from "@/lib/progress";
@@ -114,6 +121,8 @@ type EpubHighlightView = Highlight & {
 };
 
 type AuxPanel = "contents" | "annotations";
+/** PDF Contents views: the document outline or the page thumbnail grid. */
+type ContentsView = "outline" | "pages";
 
 /** Is `a` further into the book than `b`? */
 function positionAhead(a: ProgressPosition, b: ProgressPosition): boolean {
@@ -166,7 +175,6 @@ function saveStatusText(status: SaveStatus): string {
 
 export function ReaderShell({ bookId }: { bookId: string }) {
   const router = useRouter();
-  const queryClient = useQueryClient();
   const [book, setBook] = useState<ReaderBook | null>(null);
   const [bytes, setBytes] = useState<ArrayBuffer | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -189,6 +197,10 @@ export function ReaderShell({ bookId }: { bookId: string }) {
   const [pdfPageLayout, setPdfPageLayout] = useState<PageLayout>("single");
   const [pdfPageCount, setPdfPageCount] = useState(0);
   const [pdfHasText, setPdfHasText] = useState(true);
+  /** The reader's open pdf.js document, reused for Contents thumbnails (D085). */
+  const [pdfDoc, setPdfDoc] = useState<PDFDocumentProxy | null>(null);
+  /** Chosen PDF Contents view; null follows the default (outline when the PDF has one). */
+  const [contentsView, setContentsView] = useState<ContentsView | null>(null);
   const [stageWidth, setStageWidth] = useState(0);
 
   const [panel, setPanel] = useState<AuxPanel | null>(null);
@@ -226,19 +238,29 @@ export function ReaderShell({ bookId }: { bookId: string }) {
   const skimReturnRef = useRef<ProgressPosition | null>(null);
   const [jumpTo, setJumpTo] = useState<{ position: ProgressPosition; token: number } | null>(null);
 
+  useEffect(() => {
+    if (!pdfDoc) {
+      return;
+    }
+    return () => releasePdfThumbnails(pdfDoc);
+  }, [pdfDoc]);
+
   const {
     status,
     error,
     lastSaved,
     setLastSaved,
+    adoptServerProgress,
     scheduleAutoSave,
     saveNow,
     retry,
+    flushAuto,
     intent,
     setIntent,
   } = useProgressSaver(bookId);
   const annotations = useAnnotations(bookId);
   const { highlights, bookmarks, notes } = annotations;
+  const isOnline = useIsOnline();
   useReadingSession(bookId, readyPhase === "ready");
 
   const { banner, dismissBanner } = useSyncPoll({
@@ -767,23 +789,47 @@ export function ReaderShell({ bookId }: { bookId: string }) {
 
   if (loadError) {
     return (
-      <div className="reader-state-page">
-        <div className="reader-state-box">
-          <span className="reader-state-icon" aria-hidden="true">
-            <CircleAlert />
-          </span>
-          <h1>This book didn’t open</h1>
-          <p>
-            {loadError} Your notes and highlights stay safe in your library. Try again, or go back
-            to the shelf.
-          </p>
-          <div className="reader-state-actions">
-            <Button asChild>
-              <Link href="/library">Back to Library</Link>
+      <div className="reader-shell">
+        <header className="reader-topbar">
+          <div className="reader-topbar-left">
+            <Button
+              variant="ghost"
+              size="sm"
+              className="reader-back"
+              aria-label="Back to Library"
+              onClick={() => router.push("/library")}
+            >
+              <ArrowLeft />
+              <span className="reader-back-label">Back to library</span>
             </Button>
-            <Button variant="outline" onClick={() => window.location.reload()}>
-              Try again
-            </Button>
+            <span className="reader-topbar-divider" aria-hidden="true" />
+            <div className="reader-title-block">
+              <div className="reader-title-row">
+                <h1 className="reader-title">{book?.title ?? "Couldn’t open book"}</h1>
+                {book?.author ? <span className="reader-author">{book.author}</span> : null}
+              </div>
+            </div>
+          </div>
+        </header>
+        <div className="reader-state-page">
+          <div className="reader-state-box" role="alert">
+            <span className="reader-state-icon" aria-hidden="true">
+              <CircleAlert />
+            </span>
+            <h1>This book didn&apos;t open</h1>
+            <p>
+              {loadError} Your notes and highlights stay safe in your library. Try again, or go back
+              to the shelf.
+            </p>
+            <div className="reader-state-actions">
+              <Button variant="outline" asChild>
+                <Link href="/library">Back to library</Link>
+              </Button>
+              <Button onClick={() => window.location.reload()}>
+                <RefreshCw />
+                Try again
+              </Button>
+            </div>
           </div>
         </div>
       </div>
@@ -804,10 +850,18 @@ export function ReaderShell({ bookId }: { bookId: string }) {
               onClick={() => router.push("/library")}
             >
               <ArrowLeft />
-              <span className="reader-back-label">Library</span>
+              <span className="reader-back-label">Back to library</span>
             </Button>
+            <span className="reader-topbar-divider" aria-hidden="true" />
             <div className="reader-title-block">
-              <h1 className="reader-title">{book?.title ?? "Opening…"}</h1>
+              {book ? (
+                <div className="reader-title-row">
+                  <h1 className="reader-title">{book.title}</h1>
+                  {book.author ? <span className="reader-author">{book.author}</span> : null}
+                </div>
+              ) : (
+                <span className="reader-loading-bar" aria-hidden="true" />
+              )}
               <p className="reader-meta">
                 <span className="reader-location">Preparing your place</span>
               </p>
@@ -846,6 +900,11 @@ export function ReaderShell({ bookId }: { bookId: string }) {
       outline={outline}
       pageCount={pdfPageCount}
       currentPage={activePage}
+      visiblePages={pdfVisiblePages}
+      pdfDoc={pdfDoc}
+      thumbnailsReady={readyPhase === "ready"}
+      view={contentsView ?? (outline.length > 0 ? "outline" : "pages")}
+      onViewChange={setContentsView}
       searchQuery={searchQuery}
       onSearchQueryChange={changeSearchQuery}
       searchResult={searchResult}
@@ -929,16 +988,23 @@ export function ReaderShell({ bookId }: { bookId: string }) {
             onClick={() => router.push("/library")}
           >
             <ArrowLeft />
-            <span className="reader-back-label">Library</span>
+            <span className="reader-back-label">Back to library</span>
           </Button>
           <span className="reader-topbar-divider" aria-hidden="true" />
           <div className="reader-title-block">
-            <h1 className="reader-title" title={book.title}>
-              {book.title}
-            </h1>
+            <div className="reader-title-row">
+              <h1 className="reader-title" title={book.title}>
+                {book.title}
+              </h1>
+              {book.author ? <span className="reader-author">{book.author}</span> : null}
+            </div>
             <p className="reader-meta" role="status" aria-live="polite">
-              <span className="reader-save-dot" data-state={status} aria-hidden="true" />
-              <span className="reader-location">{label}</span>
+              {status === "saved" ? (
+                <Check className="reader-save-check" aria-hidden="true" />
+              ) : (
+                <span className="reader-save-dot" data-state={status} aria-hidden="true" />
+              )}
+              <span className="reader-location font-mono tabular-nums">{label}</span>
               {status !== "idle" ? (
                 <>
                   {label ? (
@@ -946,12 +1012,14 @@ export function ReaderShell({ bookId }: { bookId: string }) {
                       ·
                     </span>
                   ) : null}
-                  <span className="reader-save-text">{saveStatusText(status)}</span>
+                  <span className="reader-save-text" data-state={status}>
+                    {saveStatusText(status)}
+                  </span>
                 </>
               ) : null}
               {status === "error" ? (
                 <button type="button" className="reader-inline-retry" onClick={retry}>
-                  Retry
+                  Try again
                 </button>
               ) : null}
             </p>
@@ -1060,10 +1128,21 @@ export function ReaderShell({ bookId }: { bookId: string }) {
                 data-reader-theme={readerDark ? "dark" : "light"}
               >
                 <div className="reader-display-head">
-                  <span>Display</span>
-                  <span className="reader-display-sub">
-                    {book.format === "pdf" ? "Fixed pages" : "Reflowable book"}
-                  </span>
+                  <div className="flex flex-col gap-0.5">
+                    <span>Display</span>
+                    <span className="reader-display-sub">
+                      {book.format === "pdf" ? "Fixed pages" : "Reflowable book"}
+                    </span>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label="Close display settings"
+                    onClick={() => setDisplayOpen(false)}
+                  >
+                    <X />
+                  </Button>
                 </div>
                 {displayControls}
               </Popover.Content>
@@ -1122,7 +1201,7 @@ export function ReaderShell({ bookId }: { bookId: string }) {
                   setLogOpen(true);
                 }}
               >
-                <BookOpen /> Log reading done elsewhere…
+                <BookOpen /> Log paper reading…
               </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem
@@ -1159,67 +1238,109 @@ export function ReaderShell({ bookId }: { bookId: string }) {
       </header>
 
       {/* ---------- notices ---------- */}
+      {!isOnline ? (
+        <div className="reader-banner-slot">
+          <R5Banner role="status" tone="warning" icon={<WifiOff strokeWidth={1.75} />}>
+            You&apos;re offline. Reading and saving progress need an internet connection.
+          </R5Banner>
+        </div>
+      ) : null}
       {displaySaver.error ? (
-        <div className="reader-banner" role="alert">
-          <span>Couldn’t save this book’s display settings.</span>
-          <Button variant="outline" size="sm" onClick={displaySaver.retry}>
-            Retry display save
-          </Button>
+        <div className="reader-banner-slot">
+          <R5Banner
+            role="alert"
+            tone="danger"
+            icon={<CircleAlert strokeWidth={1.75} />}
+            action={
+              <Button variant="outline" size="sm" onClick={displaySaver.retry}>
+                <RefreshCw />
+                Try again
+              </Button>
+            }
+          >
+            Couldn&apos;t save this book&apos;s display settings.
+          </R5Banner>
         </div>
       ) : null}
       {banner && banner.bookId === bookId ? (
         <div
-          className="reader-banner"
+          className="reader-banner-slot"
           role="region"
           aria-label="Newer progress from another device"
         >
-          <div className="reader-banner-text">
-            <span className="reader-banner-dot" aria-hidden="true" />
-            <span>
-              Newer progress on {banner.deviceLabel}: <strong>{banner.label}</strong>. You’re at{" "}
-              {label}.
-            </span>
-          </div>
-          <div className="reader-banner-actions">
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={() => {
-                jumpToPosition(banner.position);
-                dismissBanner();
-                toast.success(`Moved to ${banner.label}`);
-              }}
-            >
-              Move there
-            </Button>
-            <Button
-              type="button"
-              size="icon-sm"
-              variant="ghost"
-              aria-label="Dismiss sync notice"
-              onClick={dismissBanner}
-            >
-              <X />
-            </Button>
-          </div>
+          <R5Banner
+            tone="accent"
+            icon={<BookOpen strokeWidth={1.75} />}
+            action={
+              <div className="reader-banner-actions">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    jumpToPosition(banner.position);
+                    dismissBanner();
+                    toast.success(`Moved to ${banner.label}`);
+                  }}
+                >
+                  Move there
+                </Button>
+                <Button
+                  type="button"
+                  size="icon-sm"
+                  variant="ghost"
+                  aria-label="Dismiss sync notice"
+                  onClick={dismissBanner}
+                >
+                  <X />
+                </Button>
+              </div>
+            }
+          >
+            Newer progress on {banner.deviceLabel}:{" "}
+            <strong className="font-mono font-semibold">{banner.label}</strong>. You&apos;re at{" "}
+            <span className="font-mono">{label}</span>.
+          </R5Banner>
         </div>
       ) : null}
 
       {book.format === "pdf" && !pdfHasText ? (
-        <div className="reader-banner is-note" role="note">
-          <div className="reader-banner-text">
-            <CircleAlert aria-hidden="true" className="size-4" />
-            <span>
-              This page has no selectable text. Search can still find text on other pages; page
-              bookmarks and notes remain available.
-            </span>
-          </div>
+        <div className="reader-banner-slot is-note" role="note">
+          <R5Banner tone="info" icon={<CircleAlert strokeWidth={1.75} />}>
+            This page has no selectable text. Search can still find text on other pages; page
+            bookmarks and notes remain available.
+          </R5Banner>
         </div>
       ) : null}
 
       {/* ---------- workspace ---------- */}
       <div className="reader-workspace">
+        {/* ---------- contents panel (left desktop dock) ---------- */}
+        {isWide && panel === "contents" ? (
+          <aside
+            className="reader-contents-dock bg-r5-surface border-r5-border flex h-full w-[320px] shrink-0 flex-col border-r"
+            aria-label="Contents and search"
+          >
+            <div className="reader-panel-head">
+              <div>
+                <h2 className="font-sans text-[15px] font-semibold text-r5-fg">Contents</h2>
+                <p className="text-r5-fg-muted mt-0.5 text-[12px]">
+                  {book.format === "pdf" ? "Pages and document outline" : "Chapters and search"}
+                </p>
+              </div>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Close contents"
+                onClick={closePanel}
+              >
+                <X />
+              </Button>
+            </div>
+            {contentsPanel}
+          </aside>
+        ) : null}
+
         <main className="reader-stage" id="reading-stage" tabIndex={-1}>
           <div className="reader-surface">
             {book.format === "pdf" ? (
@@ -1243,6 +1364,7 @@ export function ReaderShell({ bookId }: { bookId: string }) {
                 onPageCount={(count) => {
                   setPdfPageCount(count);
                 }}
+                onDocument={setPdfDoc}
                 onOutline={setOutline}
                 onTextAvailable={setPdfHasText}
                 onSelectionChange={handlePdfSelection}
@@ -1385,45 +1507,20 @@ export function ReaderShell({ bookId }: { bookId: string }) {
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   onSelect={() => {
+                    afterToolsClose.current = () => setLogOpen(true);
                     setToolsOpen(false);
-                    setLogOpen(true);
                   }}
                 >
-                  <BookOpen /> Log reading done elsewhere?
+                  <BookOpen /> Log paper reading…
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
           </div>
         </main>
 
-        {/* ---------- single auxiliary panel (desktop dock) ---------- */}
-        {isWide && panel === "contents" ? (
-          <aside
-            className="reader-contents-dock bg-card flex h-full w-[336px] shrink-0 flex-col border-l lg:w-[352px]"
-            aria-label="Contents and search"
-          >
-            <div className="reader-panel-head">
-              <div>
-                <h2 className="font-serif text-[16px] font-medium">Contents</h2>
-                <p className="text-muted-foreground mt-0.5 text-[12px]">
-                  {book.format === "pdf" ? "Pages and document outline" : "Chapters and search"}
-                </p>
-              </div>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label="Close contents"
-                onClick={closePanel}
-              >
-                <X />
-              </Button>
-            </div>
-            {contentsPanel}
-          </aside>
-        ) : null}
-
         <AnnotationsPanel
           mode={isWide ? "docked" : "sheet"}
+          readerTheme={readerDark ? "dark" : "light"}
           bookId={bookId}
           open={panel === "annotations"}
           onOpenChange={(open) => {
@@ -1475,9 +1572,11 @@ export function ReaderShell({ bookId }: { bookId: string }) {
           </div>
           <div className="reader-footer-meta">
             <div className="reader-footer-left">
-              <span className="reader-footer-place">{label || "Ready to read"}</span>
+              <span className="reader-footer-place font-mono tabular-nums">
+                {label || "Ready to read"}
+              </span>
               {furthestAhead ? (
-                <span className="reader-furthest-pill" title="Furthest point reached in this book">
+                <span className="reader-furthest-pill font-mono tabular-nums" title="Furthest point reached in this book">
                   <span className="reader-furthest-swatch" aria-hidden="true" />
                   Furthest: {Math.round(furthestPercent)}%
                 </span>
@@ -1569,13 +1668,15 @@ export function ReaderShell({ bookId }: { bookId: string }) {
       {!isWide ? (
         <Sheet open={panel === "contents"} onOpenChange={(open) => !open && closePanel()}>
           <SheetContent
-            side="right"
-            className="reader-sheet flex w-full flex-col gap-0 sm:max-w-md"
+            side="bottom"
+            className="reader-sheet flex max-h-[85dvh] w-full flex-col gap-0"
             data-reader-theme={readerDark ? "dark" : "light"}
           >
             <SheetHeader className="reader-panel-head">
-              <SheetTitle className="font-serif text-[16px] font-medium">Contents</SheetTitle>
-              <SheetDescription className="text-[12.5px]">
+              <SheetTitle className="font-sans text-[15px] font-semibold text-r5-fg">
+                Contents
+              </SheetTitle>
+              <SheetDescription className="text-r5-fg-muted text-[12.5px]">
                 {book.format === "pdf" ? "Pages and document outline" : "Chapters and search"}
               </SheetDescription>
             </SheetHeader>
@@ -1589,12 +1690,26 @@ export function ReaderShell({ bookId }: { bookId: string }) {
         open={logOpen}
         onOpenChange={setLogOpen}
         currentPosition={livePosition}
-        onLogged={(progress) => {
-          setLastSaved(progress);
-          setLivePosition(progress.currentPosition);
-          void queryClient.invalidateQueries({ queryKey: ["activity-summary"] });
-          void queryClient.invalidateQueries({ queryKey: ["activity-day"] });
-          void queryClient.invalidateQueries({ queryKey: ["activity-books"] });
+        readerTheme={readerDark ? "dark" : "light"}
+        beforeLog={flushAuto}
+        onLogged={({ progress, movedCurrent }, { moveCurrentBack }) => {
+          // If the flush failed, the server compared against an older save and may have
+          // "moved forward" to a place behind this screen. Never follow that unasked (D091).
+          const unaskedMoveBack =
+            movedCurrent &&
+            !moveCurrentBack &&
+            livePosition !== null &&
+            isPositionBehind(progress.currentPosition, livePosition);
+          if (unaskedMoveBack) {
+            setLastSaved(progress);
+            scheduleAutoSave(livePosition);
+          } else if (movedCurrent) {
+            // The log moved the continue point: show it and cancel stale auto-saves (D091).
+            adoptServerProgress(progress);
+            jumpToPosition(progress.currentPosition);
+          } else {
+            setLastSaved(progress);
+          }
         }}
       />
 
@@ -1653,7 +1768,7 @@ export function ReaderShell({ bookId }: { bookId: string }) {
                 disabled={noteSaving}
                 onClick={() => void saveNote()}
               >
-                Retry
+                Try again
               </button>
             </p>
           ) : null}
@@ -1687,6 +1802,11 @@ function ContentsPanel({
   outline,
   pageCount,
   currentPage,
+  visiblePages,
+  pdfDoc,
+  thumbnailsReady,
+  view,
+  onViewChange,
   searchQuery,
   onSearchQueryChange,
   searchResult,
@@ -1699,6 +1819,11 @@ function ContentsPanel({
   outline: Array<ReaderOutlineItem>;
   pageCount: number;
   currentPage: number;
+  visiblePages: ReadonlyArray<number>;
+  pdfDoc: PDFDocumentProxy | null;
+  thumbnailsReady: boolean;
+  view: ContentsView;
+  onViewChange: (view: ContentsView) => void;
   searchQuery: string;
   onSearchQueryChange: (value: string) => void;
   searchResult: ReaderSearchResult | null;
@@ -1709,6 +1834,9 @@ function ContentsPanel({
 }) {
   const query = searchQuery.trim();
   const showingSearch = query.length >= 2;
+  const showTabs = book.format === "pdf" && !showingSearch;
+  const jumpToPage = (page: number) =>
+    onJumpOutline({ id: `page-${page}`, label: `Page ${page}`, depth: 0, page });
 
   return (
     <>
@@ -1740,85 +1868,167 @@ function ContentsPanel({
         </div>
       </div>
 
-      <div className="reader-panel-body">
-        {showingSearch ? (
-          <div className="reader-search-results" aria-live="polite">
-            <p className="reader-search-status">
-              {searching
-                ? "Searching…"
-                : searchResult
-                  ? searchResult.hits.length === 0
-                    ? `No matches for “${query}”`
-                    : `${searchResult.hits.length} match${
-                        searchResult.hits.length === 1 ? "" : "es"
-                      }`
-                  : "Searching…"}
-            </p>
-            {searchResult?.note ? <p className="reader-search-note">{searchResult.note}</p> : null}
-            <ul>
-              {(searchResult?.hits ?? []).map((hit) => (
-                <li key={hit.id}>
-                  <button
-                    type="button"
-                    className="reader-search-hit"
-                    onClick={() => onJumpHit(hit)}
-                  >
-                    <span className="reader-search-hit-label">{hit.label}</span>
-                    <span className="reader-search-hit-excerpt">{hit.excerpt}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </div>
-        ) : outline.length > 0 ? (
-          <nav aria-label="Book contents">
-            <ul className="reader-outline">
-              {outline.map((item) => (
-                <li key={item.id}>
-                  <button
-                    type="button"
-                    className={cn(
-                      "reader-outline-item",
-                      item.page !== undefined && item.page === currentPage && "is-current",
-                    )}
-                    style={{ paddingLeft: 14 + item.depth * 14 }}
-                    onClick={() => onJumpOutline(item)}
-                  >
-                    <span>{item.label}</span>
-                    {item.page ? <span className="reader-outline-page">p. {item.page}</span> : null}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </nav>
-        ) : book.format === "pdf" ? (
-          <nav aria-label="Book contents">
-            <ul className="reader-outline">
-              {Array.from({ length: Math.min(pageCount, 200) }, (_, i) => i + 1).map((n) => (
-                <li key={n}>
-                  <button
-                    type="button"
-                    className={cn("reader-outline-item", n === currentPage && "is-current")}
-                    onClick={() =>
-                      onJumpOutline({ id: `page-${n}`, label: `Page ${n}`, depth: 0, page: n })
-                    }
-                  >
-                    <span>Page {n}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </nav>
+      {showTabs ? <ContentsTabs view={view} onViewChange={onViewChange} /> : null}
+
+      {showTabs && view === "pages" ? (
+        pdfDoc && pageCount > 0 ? (
+          <PdfThumbnailGrid
+            id="contents-panel-pages"
+            labelledBy="contents-tab-pages"
+            pdf={pdfDoc}
+            pageCount={pageCount}
+            currentPage={currentPage}
+            visiblePages={visiblePages}
+            ready={thumbnailsReady}
+            onSelect={jumpToPage}
+          />
         ) : (
-          <div className="reader-panel-empty">
-            <p className="reader-panel-empty-title">No chapter list</p>
-            <p className="reader-panel-empty-body">
-              This book doesn’t include a table of contents. Search still works.
-            </p>
+          <div
+            className="reader-panel-body"
+            role="tabpanel"
+            id="contents-panel-pages"
+            aria-labelledby="contents-tab-pages"
+            aria-busy="true"
+          >
+            <p className="reader-search-status">Opening pages…</p>
           </div>
-        )}
-      </div>
+        )
+      ) : (
+        <div
+          className="reader-panel-body"
+          {...(showTabs
+            ? {
+                role: "tabpanel",
+                id: "contents-panel-outline",
+                "aria-labelledby": "contents-tab-outline",
+              }
+            : {})}
+        >
+          {showingSearch ? (
+            <div className="reader-search-results" aria-live="polite">
+              <p className="reader-search-status">
+                {searching
+                  ? "Searching…"
+                  : searchResult
+                    ? searchResult.hits.length === 0
+                      ? `No matches for “${query}”`
+                      : `${searchResult.hits.length} match${
+                          searchResult.hits.length === 1 ? "" : "es"
+                        }`
+                    : "Searching…"}
+              </p>
+              {searchResult?.note ? (
+                <p className="reader-search-note">{searchResult.note}</p>
+              ) : null}
+              <ul>
+                {(searchResult?.hits ?? []).map((hit) => (
+                  <li key={hit.id}>
+                    <button
+                      type="button"
+                      className="reader-search-hit"
+                      onClick={() => onJumpHit(hit)}
+                    >
+                      <span className="reader-search-hit-label font-mono">{hit.label}</span>
+                      <span className="reader-search-hit-excerpt">{hit.excerpt}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : outline.length > 0 ? (
+            <nav aria-label="Book contents">
+              <ul className="reader-outline">
+                {outline.map((item) => (
+                  <li key={item.id}>
+                    <button
+                      type="button"
+                      className={cn(
+                        "reader-outline-item",
+                        item.page !== undefined && item.page === currentPage && "is-current",
+                      )}
+                      style={{ paddingLeft: 8 + item.depth * 24 }}
+                      onClick={() => onJumpOutline(item)}
+                    >
+                      <span className="truncate">{item.label}</span>
+                      {item.page ? (
+                        <span className="reader-outline-page font-mono">p. {item.page}</span>
+                      ) : null}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </nav>
+          ) : book.format === "pdf" ? (
+            <div className="reader-panel-empty">
+              <p className="reader-panel-empty-title">No document outline</p>
+              <p className="reader-panel-empty-body">
+                This PDF doesn’t include an outline. Use Pages to jump to any page.
+              </p>
+            </div>
+          ) : (
+            <div className="reader-panel-empty">
+              <p className="reader-panel-empty-title">No chapter list</p>
+              <p className="reader-panel-empty-body">
+                This book doesn’t include a table of contents. Search still works.
+              </p>
+            </div>
+          )}
+        </div>
+      )}
     </>
+  );
+}
+
+const CONTENTS_TABS: Array<{ id: ContentsView; label: string; icon: typeof List }> = [
+  { id: "outline", label: "Outline", icon: List },
+  { id: "pages", label: "Pages", icon: LayoutGrid },
+];
+
+function ContentsTabs({
+  view,
+  onViewChange,
+}: {
+  view: ContentsView;
+  onViewChange: (view: ContentsView) => void;
+}) {
+  return (
+    <div className="contents-tabs" role="tablist" aria-label="Contents view">
+      {CONTENTS_TABS.map(({ id, label, icon: Icon }, index) => (
+        <button
+          key={id}
+          type="button"
+          role="tab"
+          id={`contents-tab-${id}`}
+          aria-controls={`contents-panel-${id}`}
+          aria-selected={view === id}
+          tabIndex={view === id ? 0 : -1}
+          className="contents-tab"
+          onClick={() => onViewChange(id)}
+          onKeyDown={(event) => {
+            const last = CONTENTS_TABS.length - 1;
+            const next =
+              event.key === "ArrowRight"
+                ? (index + 1) % CONTENTS_TABS.length
+                : event.key === "ArrowLeft"
+                  ? (index + last) % CONTENTS_TABS.length
+                  : event.key === "Home"
+                    ? 0
+                    : event.key === "End"
+                      ? last
+                      : null;
+            if (next === null) {
+              return;
+            }
+            event.preventDefault();
+            onViewChange(CONTENTS_TABS[next].id);
+            document.getElementById(`contents-tab-${CONTENTS_TABS[next].id}`)?.focus();
+          }}
+        >
+          <Icon aria-hidden="true" />
+          {label}
+        </button>
+      ))}
+    </div>
   );
 }
 

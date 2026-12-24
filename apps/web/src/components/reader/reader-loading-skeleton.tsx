@@ -48,7 +48,7 @@ export function ReaderLoadingSkeleton({
             <span style={{ width: `${Math.max(4, downloadPct)}%` }} />
           </div>
         ) : null}
-        <p className="reader-loading-meta">
+        <p className="reader-loading-meta font-mono tabular-nums">
           {showPct ? `${downloadPct}% of the file` : "This usually takes a moment."}
         </p>
       </div>

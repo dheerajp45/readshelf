@@ -104,3 +104,50 @@ export function formatProgressLabel(args: {
   }
   return pct;
 }
+
+/**
+ * Overall EPUB % → spineIndex + charOffset. Mirrors the server conversion used by
+ * Log reading (apps/api services/epub-position.ts, D084) so the form can tell when a
+ * logged place is behind the current one (D091).
+ */
+export function epubPercentToPosition(
+  percent: number,
+  spineCharCounts: Array<number>,
+  totalChars: number | null,
+): EpubPosition {
+  const total =
+    totalChars && totalChars > 0 ? totalChars : spineCharCounts.reduce((a, b) => a + b, 0);
+  if (total < 1 || spineCharCounts.length === 0) {
+    return { spineIndex: 0, charOffset: 0 };
+  }
+  const clamped = Math.min(100, Math.max(0, percent));
+  const target = Math.round((clamped / 100) * total);
+  let seen = 0;
+  for (let i = 0; i < spineCharCounts.length; i++) {
+    const len = spineCharCounts[i] ?? 0;
+    if (target <= seen + len) {
+      const offset = Math.min(Math.max(target - seen, 0), len);
+      if (offset === len && i < spineCharCounts.length - 1) {
+        return { spineIndex: i + 1, charOffset: 0 };
+      }
+      return { spineIndex: i, charOffset: offset };
+    }
+    seen += len;
+  }
+  const last = spineCharCounts.length - 1;
+  return { spineIndex: last, charOffset: spineCharCounts[last] ?? 0 };
+}
+
+/** True when `candidate` is strictly behind `current` (same format only). */
+export function isPositionBehind(candidate: ProgressPosition, current: ProgressPosition): boolean {
+  if (isPdfPosition(candidate) && isPdfPosition(current)) {
+    return candidate.page < current.page;
+  }
+  if (!isPdfPosition(candidate) && !isPdfPosition(current)) {
+    if (candidate.spineIndex !== current.spineIndex) {
+      return candidate.spineIndex < current.spineIndex;
+    }
+    return candidate.charOffset < current.charOffset;
+  }
+  return false;
+}

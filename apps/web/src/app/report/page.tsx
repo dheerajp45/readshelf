@@ -1,10 +1,11 @@
-import type { Metadata } from "next";
 import { LegalSection, LegalShell } from "@/components/legal/legal-shell";
+import { buildPageMetadata } from "@/lib/site";
 
-export const metadata: Metadata = {
+export const metadata = buildPageMetadata({
   title: "Report content",
   description: "How rights holders and visitors can report copyright infringement or abuse.",
-};
+  path: "/report",
+});
 
 const SECTIONS = [
   { id: "what-to-report", title: "What to report" },
@@ -35,11 +36,11 @@ export default function ReportPage() {
         {abuseEmail ? (
           <>
             <div className="legal-contact-callout">
-              <p className="text-muted-foreground text-[14px] font-medium">
+              <p className="text-[13px] font-medium text-r5-fg-muted">
                 Copyright and abuse desk
               </p>
               <a
-                className="text-foreground inline-flex min-h-11 items-center font-mono text-[15px] font-medium break-all underline decoration-[var(--border)] underline-offset-4 transition-colors hover:decoration-current"
+                className="inline-flex min-h-11 items-center rounded-r5-sm font-mono text-[15px] font-medium break-all text-r5-accent underline decoration-r5-accent/40 underline-offset-4 transition-colors duration-150 hover:decoration-r5-accent focus-visible:shadow-[0_0_0_3px_var(--color-r5-focus)] focus-visible:outline-none"
                 href={`mailto:${abuseEmail}`}
               >
                 {abuseEmail}
@@ -52,16 +53,16 @@ export default function ReportPage() {
           </>
         ) : (
           <div className="legal-contact-callout">
-            <p className="text-muted-foreground mb-1 text-[14px] font-medium">
+            <p className="mb-1 text-[13px] font-medium text-r5-fg-muted">
               Contact address not configured yet
             </p>
-            <p className="text-[15px] leading-[1.6]">
+            <p className="text-[15px] leading-[1.6] text-r5-fg">
               Set{" "}
-              <code className="border-border bg-card rounded border px-1.5 py-0.5 font-mono text-[0.875em]">
+              <code className="rounded-r5-sm border border-r5-border bg-r5-muted px-1.5 py-0.5 font-mono text-[0.875em] text-r5-fg">
                 NEXT_PUBLIC_ABUSE_EMAIL
               </code>{" "}
               in the web env (see{" "}
-              <code className="border-border bg-card rounded border px-1.5 py-0.5 font-mono text-[0.875em]">
+              <code className="rounded-r5-sm border border-r5-border bg-r5-muted px-1.5 py-0.5 font-mono text-[0.875em] text-r5-fg">
                 apps/web/.env.example
               </code>
               ) so this page shows a direct mailto link. Until that is set, contact the project

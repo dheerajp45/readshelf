@@ -219,9 +219,9 @@ test("PDF image cover does not disable text search; fit, page input and intentio
   await expect(page.getByRole("note")).toContainText("This page has no selectable text");
   state.failProgress = true;
   await page.getByRole("button", { name: "Save progress", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Retry", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Try again", exact: true })).toBeVisible();
   state.failProgress = false;
-  await page.getByRole("button", { name: "Retry", exact: true }).click();
+  await page.getByRole("button", { name: "Try again", exact: true }).click();
   await expect.poll(() => state.progress.currentPosition).toEqual({ page: 1 });
   expect(state.writes.at(-1)?.intentional).toBe(true);
   await page.getByRole("button", { name: "Contents", exact: true }).click();
@@ -229,6 +229,91 @@ test("PDF image cover does not disable text search; fit, page input and intentio
   await expect(page.locator(".reader-search-hit")).toHaveCount(2);
   await page.locator(".reader-search-hit").first().click();
   await page.screenshot({ path: "test-results/reader-pdf-search.png" });
+  expect(errors).toEqual([]);
+});
+
+test("PDF Contents page thumbnails jump through normal navigation and auto-save rules", async ({
+  page,
+  context,
+}) => {
+  const errors: Array<string> = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  const state = await mockReader(context, "pdf");
+  state.preferences = { pdf: { mode: "pages", pageLayout: "double", fit: "page" } };
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/read/reader-test");
+  const footer = page.locator(".reader-footer-place");
+  await expect(page.locator('.pdf-page[data-page="2"] canvas')).toHaveCount(1, { timeout: 20_000 });
+  await expect(footer).toContainText("Page 2 / 3");
+
+  await page.getByRole("button", { name: "Contents", exact: true }).click();
+  const dock = page.getByRole("complementary", { name: "Contents and search" });
+  const pagesTab = dock.getByRole("tab", { name: "Pages" });
+  await pagesTab.click();
+  await expect(pagesTab).toHaveAttribute("aria-selected", "true");
+  const grid = dock.getByRole("list", { name: /^Pages/ });
+  const tile = (n: number) => grid.getByRole("button", { name: `Page ${n}`, exact: true });
+  await expect(grid.getByRole("button")).toHaveCount(3);
+  // Both pages of the 1–2 spread are on screen.
+  await expect(tile(1)).toHaveAttribute("aria-current", "page");
+  await expect(tile(2)).toHaveAttribute("aria-current", "page");
+  await expect(tile(3)).not.toHaveAttribute("aria-current", "page");
+  await expect(grid.locator("img")).toHaveCount(3, { timeout: 15_000 });
+  await expect
+    .poll(() =>
+      grid
+        .locator("img")
+        .first()
+        .evaluate((img: HTMLImageElement) => img.naturalWidth),
+    )
+    .toBeGreaterThan(0);
+  await page.screenshot({ path: "test-results/reader-pdf-thumbnails-1280.png" });
+
+  // Forward jump: the reader's own navigation; auto-save raises furthest in Read.
+  await tile(3).click();
+  await expect(footer).toContainText("Page 3 / 3");
+  await expect(page.locator('.pdf-page[data-page="3"]')).toHaveCount(1);
+  await expect(tile(3)).toHaveAttribute("aria-current", "page");
+  await expect(tile(2)).not.toHaveAttribute("aria-current", "page");
+  await expect.poll(() => state.writes.at(-1)?.position, { timeout: 10_000 }).toEqual({ page: 3 });
+  expect(state.writes.at(-1)).toMatchObject({ intentional: false, raiseFurthest: true });
+  expect(state.progress.furthestPosition).toEqual({ page: 3 });
+
+  // Keyboard: arrows move grid focus only (the page doesn't turn); Enter jumps.
+  await tile(3).focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect(tile(2)).toBeFocused();
+  await page.keyboard.press("ArrowLeft");
+  await expect(tile(1)).toBeFocused();
+  await expect(footer).toContainText("Page 3 / 3");
+  await page.keyboard.press("Enter");
+  await expect(footer).toContainText("Page 1 / 3");
+  // Backward jump is an auto-save: continue-here and furthest stay forward-only (D050).
+  await expect.poll(() => state.writes.at(-1)?.position, { timeout: 10_000 }).toEqual({ page: 1 });
+  expect(state.writes.every((write) => !write.intentional)).toBe(true);
+  expect(state.progress.currentPosition).toEqual({ page: 3 });
+  expect(state.progress.furthestPosition).toEqual({ page: 3 });
+
+  // Phone: the same grid in the bottom sheet; a jump closes the sheet.
+  await page.getByRole("button", { name: "Close contents" }).click();
+  await page.setViewportSize({ width: 375, height: 800 });
+  await page.getByRole("button", { name: "Open reader tools" }).click();
+  await page.getByRole("menuitem", { name: "Contents and search" }).click();
+  const sheet = page.getByRole("dialog", { name: "Contents" });
+  await expect(sheet.getByRole("tab", { name: "Pages" })).toHaveAttribute("aria-selected", "true");
+  const sheetGrid = sheet.getByRole("list", { name: /^Pages/ });
+  await expect(sheetGrid.locator("img")).toHaveCount(3, { timeout: 15_000 });
+  await expect(sheetGrid.getByRole("button", { name: "Page 1", exact: true })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await page.evaluate(() =>
+    Promise.all(document.getAnimations().map((animation) => animation.finished)),
+  );
+  await page.screenshot({ path: "test-results/reader-pdf-thumbnails-375.png" });
+  await sheetGrid.getByRole("button", { name: "Page 2", exact: true }).click();
+  await expect(sheet).toHaveCount(0);
+  await expect(footer).toContainText("Page 2 / 3");
   expect(errors).toEqual([]);
 });
 
@@ -314,7 +399,7 @@ test("Passage note retry preserves the draft and links one highlight", async ({
     "Keep this thought beside the passage.",
   );
   state.failNotes = false;
-  await page.getByRole("dialog").getByRole("button", { name: "Retry" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Try again" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   expect(state.highlights).toHaveLength(1);
   expect(state.notes[0]?.highlightId).toBe(state.highlights[0]?.id);

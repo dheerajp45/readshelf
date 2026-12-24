@@ -749,8 +749,22 @@ export function EpubReader({
         if (jumpTo.position.cfi) {
           await rendition.display(jumpTo.position.cfi);
         } else {
-          const item = book.spine.get(jumpTo.position.spineIndex);
-          await rendition.display(item?.href ?? undefined);
+          // No cfi (e.g. a paper log converted from %): open the chapter, then scroll to charOffset.
+          const host = hostRef.current;
+          if (host) {
+            await restoreEpubPosition({
+              rendition,
+              book,
+              host,
+              initial: jumpTo.position,
+              resumeCfi: null,
+              spineCharCounts: spineCountsRef.current,
+              cancelled: () => renditionRef.current !== rendition,
+            });
+          } else {
+            const item = book.spine.get(jumpTo.position.spineIndex);
+            await rendition.display(item?.href ?? undefined);
+          }
         }
       } catch {
         // ignore

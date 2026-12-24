@@ -135,7 +135,7 @@ test("Showcase never offers a way into a book or its notes", async ({ page, cont
   const shelf = page.getByRole("list", { name: "Books on this shelf" });
   await expect(shelf.getByRole("link")).toHaveCount(0);
   await expect(page.getByRole("link", { name: /download|highlight|note/i })).toHaveCount(0);
-  await expect(page.getByRole("link")).toHaveCount(3); // wordmark, sign-up, footer
+  await expect(page.getByRole("link")).toHaveCount(7); // wordmark, header actions, CTA, footer
   expect(new URL(page.url()).pathname).toBe("/u/claire");
 });
 

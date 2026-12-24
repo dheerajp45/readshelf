@@ -75,3 +75,33 @@ describe("extractEpub", () => {
     expect(() => extractEpub(broken)).toThrowError(expect.objectContaining({ reason: "FILE_UNREADABLE" }));
   });
 });
+
+
+describe("EPUB covers", () => {
+  const png = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 1]);
+  function fixture(metadata: string, properties: string, image: Uint8Array) {
+    return zipSync({
+      "META-INF/container.xml": strToU8(container),
+      "OEBPS/content.opf": strToU8(opf.replace("</metadata>", `${metadata}</metadata>`).replace("</manifest>", `<item id="cover" href="cover.png" ${properties}/></manifest>`)),
+      "OEBPS/Text/ch 1.xhtml": strToU8(chapter("Hello")),
+      "OEBPS/Text/ch2.xhtml": strToU8(chapter("World")),
+      "OEBPS/cover.png": image,
+    });
+  }
+  it("finds EPUB3 cover-image", () => {
+    expect(extractEpub(fixture("", 'properties="nav cover-image"', png)).cover?.ext).toBe("png");
+  });
+  it("finds EPUB2 cover metadata", () => {
+    expect(extractEpub(fixture('<meta name="cover" content="cover"/>', "", png)).cover?.ext).toBe("png");
+  });
+  it("returns no cover when missing", () => { expect(extractEpub(buildEpub()).cover).toBeNull(); });
+  it("rejects non-image and oversized covers", () => {
+    expect(extractEpub(fixture("", 'properties="cover-image"', strToU8("not an image"))).cover).toBeNull();
+    expect(extractEpub(fixture("", 'properties="cover-image"', new Uint8Array(2 * 1024 * 1024 + 1))).cover).toBeNull();
+  });
+  it("rejects a padded cover that unpacks far beyond its stored size", () => {
+    const padded = new Uint8Array(1024 * 1024);
+    padded.set(png);
+    expect(extractEpub(fixture("", 'properties="cover-image"', padded)).cover).toBeNull();
+  });
+});

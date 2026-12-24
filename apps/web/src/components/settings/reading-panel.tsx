@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CircleAlert } from "lucide-react";
+import { CircleAlert, RefreshCw } from "lucide-react";
 import { THEME_STYLES } from "@/components/reader/epub-theme";
 import type { EpubDisplaySettings } from "@/components/reader/epub-types";
 import {
@@ -109,10 +109,10 @@ export function ReadingPanel() {
     return (
       <SettingsPanel>
         {[0, 1, 2].map((row) => (
-          <div key={row} className="border-b px-5 py-4 last:border-b-0 sm:px-6">
-            <Skeleton className="h-4 w-40" />
-            <Skeleton className="mt-2 h-3.5 w-56" />
-            <Skeleton className="mt-3 h-10 w-full max-w-sm" />
+          <div key={row} className="border-b border-r5-border px-4 py-4 last:border-b-0 sm:px-5 lg:px-0">
+            <Skeleton className="h-3.5 w-36" />
+            <Skeleton className="mt-2 h-3 w-56" />
+            <Skeleton className="mt-3 h-9 w-full max-w-sm" />
           </div>
         ))}
       </SettingsPanel>
@@ -121,29 +121,32 @@ export function ReadingPanel() {
 
   if (settingsQuery.isError) {
     return (
-      <SettingsPanel>
-        <div className="flex flex-col gap-3 px-5 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-          <div className="flex items-start gap-3">
-            <CircleAlert className="text-destructive mt-0.5 size-4 shrink-0" aria-hidden="true" />
-            <div>
-              <p className="text-[15px] font-medium">Couldn&apos;t load reading defaults</p>
-              <p className="text-muted-foreground mt-0.5 text-[13.5px]">
-                {settingsQuery.error instanceof Error
-                  ? settingsQuery.error.message
-                  : "Check your connection and try again."}
-              </p>
-            </div>
+      <div
+        role="alert"
+        className="flex flex-col gap-3 rounded-r5-md border border-r5-danger/25 bg-r5-danger-soft px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+      >
+        <div className="flex items-start gap-2.5">
+          <CircleAlert className="mt-0.5 size-4 shrink-0 text-r5-danger" strokeWidth={1.75} aria-hidden="true" />
+          <div>
+            <p className="text-[14px] font-medium text-r5-danger">Couldn&apos;t load reading defaults.</p>
+            <p className="mt-0.5 text-[13px] text-r5-danger/90">
+              {settingsQuery.error instanceof Error
+                ? settingsQuery.error.message
+                : "Check your connection, then try again."}
+            </p>
           </div>
-          <Button
-            type="button"
-            variant="outline"
-            className="min-h-11 shrink-0 px-4"
-            onClick={() => void settingsQuery.refetch()}
-          >
-            Retry
-          </Button>
         </div>
-      </SettingsPanel>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="min-h-11 shrink-0 sm:min-h-8"
+          onClick={() => void settingsQuery.refetch()}
+        >
+          <RefreshCw strokeWidth={1.75} aria-hidden="true" />
+          Try again
+        </Button>
+      </div>
     );
   }
 
@@ -192,75 +195,73 @@ export function ReadingPanel() {
             onChange={(lineHeightPct) => update({ lineHeightPct })}
           />
         </SettingsRow>
+      </SettingsPanel>
 
-        <div className="bg-secondary/40 px-5 py-5 sm:px-6">
-          <div className="mb-2.5 flex flex-wrap items-baseline justify-between gap-2">
-            <span className="text-muted-foreground text-[12.5px] font-semibold tracking-[0.06em] uppercase">
-              Reflowable preview
-            </span>
-            <span className="text-muted-foreground text-[12.5px]">{summary}</span>
-          </div>
+      <div className="mt-5 rounded-r5-lg border border-r5-border bg-r5-muted/50 p-4 sm:p-5">
+        <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+          <span className="text-[13px] font-medium text-r5-fg-muted">
+            Reflowable preview
+          </span>
+          <span className="font-mono text-[12px] text-r5-fg-muted">{summary}</span>
+        </div>
 
-          <div
-            className="overflow-hidden rounded-md border"
+        <div
+          className="overflow-hidden rounded-r5-md border border-r5-border"
+          style={{
+            backgroundColor: paper.bg,
+            color: paper.fg,
+          }}
+        >
+          <p
+            className="px-5 py-5 font-serif"
             style={{
-              backgroundColor: paper.bg,
-              color: paper.fg,
-              borderColor: "rgba(127, 127, 127, 0.28)",
+              fontSize: `${(16 * value.fontPct) / 100}px`,
+              lineHeight: 1.65 * (value.lineHeightPct / 100),
             }}
           >
-            <p
-              className="font-serif px-5 py-5"
+            A room meant for sustained thought asks very little of the eye.{" "}
+            <span
+              className="rounded-[2px] px-0.5"
               style={{
-                fontSize: `${(16 * value.fontPct) / 100}px`,
-                lineHeight: 1.65 * (value.lineHeightPct / 100),
+                backgroundColor: "var(--color-r5-hl-yellow)",
               }}
             >
-              A room meant for sustained thought asks very little of the eye.{" "}
-              <span
-                className="rounded-[2px] px-0.5"
-                style={{
-                  backgroundColor: "rgba(240, 148, 79, 0.24)",
-                  borderBottom: "1.5px solid #F0944F",
-                }}
-              >
-                Every margin mark becomes an anchor for a future return
-              </span>{" "}
-              when you revisit a chapter weeks later.
-            </p>
-          </div>
-
-          <p className="text-muted-foreground mt-2.5 text-[13px] leading-[1.5]">
-            Applies to reflowable EPUB books. Fixed-page PDFs keep their original typography and
-            use their own zoom controls.
+              Every margin mark becomes an anchor for a future return
+            </span>{" "}
+            when you revisit a chapter weeks later.
           </p>
         </div>
-      </SettingsPanel>
+
+        <p className="mt-3 text-[13px] leading-[1.5] text-r5-fg-muted">
+          Applies to reflowable EPUB books. Fixed-page PDFs keep their original typography and use
+          their own zoom controls.
+        </p>
+      </div>
 
       <p
         role="status"
         aria-live="polite"
-        className="text-muted-foreground mt-2 flex min-h-6 flex-wrap items-center gap-2 text-[13px]"
+        className="mt-2.5 flex min-h-6 flex-wrap items-center gap-2 text-[13px] text-r5-fg-muted"
       >
         {saveState === "pending" ? (
           "Saving…"
         ) : saveState === "saved" ? (
-          "Saved"
+          <span className="text-r5-success">Saved</span>
         ) : saveState === "error" ? (
           <>
-            <span className="text-destructive" role="alert">
+            <span className="text-r5-danger" role="alert">
               Couldn&apos;t save your reading defaults.
             </span>
             <button
               type="button"
-              className="text-foreground min-h-6 font-medium underline underline-offset-2"
+              className="min-h-6 font-medium text-r5-accent underline underline-offset-2 focus-visible:rounded-r5-sm focus-visible:shadow-[0_0_0_3px_var(--color-r5-focus)] focus-visible:outline-none"
               onClick={() => {
                 if (draft) {
                   void persist(draft);
                 }
               }}
             >
-              Retry
+              Try again
             </button>
           </>
         ) : (

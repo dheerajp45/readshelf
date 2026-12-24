@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { CircleAlert, Loader2 } from "lucide-react";
+import { CircleAlert, LogOut, RefreshCw } from "lucide-react";
 import {
   SettingsPanel,
   SettingsRow,
@@ -44,9 +44,9 @@ export function DevicesPanel() {
     return (
       <SettingsPanel>
         {[0, 1].map((row) => (
-          <div key={row} className="border-b px-5 py-4 last:border-b-0 sm:px-6">
-            <Skeleton className="h-4 w-48" />
-            <Skeleton className="mt-2 h-3.5 w-32" />
+          <div key={row} className="border-b border-r5-border px-4 py-4 last:border-b-0 sm:px-5 lg:px-0">
+            <Skeleton className="h-3.5 w-44" />
+            <Skeleton className="mt-2 h-3 w-32" />
           </div>
         ))}
       </SettingsPanel>
@@ -55,36 +55,39 @@ export function DevicesPanel() {
 
   if (devicesQuery.isError) {
     return (
-      <SettingsPanel>
-        <div className="flex flex-col gap-3 px-5 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-          <div className="flex items-start gap-3">
-            <CircleAlert className="text-destructive mt-0.5 size-4 shrink-0" aria-hidden="true" />
-            <div>
-              <p className="text-[15px] font-medium">Couldn&apos;t load active devices</p>
-              <p className="text-muted-foreground mt-0.5 text-[13.5px]">
-                {devicesQuery.error instanceof Error
-                  ? devicesQuery.error.message
-                  : "Check your connection and try again."}
-              </p>
-            </div>
+      <div
+        role="alert"
+        className="flex flex-col gap-3 rounded-r5-md border border-r5-danger/25 bg-r5-danger-soft px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+      >
+        <div className="flex items-start gap-2.5">
+          <CircleAlert className="mt-0.5 size-4 shrink-0 text-r5-danger" strokeWidth={1.75} aria-hidden="true" />
+          <div>
+            <p className="text-[14px] font-medium text-r5-danger">Couldn&apos;t load active devices.</p>
+            <p className="mt-0.5 text-[13px] text-r5-danger/90">
+              {devicesQuery.error instanceof Error
+                ? devicesQuery.error.message
+                : "Check your connection, then try again."}
+            </p>
           </div>
-          <Button
-            type="button"
-            variant="outline"
-            className="min-h-11 shrink-0 px-4"
-            onClick={() => void devicesQuery.refetch()}
-          >
-            Retry
-          </Button>
         </div>
-      </SettingsPanel>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="min-h-11 shrink-0 sm:min-h-8"
+          onClick={() => void devicesQuery.refetch()}
+        >
+          <RefreshCw strokeWidth={1.75} aria-hidden="true" />
+          Try again
+        </Button>
+      </div>
     );
   }
 
   if (!devices || devices.length === 0) {
     return (
       <SettingsPanel>
-        <p className="text-muted-foreground px-5 py-4 text-[13.5px] sm:px-6">
+        <p className="px-4 py-4 text-[13px] text-r5-fg-muted sm:px-5 lg:px-0">
           No signed-in browsers were found. Open Readshelf on another device to see it here.
         </p>
       </SettingsPanel>
@@ -96,16 +99,18 @@ export function DevicesPanel() {
   return (
     <div>
       {revokeError ? (
-        <p
+        <div
           role="alert"
-          className="text-destructive border-destructive/30 bg-destructive/5 mb-3 rounded-md border px-4 py-3 text-[13.5px]"
+          className="mb-3 flex items-start gap-2.5 rounded-r5-md border border-r5-danger/25 bg-r5-danger-soft px-4 py-3 text-[13px] text-r5-danger"
         >
-          {revokeError}
-        </p>
+          <CircleAlert className="mt-0.5 size-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+          <span>{revokeError}</span>
+        </div>
       ) : null}
       <SettingsPanel>
         {devices.map((device) => {
           const current = device.id === selfId;
+          const isBusy = busyId === device.id;
           return (
             <SettingsRow
               key={device.id}
@@ -113,8 +118,7 @@ export function DevicesPanel() {
                 <span className="flex flex-wrap items-center gap-2">
                   <span className="break-words">{device.label}</span>
                   {current ? (
-                    <span className="border-border bg-secondary/60 inline-flex items-center gap-1.5 rounded px-2 py-0.5 text-[12px] font-medium">
-                      <span className="bg-brand-accent size-1.5 rounded-full" aria-hidden="true" />
+                    <span className="inline-flex h-5 items-center rounded-r5-pill bg-r5-accent-soft px-2 text-[12px] leading-none font-medium text-r5-accent-ink">
                       This browser
                     </span>
                   ) : null}
@@ -122,20 +126,22 @@ export function DevicesPanel() {
               }
               description={`Last active ${formatDate(device.lastSeenAt)}`}
             >
-              {current ? (
-                <p className="text-muted-foreground text-[13px] sm:text-right">
-                  You can&apos;t sign out this browser here.
-                </p>
-              ) : (
+              {current ? null : (
                 <Button
                   type="button"
                   variant="outline"
-                  className="min-h-11 w-full px-4 sm:w-auto"
-                  disabled={busyId === device.id}
+                  size="sm"
+                  className="min-h-11 w-full sm:min-h-8 sm:w-auto"
+                  disabled={isBusy}
+                  aria-busy={isBusy || undefined}
                   onClick={() => void revoke(device.id)}
                 >
-                  {busyId === device.id ? <Loader2 className="animate-spin" /> : null}
-                  Sign out device
+                  {isBusy ? (
+                    <RefreshCw className="size-3.5 animate-spin" strokeWidth={1.75} aria-hidden="true" />
+                  ) : (
+                    <LogOut className="size-3.5" strokeWidth={1.75} aria-hidden="true" />
+                  )}
+                  {isBusy ? "Signing out…" : "Sign out device"}
                 </Button>
               )}
             </SettingsRow>
@@ -143,7 +149,7 @@ export function DevicesPanel() {
         })}
       </SettingsPanel>
       {others.length === 0 ? (
-        <p className="text-muted-foreground mt-2 min-h-6 text-[13px]">
+        <p className="mt-2.5 min-h-6 text-[13px] text-r5-fg-muted">
           No other browsers or devices are signed in to your shelf.
         </p>
       ) : null}

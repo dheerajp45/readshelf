@@ -69,31 +69,25 @@ for (const theme of ["light", "dark"] as const) {
     page,
   }, testInfo) => {
     await page.addInitScript((value) => localStorage.setItem("theme", value), theme);
+    const surface = theme === "light" ? "rgb(255, 255, 255)" : "rgb(20, 20, 23)";
+    const fg = theme === "light" ? "rgb(23, 23, 26)" : "rgb(243, 243, 245)";
+    const accent = theme === "light" ? "rgb(52, 81, 209)" : "rgb(143, 163, 255)";
     for (const width of [375, 768, 1024, 1440]) {
       await page.setViewportSize({ width, height: 850 });
       for (const route of ["sign-in", "sign-up"]) {
         await page.goto(`/${route}`);
         await expect(page.locator("html")).toHaveClass(new RegExp(theme));
-        await expect(page.locator("[data-auth-book]")).toHaveCSS(
-          "background-color",
-          "rgb(255, 255, 255)",
-        );
-        await expect(page.getByRole("heading", { level: 1 })).toHaveCSS("color", "rgb(13, 13, 13)");
+        await expect(page.locator("[data-auth-book]")).toHaveCSS("background-color", surface);
+        await expect(page.getByRole("heading", { level: 1 })).toHaveCSS("color", fg);
         await expect(page.getByRole("region", { name: "About Readshelf" })).toBeVisible({
           visible: width >= 768,
         });
         await expect(page.getByRole("button", { name: "Continue with Google" })).toBeVisible();
         if (route === "sign-up") {
           await expect(page.getByRole("button", { name: "Continue with Google" })).toBeEnabled();
-          await expect(page.getByRole("checkbox")).toHaveCSS(
-            "background-color",
-            "rgb(255, 255, 255)",
-          );
+          await expect(page.getByRole("checkbox")).toHaveCSS("background-color", surface);
           await page.getByRole("checkbox").check();
-          await expect(page.getByRole("checkbox")).toHaveCSS(
-            "background-color",
-            "rgb(240, 148, 79)",
-          );
+          await expect(page.getByRole("checkbox")).toHaveCSS("background-color", accent);
           await expect(page.getByRole("button", { name: "Create account" })).toBeEnabled();
         }
         expect(
@@ -263,6 +257,8 @@ test("returning from Google never deletes an account without confirmation", asyn
     fullPage: true,
   });
   await page.getByLabel("Type your account email to confirm").fill(user.email);
+  // The Next.js dev-tools indicator (dev mode only) sits over the bottom sheet's footer.
+  await page.addStyleTag({ content: "nextjs-portal { display: none !important; }" });
   await page.getByRole("button", { name: "Delete everything" }).click();
   await expect(page.getByRole("button", { name: "Continue with Google" })).toBeVisible();
   expect(deletions).toBe(1);

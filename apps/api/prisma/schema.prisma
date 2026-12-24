@@ -126,6 +126,8 @@ model Book {
   totalChars      Int?
 
   coverStorageKey      String?
+  /// Bytes of the stored cover (extracted or uploaded); counts toward the library quota (D112)
+  coverByteSize        Int      @default(0)
   /// User confirmed they may store this file (D068)
   rightsAcknowledgedAt DateTime
   /// Shown on the public showcase only when true (D095)

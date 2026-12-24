@@ -1,156 +1,269 @@
+.auth-book-shell {
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+  max-width: 420px;
+}
+
+/* Decorative hardcover shell behind the auth book (R5AuthBook). */
+.auth-book-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+
+.auth-book-board {
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  bottom: -10px;
+  left: -10px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--color-r5-accent) 24%, var(--color-r5-nav-bg));
+  box-shadow: 0 22px 48px -18px rgb(23 23 26 / 26%);
+}
+
+.dark .auth-book-board {
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--color-r5-accent) 22%, var(--color-r5-nav-edge)),
+    0 28px 64px -18px rgb(0 0 0 / 72%);
+}
+
+.auth-book-edge {
+  position: absolute;
+  border: 1px solid var(--color-r5-border-strong);
+  border-radius: 10px;
+  background: var(--color-r5-surface);
+}
+
+.auth-book-edge-1 {
+  top: 3px;
+  right: -4px;
+  bottom: -4px;
+  left: -4px;
+}
+
+.auth-book-edge-2 {
+  top: 6px;
+  right: -2px;
+  bottom: -7px;
+  left: -7px;
+}
+
 .auth-book {
-  /* Light theme island, including native controls, inside either app theme. */
-  --background: #fff;
-  --foreground: #0d0d0d;
-  --muted-foreground: #595b62;
-  --primary: #0d0d0d;
-  --primary-foreground: #fff;
-  --input: #76777c;
-  --border: #dedfe2;
-  --ring: #0d0d0d;
-  --destructive: #b3261e;
-  color-scheme: light;
   position: relative;
   display: grid;
   width: 100%;
-  max-width: 420px;
-  border-radius: 8px;
-  background: var(--background);
-  color: var(--foreground);
-  box-shadow:
-    0 3px 0 -1px #fff,
-    0 4px 0 -1px #cfd0d3,
-    0 7px 0 -2px #fff,
-    0 8px 0 -2px #d9dade,
-    0 24px 54px -12px rgb(13 13 13 / 14%),
-    0 10px 24px -6px rgb(13 13 13 / 7%);
+  border: 1px solid var(--color-r5-border);
+  border-radius: 10px;
+  background: var(--color-r5-surface);
+  color: var(--color-r5-fg);
+  overflow: hidden;
 }
 
-.dark .auth-book {
-  box-shadow:
-    0 3px 0 -1px #f6f6f7,
-    0 4px 0 -1px #8c8c8e,
-    0 7px 0 -2px #ececee,
-    0 8px 0 -2px #656568,
-    0 32px 72px -12px rgb(0 0 0 / 78%),
-    0 12px 28px -6px rgb(0 0 0 / 55%);
+/* Mobile single-page spine (3px) and gutter (20px) on the left edge. */
+.auth-book-spine {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 3px;
+  background: color-mix(in srgb, var(--color-r5-fg) 14%, transparent);
+  pointer-events: none;
+  z-index: 0;
 }
 
-.auth-book ::selection {
-  background: #f0944f;
-  color: #0d0d0d;
+.auth-book-gutter {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 20px;
+  background: linear-gradient(
+    90deg,
+    rgb(23 23 26 / 8%) 0%,
+    rgb(23 23 26 / 3%) 45%,
+    transparent 100%
+  );
+  pointer-events: none;
+  z-index: 0;
 }
-.auth-leftPage {
-  display: none;
+
+.dark .auth-book-gutter {
+  background: linear-gradient(
+    90deg,
+    rgb(0 0 0 / 38%) 0%,
+    rgb(0 0 0 / 16%) 45%,
+    transparent 100%
+  );
 }
-.auth-rightPage {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  padding: 48px 32px 24px;
-}
+
 .auth-ribbon {
   position: absolute;
-  z-index: 1;
-  top: 0;
-  right: 32px;
+  z-index: 2;
+  top: -1px;
+  right: 28px;
   width: 20px;
-  height: 40px;
-  background: var(--brand-accent);
+  height: 44px;
+  background: var(--color-r5-accent);
   clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 78%, 0 100%);
   pointer-events: none;
 }
-.auth-pageNumber {
+
+.auth-leftPage {
   display: none;
+  position: relative;
+  z-index: 1;
 }
+
+.auth-rightPage {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  padding: 40px 28px 24px 36px;
+}
+
 .auth-formContent {
   display: flex;
   flex: 1;
   flex-direction: column;
 }
-.auth-book .auth-consentCheckbox[data-slot="checkbox"] {
-  width: 20px;
-  height: 20px;
-  margin-top: 4px;
-  border-color: var(--input);
-  background: #fff;
-  color: #0d0d0d;
+
+.auth-folio-desktop {
+  display: none;
 }
-.auth-book .auth-consentCheckbox[data-state="checked"] {
-  background: var(--brand-accent);
-  border-color: #a3541b;
-}
-.auth-book .auth-consentCheckbox::after {
-  inset: -12px;
+
+.auth-folio-mobile {
+  display: block;
+  margin-top: 16px;
+  text-align: right;
+  font-family: var(--font-r5-mono);
+  font-size: 12px;
+  color: var(--color-r5-fg-muted);
 }
 
 @media (min-width: 768px) {
-  .auth-book {
+  .auth-book-shell {
     max-width: 960px;
+  }
+
+  .auth-book-board {
+    top: -11px;
+    right: -19px;
+    bottom: -18px;
+    left: -19px;
+    border-radius: 12px;
+  }
+
+  .auth-book-edge-1 {
+    top: 3px;
+    right: -6px;
+    bottom: -6px;
+    left: -6px;
+  }
+
+  .auth-book-edge-2 {
+    top: 6px;
+    right: -12px;
+    bottom: -11px;
+    left: -12px;
+  }
+
+  .auth-book {
     min-height: 600px;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
-  /* Paper leaves at the outer edges; shading only at the binding. */
-  .auth-book::before,
-  .auth-book::after {
-    content: "";
-    position: absolute;
-    top: 8px;
-    bottom: 8px;
-    width: 6px;
-    border-inline: 1px solid #e8e8ea;
-    pointer-events: none;
+
+  .auth-book-spine {
+    left: 50%;
+    width: 36px;
+    transform: translateX(-50%);
+    background: linear-gradient(
+      90deg,
+      transparent 0%,
+      rgb(23 23 26 / 5%) 44%,
+      rgb(23 23 26 / 10%) 50%,
+      rgb(23 23 26 / 5%) 56%,
+      transparent 100%
+    );
   }
-  .auth-book::before {
-    left: 3px;
+
+  .dark .auth-book-spine {
+    background: linear-gradient(
+      90deg,
+      transparent 0%,
+      rgb(0 0 0 / 28%) 44%,
+      rgb(0 0 0 / 52%) 50%,
+      rgb(0 0 0 / 28%) 56%,
+      transparent 100%
+    );
   }
-  .auth-book::after {
-    right: 3px;
+
+  .auth-book-gutter {
+    left: 50%;
+    width: 88px;
+    transform: translateX(-50%);
+    background: linear-gradient(
+      90deg,
+      transparent 0%,
+      rgb(23 23 26 / 3%) 30%,
+      rgb(23 23 26 / 6%) 50%,
+      rgb(23 23 26 / 3%) 70%,
+      transparent 100%
+    );
   }
+
+  .dark .auth-book-gutter {
+    background: linear-gradient(
+      90deg,
+      transparent 0%,
+      rgb(0 0 0 / 16%) 30%,
+      rgb(0 0 0 / 32%) 50%,
+      rgb(0 0 0 / 16%) 70%,
+      transparent 100%
+    );
+  }
+
   .auth-leftPage,
   .auth-rightPage {
-    padding: 48px 32px 24px;
+    padding: 48px 36px 24px;
   }
+
   .auth-leftPage {
     display: flex;
     flex-direction: column;
-    background: linear-gradient(
-      90deg,
-      transparent 86%,
-      rgb(13 13 13 / 2%) 94%,
-      rgb(13 13 13 / 6%) 99%,
-      rgb(13 13 13 / 12%)
-    );
   }
-  .auth-rightPage {
-    background: linear-gradient(
-      270deg,
-      transparent 86%,
-      rgb(13 13 13 / 2%) 94%,
-      rgb(13 13 13 / 6%) 99%,
-      rgb(13 13 13 / 10%)
-    );
+
+  .auth-folio-mobile {
+    display: none;
   }
-  .auth-pageNumber {
+
+  .auth-folio-desktop {
     display: block;
-    margin-top: 16px;
+    margin-top: 20px;
     text-align: center;
-    font-family: var(--font-serif), serif;
+    font-family: var(--font-r5-mono);
     font-size: 12px;
-    color: var(--muted-foreground);
+    color: var(--color-r5-fg-muted);
   }
 }
+
 @media (min-width: 1024px) {
   .auth-leftPage,
   .auth-rightPage {
     padding-inline: 48px;
   }
+
   .auth-ribbon {
     right: 48px;
   }
 }
+
 @media (max-width: 359px) {
   .auth-rightPage {
-    padding-inline: 24px;
+    padding-inline: 28px 20px;
   }
 }
