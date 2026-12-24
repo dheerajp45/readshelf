@@ -155,20 +155,27 @@ for (const theme of ["light", "dark"] as const) {
 
     for (const width of [375, 768, 1024, 1440]) {
       await page.setViewportSize({ width, height: 900 });
+      const expectNoOverflow = async () => {
+        const overflow = await page.evaluate(
+          () => document.documentElement.scrollWidth - window.innerWidth,
+        );
+        expect(overflow, `horizontal overflow at ${width}px`).toBeLessThanOrEqual(1);
+      };
       await page.goto("/settings");
       await expect(page.getByRole("heading", { name: "Settings", exact: true })).toBeVisible({
         timeout: 15_000,
       });
-      await expect(page.getByRole("heading", { name: "Account", exact: true })).toBeVisible();
       await expect(page.getByText("Make Readshelf feel right for you.")).toBeVisible();
+      // Below lg the index links to one screen per section.
+      if (width < 1024) {
+        await expectNoOverflow();
+        await page.goto("/settings/account");
+      }
+      await expect(page.getByRole("heading", { name: "Account", exact: true })).toBeVisible();
       await expect(
         page.locator("#settings-account").getByText("reader@example.com", { exact: true }),
       ).toBeVisible();
-
-      const overflow = await page.evaluate(
-        () => document.documentElement.scrollWidth - window.innerWidth,
-      );
-      expect(overflow, `horizontal overflow at ${width}px`).toBeLessThanOrEqual(1);
+      await expectNoOverflow();
     }
   });
 }
@@ -220,7 +227,7 @@ test("Devices, integrations disclosure and deletion dialog stay functional", asy
   const details = page.locator("details");
   await expect(details).not.toHaveAttribute("open", "");
   await page.getByText("Webhooks", { exact: true }).click();
-  await expect(page.getByText("Endpoint URL:", { exact: false })).toBeVisible();
+  await expect(page.getByLabel("Endpoint URL", { exact: true })).toBeVisible();
   await expect(page.getByText("https://example.com/hooks/readshelf")).toBeVisible();
 
   await page.getByRole("button", { name: "Delete account", exact: true }).click();
@@ -228,4 +235,114 @@ test("Devices, integrations disclosure and deletion dialog stay functional", asy
   await expect(dialog).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
+});
+
+test("Section search filters settings, keeps it in the URL and clears", async ({
+  page,
+  context,
+}) => {
+  await mockSettings(context);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/settings");
+  await expect(page.getByRole("heading", { name: "Account", exact: true })).toBeVisible({
+    timeout: 15_000,
+  });
+  const search = page.getByRole("searchbox", { name: "Search settings" });
+  await page.keyboard.press("Control+k");
+  await expect(search).toBeFocused();
+
+  await search.fill("line spacing");
+  await expect(page.getByRole("heading", { name: "Reading", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Account", exact: true })).toBeHidden();
+  await expect(page).toHaveURL(/\/settings\?q=line(\+|%20)spacing$/);
+
+  await search.fill("zzz");
+  await expect(page.getByRole("heading", { name: /No settings match/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Reading", exact: true })).toBeHidden();
+  await page.getByRole("button", { name: "Clear search", exact: true }).last().click();
+  await expect(page.getByRole("heading", { name: "Account", exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/settings$/);
+});
+
+test("Phone: index opens a section screen and back returns", async ({ page, context }) => {
+  await mockSettings(context);
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto("/settings");
+  const index = page.getByRole("navigation", { name: "Settings sections" });
+  await expect(index.getByRole("link")).toHaveCount(7, { timeout: 15_000 });
+  const dock = page.getByRole("navigation", { name: "Main" });
+  await expect(dock).toBeVisible();
+
+  const search = page.getByRole("searchbox", { name: "Search settings" });
+  await search.fill("line spacing");
+  await expect(index.getByRole("link")).toHaveCount(1);
+  await expect(index.getByRole("link", { name: /Reading/ })).toBeVisible();
+  await search.fill("");
+
+  await index.getByRole("link", { name: /Devices/ }).click();
+  await expect(page).toHaveURL(/\/settings\/devices$/);
+  await expect(page).toHaveTitle(/Devices settings/);
+  const heading = page.getByRole("heading", { level: 1, name: "Devices", exact: true });
+  await expect(heading).toBeFocused();
+  await expect(page.getByText("This browser", { exact: true })).toBeVisible();
+  await expect(dock).toHaveCount(0);
+
+  await page.getByRole("link", { name: "Back to settings" }).click();
+  await expect(page).toHaveURL(/\/settings$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Settings" })).toBeFocused();
+  await expect(dock).toBeVisible();
+  // Back went through history rather than pushing, so forward returns to the section.
+  await page.goForward();
+  await expect(heading).toBeFocused();
+
+  // A direct visit has no index behind it; the back control still leads there.
+  await page.goto("/settings/appearance");
+  await page.getByRole("link", { name: "Back to settings" }).click();
+  await expect(page).toHaveURL(/\/settings$/);
+  await expect(index).toBeVisible();
+
+  await page.goto("/settings#settings-reading");
+  await expect(page).toHaveURL(/\/settings\/reading$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Reading" })).toBeVisible();
+
+  await page.goto("/settings/nope");
+  await expect(page.getByRole("heading", { level: 1, name: "Settings" })).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", { name: "This page is missing from the shelf." }),
+  ).toBeVisible();
+});
+
+test("Phone: account deletion returns land on the Danger zone", async ({ page, context }) => {
+  await mockSettings(context);
+  await page.setViewportSize({ width: 375, height: 812 });
+  const dialog = page.getByRole("dialog", { name: "Delete your account?" });
+
+  for (const path of ["/settings/danger?deleteAccount=1", "/settings?deleteAccount=1"]) {
+    await page.goto(path);
+    await expect(dialog).toBeVisible({ timeout: 15_000 });
+    await expect(page).toHaveURL(/\/settings\/danger\?deleteAccount=1$/);
+    await expect(dialog.getByText(`Account: ${user.email}`)).toBeVisible();
+    await expect(dialog.getByLabel("Type your account email to confirm")).toBeVisible();
+
+    await dialog.getByRole("button", { name: "Keep my account" }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page).toHaveURL(/\/settings\/danger$/);
+    await expect(page.getByRole("heading", { level: 1, name: "Danger zone" })).toBeVisible();
+  }
+});
+
+test("Desktop: a section address opens the full page at that section", async ({
+  page,
+  context,
+}) => {
+  await mockSettings(context);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/settings/devices");
+  await expect(page).toHaveURL(/\/settings#settings-devices$/, { timeout: 15_000 });
+  await expect(page.getByRole("heading", { name: "Devices", exact: true })).toBeInViewport();
+  await expect(page.getByRole("heading", { name: "Account", exact: true })).toBeAttached();
+
+  await page.goto("/settings/danger?deleteAccount=1");
+  await expect(page.getByRole("dialog", { name: "Delete your account?" })).toBeVisible();
+  await expect(page).toHaveURL(/\/settings\?deleteAccount=1#settings-danger$/);
 });

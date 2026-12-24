@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Copy, ExternalLink, Loader2 } from "lucide-react";
+import { ChevronDown, CircleAlert, Copy, Globe, Loader2, RefreshCw } from "lucide-react";
 import {
   SettingsPanel,
   SettingsRow,
@@ -14,6 +14,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
+import { cn } from "@/lib/utils";
 
 type ShowcaseBook = {
   id: string;
@@ -35,6 +36,7 @@ type ShowcasePayload = {
 
 const showcaseQueryKey = ["showcase"] as const;
 const activitySettingsKey = ["activity-settings"] as const;
+const COLLAPSED_BOOK_LIMIT = 5;
 
 type ActivitySettings = {
   readingTimezone: string | null;
@@ -59,6 +61,7 @@ export function ShowcasePanel() {
   });
   const [usernameDraft, setUsernameDraft] = useState<string | null>(null);
   const [busyBookId, setBusyBookId] = useState<string | null>(null);
+  const [showAllBooks, setShowAllBooks] = useState(false);
   const [status, setStatus] = useState<Status>(null);
 
   useEffect(() => {
@@ -76,7 +79,7 @@ export function ShowcasePanel() {
         body,
       }),
     onMutate: () => setStatus(null),
-    onSuccess: async (result, body) => {
+    onSuccess: async (_result, body) => {
       // Sharing activity only works while the showcase is on — turn it off with the shelf.
       if (body.enabled === false && activitySettings.data?.shareReadingActivity) {
         try {
@@ -156,10 +159,10 @@ export function ShowcasePanel() {
   if (list.isPending) {
     return (
       <SettingsPanel>
-        <div className="space-y-3 px-5 py-5 sm:px-6">
-          <Skeleton className="h-4 w-40" />
-          <Skeleton className="h-3.5 w-64" />
-          <Skeleton className="h-11 w-full" />
+        <div className="space-y-3 px-4 py-5 sm:px-5 lg:px-0">
+          <Skeleton className="h-3.5 w-40" />
+          <Skeleton className="h-3 w-64" />
+          <Skeleton className="h-9 w-full" />
         </div>
       </SettingsPanel>
     );
@@ -167,24 +170,32 @@ export function ShowcasePanel() {
 
   if (list.isError) {
     return (
-      <SettingsPanel>
-        <div className="flex flex-col gap-3 px-5 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+      <div
+        role="alert"
+        className="flex flex-col gap-3 rounded-r5-md border border-r5-danger/25 bg-r5-danger-soft px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+      >
+        <div className="flex items-start gap-2.5">
+          <CircleAlert className="mt-0.5 size-4 shrink-0 text-r5-danger" strokeWidth={1.75} aria-hidden="true" />
           <div>
-            <p className="text-[15px] font-medium">Couldn&apos;t load public shelf settings</p>
-            <p className="text-muted-foreground mt-0.5 text-[13.5px]">
-              {list.error instanceof Error ? list.error.message : "Check your connection and retry."}
+            <p className="text-[14px] font-medium text-r5-danger">Couldn&apos;t load public shelf settings.</p>
+            <p className="mt-0.5 text-[13px] text-r5-danger/90">
+              {list.error instanceof Error
+                ? list.error.message
+                : "Check your connection, then try again."}
             </p>
           </div>
-          <Button
-            type="button"
-            variant="outline"
-            className="min-h-11 shrink-0 px-4"
-            onClick={() => void list.refetch()}
-          >
-            Retry
-          </Button>
         </div>
-      </SettingsPanel>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="min-h-11 shrink-0 sm:min-h-8"
+          onClick={() => void list.refetch()}
+        >
+          <RefreshCw strokeWidth={1.75} aria-hidden="true" />
+          Try again
+        </Button>
+      </div>
     );
   }
 
@@ -195,6 +206,9 @@ export function ShowcasePanel() {
   const { showcase, books } = data;
   const link = showcase.username ? publicUrl(showcase.username) : null;
   const saving = saveProfile.isPending || busyBookId !== null;
+  const canCollapse = books.length > COLLAPSED_BOOK_LIMIT;
+  const visibleBooks =
+    canCollapse && !showAllBooks ? books.slice(0, COLLAPSED_BOOK_LIMIT) : books;
 
   return (
     <SettingsPanel>
@@ -230,14 +244,12 @@ export function ShowcasePanel() {
         </div>
       </SettingsRow>
 
-      <div className="border-b px-5 py-4 sm:px-6">
-        <Label htmlFor="showcase-username" className="text-[15px]">
-          Shelf address
-        </Label>
-        <p className="text-muted-foreground mt-0.5 text-[13.5px] leading-[1.55]">
-          Lowercase letters, numbers, and underscores. This is the name in your public link.
-        </p>
-        <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+      <SettingsRow
+        layout="stack"
+        label={<Label htmlFor="showcase-username">Shelf address</Label>}
+        description="Lowercase letters, numbers, and underscores. This is the name in your public link."
+      >
+        <div className="flex flex-col gap-2 sm:flex-row">
           <Input
             id="showcase-username"
             value={usernameValue}
@@ -245,11 +257,14 @@ export function ShowcasePanel() {
             placeholder="your_name"
             autoComplete="off"
             spellCheck={false}
-            className="h-11 flex-1"
+            inputSize="md"
+            className="h-11 flex-1 sm:h-9"
           />
           <Button
             type="button"
-            className="min-h-11 shrink-0 px-4"
+            variant="outline"
+            size="md"
+            className="min-h-11 shrink-0 sm:min-h-9"
             disabled={
               saveProfile.isPending || usernameValue.trim() === (showcase.username ?? "")
             }
@@ -260,101 +275,137 @@ export function ShowcasePanel() {
               )
             }
           >
-            {saveProfile.isPending ? <Loader2 className="animate-spin" /> : null}
+            {saveProfile.isPending ? (
+              <Loader2 className="size-4 animate-spin" strokeWidth={1.75} aria-hidden="true" />
+            ) : null}
             Save address
           </Button>
         </div>
         {link ? (
           <div className="mt-3 flex flex-wrap items-center gap-2">
-            <code className="bg-secondary/60 min-w-0 flex-1 truncate rounded-md px-3 py-2 text-[12.5px]">
+            <code className="min-w-0 flex-1 truncate rounded-r5-md border border-r5-border bg-r5-muted/60 px-3 py-2 font-mono text-[12.5px] text-r5-fg">
               {link}
             </code>
             <Button
               type="button"
               variant="outline"
-              className="min-h-11 px-3"
+              size="md"
+              className="min-h-11 sm:min-h-9"
               onClick={() => {
                 void navigator.clipboard.writeText(link);
                 setStatus({ kind: "saved", message: "Link copied" });
               }}
             >
-              <Copy className="size-4" />
+              <Copy className="size-4" strokeWidth={1.75} aria-hidden="true" />
               Copy
             </Button>
-            <Button type="button" variant="outline" className="min-h-11 px-3" asChild>
+            <Button type="button" variant="outline" size="md" className="min-h-11 sm:min-h-9" asChild>
               <a href={link} target="_blank" rel="noreferrer">
-                <ExternalLink className="size-4" />
+                <Globe className="size-4" strokeWidth={1.75} aria-hidden="true" />
                 Open
               </a>
             </Button>
           </div>
         ) : (
-          <p className="text-muted-foreground mt-3 text-[13px]">
+          <p className="mt-3 text-[13px] text-r5-fg-muted">
             Choose an address to get a public link.
           </p>
         )}
-      </div>
+      </SettingsRow>
 
-      <div className="border-b px-5 py-4 sm:px-6">
-        <p className="text-[15px] font-medium">Books on the public shelf</p>
-        <p className="text-muted-foreground mt-0.5 text-[13.5px] leading-[1.55]">
-          {showcase.enabled
+      <SettingsRow
+        layout="stack"
+        label="Books on the public shelf"
+        description={
+          showcase.enabled
             ? "Tick a book to show its cover and reading progress publicly."
-            : "Turn the public shelf on to choose books."}
-        </p>
-      </div>
+            : "Turn the public shelf on to choose books."
+        }
+      >
+        <div className="overflow-hidden rounded-r5-md border border-r5-border bg-r5-surface">
+          {books.length === 0 ? (
+            <p className="px-4 py-4 text-[13px] text-r5-fg-muted">
+              Upload a book first, then choose it here.
+            </p>
+          ) : (
+            <div className="divide-y divide-r5-border">
+              {visibleBooks.map((book) => (
+                <div
+                  key={book.id}
+                  className="flex min-h-12 items-center gap-3 px-4 py-2.5"
+                >
+                  <Checkbox
+                    id={`showcase-book-${book.id}`}
+                    checked={book.showcaseVisible}
+                    disabled={busyBookId === book.id || !showcase.enabled}
+                    onCheckedChange={(checked) => void toggleBook(book, checked === true)}
+                  />
+                  <Label
+                    htmlFor={`showcase-book-${book.id}`}
+                    className="flex min-w-0 flex-1 cursor-pointer flex-col items-start gap-0.5 leading-tight"
+                  >
+                    <span className="block w-full truncate text-[14px] font-medium text-r5-fg">
+                      {book.title}
+                    </span>
+                    <span className="block text-[12px] font-normal text-r5-fg-muted tabular-nums">
+                      {book.author ?? "Unknown author"} · {Math.round(book.percentComplete)}%
+                    </span>
+                  </Label>
+                  {busyBookId === book.id ? (
+                    <Loader2
+                      className="size-4 shrink-0 animate-spin text-r5-fg-muted"
+                      strokeWidth={1.75}
+                      aria-label="Saving"
+                    />
+                  ) : null}
+                </div>
+              ))}
+            </div>
+          )}
 
-      {books.length === 0 ? (
-        <p className="text-muted-foreground px-5 py-4 text-[13.5px] sm:px-6">
-          Upload a book first, then choose it here.
-        </p>
-      ) : (
-        books.map((book) => (
           <div
-            key={book.id}
-            className="flex items-center gap-3 border-b px-5 py-3 last:border-b-0 sm:px-6"
+            role="status"
+            aria-live="polite"
+            className="flex min-h-11 flex-wrap items-center justify-between gap-2 border-t border-r5-border bg-r5-muted/50 px-4 py-2 text-[13px]"
           >
-            <Checkbox
-              id={`showcase-book-${book.id}`}
-              checked={book.showcaseVisible}
-              disabled={busyBookId === book.id || !showcase.enabled}
-              onCheckedChange={(checked) => void toggleBook(book, checked === true)}
-            />
-            <Label
-              htmlFor={`showcase-book-${book.id}`}
-              className="min-w-0 flex-1 cursor-pointer flex-col items-start gap-0 leading-tight"
-            >
-              <span className="block truncate text-[14px] font-medium">{book.title}</span>
-              <span className="text-muted-foreground mt-0.5 block text-[12.5px] font-normal">
-                {book.author ?? "Unknown author"} · {Math.round(book.percentComplete)}%
-              </span>
-            </Label>
-            {busyBookId === book.id ? (
-              <Loader2 className="text-muted-foreground size-4 animate-spin" aria-label="Saving" />
+            <div>
+              {saving ? (
+                <span className="text-r5-fg-muted">Saving…</span>
+              ) : status?.kind === "saved" ? (
+                <span className="text-r5-success">{status.message}</span>
+              ) : status?.kind === "error" ? (
+                <span className="text-r5-danger" role="alert">
+                  {status.message} Your changes were not saved.
+                </span>
+              ) : (
+                <span className="text-r5-fg-muted">
+                  Only books you tick here appear in public.
+                </span>
+              )}
+            </div>
+            {canCollapse ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="min-h-11 sm:min-h-8"
+                aria-expanded={showAllBooks}
+                onClick={() => setShowAllBooks((prev) => !prev)}
+              >
+                {showAllBooks ? "Show fewer" : `Show all ${books.length} books`}
+                <ChevronDown
+                  className={cn(
+                    "size-3.5 transition-transform duration-150 motion-reduce:transition-none",
+                    showAllBooks && "rotate-180",
+                  )}
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                />
+              </Button>
             ) : null}
           </div>
-        ))
-      )}
-
-      <div
-        role="status"
-        aria-live="polite"
-        className="bg-secondary/40 min-h-11 border-t px-5 py-3 text-[13px] sm:px-6"
-      >
-        {saving ? (
-          <span className="text-muted-foreground">Saving…</span>
-        ) : status?.kind === "saved" ? (
-          <span className="text-muted-foreground">{status.message}</span>
-        ) : status?.kind === "error" ? (
-          <span className="text-destructive" role="alert">
-            {status.message} Your changes were not saved.
-          </span>
-        ) : (
-          <span className="text-muted-foreground">
-            Only books you tick here appear in public.
-          </span>
-        )}
-      </div>
+        </div>
+      </SettingsRow>
     </SettingsPanel>
   );
 }

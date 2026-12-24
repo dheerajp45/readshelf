@@ -217,7 +217,7 @@ export function PdfPageView({
       <div ref={textLayerRef} className="textLayer" />
       {bookmarked ? (
         <div
-          className="bg-brand-accent pointer-events-none absolute top-0 right-3 z-[2] h-8 w-4"
+          className="bg-r5-accent pointer-events-none absolute top-0 right-3 z-[2] h-8 w-4"
           style={{ clipPath: "polygon(0 0, 100% 0, 100% 100%, 50% 75%, 0 100%)" }}
           title="Bookmarked"
           aria-hidden

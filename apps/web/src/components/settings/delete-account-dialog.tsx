@@ -1,11 +1,11 @@
 "use client";
 
-import { useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useState, useSyncExternalStore } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
-import { Field, FormError } from "@/components/form";
+import { FormError } from "@/components/form";
 import { useAuthMethods } from "@/components/settings/security-panel";
 import { Button } from "@/components/ui/button";
 import {
@@ -15,14 +15,47 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
 } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
 import { api, ApiError } from "@/lib/api";
 import { authClient, authErrorMessage } from "@/lib/auth-client";
 
+const MOBILE_QUERY = "(max-width: 767px)";
+
+function subscribeMobile(callback: () => void) {
+  const mql = window.matchMedia(MOBILE_QUERY);
+  mql.addEventListener("change", callback);
+  return () => mql.removeEventListener("change", callback);
+}
+
+function useIsMobile() {
+  return useSyncExternalStore(
+    subscribeMobile,
+    () => window.matchMedia(MOBILE_QUERY).matches,
+    () => false,
+  );
+}
+
 /** Delete with the account password when set, otherwise a fresh Google reauth + email confirm. */
-export function DeleteAccountDialog({ email }: { email: string }) {
+export function DeleteAccountDialog({
+  email,
+  triggerIcon,
+}: {
+  email: string;
+  triggerIcon?: React.ReactNode;
+}) {
+  const isMobile = useIsMobile();
   const router = useRouter();
+  const pathname = usePathname();
   const params = useSearchParams();
   const returnedFromGoogle = params.get("deleteAccount") === "1";
   const queryClient = useQueryClient();
@@ -64,7 +97,7 @@ export function DeleteAccountDialog({ email }: { email: string }) {
     setOpen(false);
     setGoogleReady(false);
     setError(null);
-    router.replace("/settings", { scroll: false });
+    router.replace(pathname, { scroll: false });
   }
 
   async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
@@ -100,93 +133,183 @@ export function DeleteAccountDialog({ email }: { email: string }) {
     }
   }
 
-  return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        if (!pending) {
-          if (next) {
-            setOpen(true);
-            setGoogleReady(returnedFromGoogle);
-          } else {
-            close();
-          }
-        }
-      }}
-    >
-      <DialogTrigger asChild>
-        <Button
-          variant="outline"
-          className="text-destructive hover:bg-destructive/10 hover:text-destructive border-destructive/40 min-h-11 px-4"
-        >
-          Delete account
-        </Button>
-      </DialogTrigger>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md">
-        <form onSubmit={onSubmit} className="grid gap-5">
-          <DialogHeader>
-            <DialogTitle className="font-serif text-xl font-medium">
-              Delete your account?
-            </DialogTitle>
-            <DialogDescription>
-              This permanently deletes your Readshelf account, every uploaded book file, your
-              reading progress, device sessions, webhooks, highlights, bookmarks, and notes. You
-              will be signed out on all devices. This cannot be undone.
-            </DialogDescription>
-          </DialogHeader>
-          <p className="text-sm break-all">Account: {email}</p>
-          {needsGoogleStep || params.get("error") ? (
-            <p className="text-muted-foreground text-sm">
-              Continue with the same Google account, then confirm deletion here. Signing in does not
-              delete anything.
-            </p>
-          ) : (
-            <>
-              <Field
-                id="confirm-email"
-                name="confirmEmail"
-                type="email"
-                label="Type your account email to confirm"
-                autoComplete="off"
+  const formId = "delete-account-form";
+  const showGoogleStep = needsGoogleStep || Boolean(params.get("error"));
+  const formBody = (
+    <form id={formId} onSubmit={onSubmit} className="grid gap-4">
+      <p className="text-[14px] break-all text-r5-fg">
+        <span className="text-r5-fg-muted">Account: </span>
+        <span className="font-medium">{email}</span>
+      </p>
+      {showGoogleStep ? (
+        <p className="text-[13px] leading-[1.55] text-r5-fg-muted">
+          Continue with the same Google account, then confirm deletion here. Signing in does not
+          delete anything.
+        </p>
+      ) : (
+        <>
+          <div className="grid gap-1.5">
+            <Label htmlFor="confirm-email" className="text-[13px] font-medium text-r5-fg">
+              Type your account email to confirm
+            </Label>
+            <Input
+              id="confirm-email"
+              name="confirmEmail"
+              type="email"
+              autoComplete="off"
+              inputSize={isMobile ? "lg" : "md"}
+              required
+              autoFocus
+            />
+          </div>
+          {usePasswordPath ? (
+            <div className="grid gap-1.5">
+              <Label htmlFor="delete-password" className="text-[13px] font-medium text-r5-fg">
+                Account password
+              </Label>
+              <Input
+                id="delete-password"
+                name="password"
+                type="password"
+                autoComplete="current-password"
+                inputSize={isMobile ? "lg" : "md"}
                 required
-                autoFocus
               />
-              {usePasswordPath ? (
-                <Field
-                  id="delete-password"
-                  name="password"
-                  type="password"
-                  label="Account password"
-                  autoComplete="current-password"
-                  required
-                />
-              ) : null}
-            </>
-          )}
-          <FormError
-            message={
-              error ??
-              (params.get("error") ? authErrorMessage({ code: params.get("error")! }) : null)
+            </div>
+          ) : null}
+        </>
+      )}
+      <FormError
+        message={
+          error ??
+          (params.get("error") ? authErrorMessage({ code: params.get("error")! }) : null)
+        }
+      />
+    </form>
+  );
+
+  const descriptionText =
+    "This permanently deletes your Readshelf account, every uploaded book file, your reading progress, device sessions, webhooks, highlights, bookmarks, and notes. You will be signed out on all devices. This cannot be undone.";
+
+  return (
+    <>
+      <Button
+        type="button"
+        variant="danger"
+        size="sm"
+        className="min-h-11 w-full sm:min-h-8 sm:w-auto"
+        onClick={() => {
+          setOpen(true);
+          setGoogleReady(returnedFromGoogle);
+        }}
+      >
+        {triggerIcon}
+        Delete account
+      </Button>
+
+      {isMobile ? (
+        <Sheet
+          open={open}
+          onOpenChange={(next) => {
+            if (!pending) {
+              if (next) {
+                setOpen(true);
+                setGoogleReady(returnedFromGoogle);
+              } else {
+                close();
+              }
             }
-          />
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={close} disabled={pending}>
-              Keep my account
-            </Button>
-            {needsGoogleStep || params.get("error") ? (
-              <Button type="button" onClick={() => void signInAgain()} disabled={pending}>
-                {pending ? <Loader2 className="animate-spin" /> : null}
-                Continue with Google
+          }}
+        >
+          <SheetContent side="bottom" showCloseButton={!pending}>
+            <SheetHeader className="px-5 pt-2 pr-12 pb-1">
+              <SheetTitle>Delete your account?</SheetTitle>
+              <SheetDescription>{descriptionText}</SheetDescription>
+            </SheetHeader>
+            <div className="px-5">{formBody}</div>
+            <SheetFooter className="gap-2.5 px-5 pt-4">
+              <Button
+                type="button"
+                variant="outline"
+                size="lg"
+                className="w-full"
+                onClick={close}
+                disabled={pending}
+              >
+                Keep my account
               </Button>
-            ) : (
-              <Button type="submit" variant="destructive" disabled={pending}>
-                {pending ? <Loader2 className="animate-spin" /> : null}
-                Delete everything
+              {showGoogleStep ? (
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="lg"
+                  className="w-full"
+                  onClick={() => void signInAgain()}
+                  disabled={pending}
+                >
+                  {pending ? <Loader2 className="size-4 animate-spin" strokeWidth={1.75} aria-hidden="true" /> : null}
+                  Continue with Google
+                </Button>
+              ) : (
+                <Button
+                  type="submit"
+                  form={formId}
+                  variant="danger"
+                  size="lg"
+                  className="w-full"
+                  disabled={pending}
+                >
+                  {pending ? <Loader2 className="size-4 animate-spin" strokeWidth={1.75} aria-hidden="true" /> : null}
+                  Delete everything
+                </Button>
+              )}
+            </SheetFooter>
+          </SheetContent>
+        </Sheet>
+      ) : (
+        <Dialog
+          open={open}
+          onOpenChange={(next) => {
+            if (!pending) {
+              if (next) {
+                setOpen(true);
+                setGoogleReady(returnedFromGoogle);
+              } else {
+                close();
+              }
+            }
+          }}
+        >
+          <DialogContent size="md" className="max-h-[90dvh] overflow-y-auto" showCloseButton={!pending}>
+            <DialogHeader>
+              <DialogTitle>Delete your account?</DialogTitle>
+              <DialogDescription>{descriptionText}</DialogDescription>
+            </DialogHeader>
+            {formBody}
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={close} disabled={pending}>
+                Keep my account
               </Button>
-            )}
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+              {showGoogleStep ? (
+                <Button
+                  type="button"
+                  variant="primary"
+                  onClick={() => void signInAgain()}
+                  disabled={pending}
+                >
+                  {pending ? <Loader2 className="size-4 animate-spin" strokeWidth={1.75} aria-hidden="true" /> : null}
+                  Continue with Google
+                </Button>
+              ) : (
+                <Button type="submit" form={formId} variant="danger" disabled={pending}>
+                  {pending ? <Loader2 className="size-4 animate-spin" strokeWidth={1.75} aria-hidden="true" /> : null}
+                  Delete everything
+                </Button>
+              )}
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
+    </>
   );
 }

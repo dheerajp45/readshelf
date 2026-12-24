@@ -2,12 +2,14 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import type { AddressInfo } from "node:net";
 import express from "express";
 
-const { database, deleteFiles } = vi.hoisted(() => ({
+const { database, deleteFiles, sweepFiles, scheduleSweep } = vi.hoisted(() => ({
   database: { user: [], session: [], account: [], verification: [] } as Record<
     "user" | "session" | "account" | "verification",
     Array<Record<string, unknown>>
   >,
   deleteFiles: vi.fn(),
+  sweepFiles: vi.fn(),
+  scheduleSweep: vi.fn(),
 }));
 
 vi.mock("../src/env.js", () => ({
@@ -51,7 +53,11 @@ vi.mock("../src/db.js", () => ({
     },
   },
 }));
-vi.mock("../src/services/books.js", () => ({ deleteAllUserObjects: deleteFiles }));
+vi.mock("../src/services/books.js", () => ({
+  deleteAllUserObjects: deleteFiles,
+  sweepUserObjects: sweepFiles,
+  scheduleDelayedUserSweep: scheduleSweep,
+}));
 vi.mock("better-auth/adapters/prisma", async () => {
   const { memoryAdapter } = await import("better-auth/adapters/memory");
   return { prismaAdapter: () => memoryAdapter(database) };
@@ -174,6 +180,8 @@ beforeEach(() => {
     name: "Reader",
   };
   deleteFiles.mockReset();
+  sweepFiles.mockReset();
+  scheduleSweep.mockReset();
 });
 
 afterAll(async () => {
@@ -530,6 +538,11 @@ describe("account deletion", () => {
     const response = await remove(cookie);
     expect(response.status).toBe(204);
     expect(deleteFiles).toHaveBeenCalledWith(id);
+    // Second pass runs only after the User row is gone, catching in-flight uploads (D112)
+    expect(sweepFiles).toHaveBeenCalledWith(id);
+    expect(sweepFiles.mock.invocationCallOrder[0]).toBeGreaterThan(deleteFiles.mock.invocationCallOrder[0]!);
+    // Third pass is queued for after any presigned upload link has expired
+    expect(scheduleSweep).toHaveBeenCalledWith(id);
     expect(database.user).toHaveLength(0);
     expect(database.session).toHaveLength(0);
   });

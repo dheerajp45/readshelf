@@ -1,8 +1,8 @@
-import type { Metadata } from "next";
 import { Suspense } from "react";
 import { GoogleSignInForm } from "@/components/auth/google-sign-in-form";
+import { buildPageMetadata } from "@/lib/site";
 
-export const metadata: Metadata = { title: "Sign in" };
+export const metadata = buildPageMetadata({ title: "Sign in", path: "/sign-in" });
 
 export default function SignInPage() {
   return (

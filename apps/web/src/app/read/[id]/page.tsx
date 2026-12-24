@@ -4,7 +4,10 @@ import { ReaderShell } from "@/components/reader/reader-shell";
 
 export const instant = false;
 
-export const metadata: Metadata = { title: "Reading" };
+export const metadata: Metadata = {
+  title: "Reading",
+  robots: { index: false, follow: false },
+};
 
 type Props = { params: Promise<{ id: string }> };
 

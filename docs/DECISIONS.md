@@ -1428,6 +1428,34 @@ Format:
 
 ---
 
+## D111 — Round 5 visual identity (supersedes the D104 palette and D105 fonts)
+
+- **Status:** approved by human, 2026-12-24
+- **Choice:** The Round 5 Doop design (canvas `-HkEGUxP55`, style guide `r5-design-system`) is the app's look. Ink-blue accent `#3451D1` (dark `#8FA3FF`) on paper `#F6F6F3` / near-black `#0B0B0D`, the `r5-*` tokens in `apps/web/src/app/globals.css`, Geist for interface text, Literata for book titles and reading. Desktop has a top bar with a pill nav; mobile has a floating dock. Covers are typographic unless the book has an extracted or uploaded cover. Error buttons say "Try again".
+- **Supersedes:** the orange `#F0944F` palette in D104 and the Literata/Source Sans 3 interface fonts in D105. The open-book auth spread (D105) stays.
+- **Why:** The owner reviewed and approved the Round 5 canvas.
+
+---
+
+## D112 — Custom cover upload (extends D033)
+
+- **Status:** approved by human, 2026-12-24
+- **Choice:** In the edit-details dialog, owners can upload a cover image ("Upload cover" / "Change cover") or remove it ("Remove cover"). JPEG, PNG or WebP only, checked by magic bytes, max 2 MB. The file goes to private storage under the owner's key, and its size counts toward the library quota. An uploaded cover replaces the extracted one. Removing it returns the book to its typographic cover. Covers are deleted with the book or account.
+- **Privacy:** covers are served only to the owner through short-lived URLs. The public showcase keeps typographic covers (D095 unchanged).
+- **Why:** The owner wants their own covers instead of published artwork or plain blocks.
+
+---
+
+## D113 — Home vs Analytics split, and one section-scoped search (amends D110)
+
+- **Status:** approved by human, 2026-12-24 ("Home and Analytics both look the same"; "keep one search in the navbar, searching the section we are in")
+- **Home:** the place to get back to reading. Continue reading (recently read books with covers, progress and a Resume action), a short summary of today, this week and the current streak, and a link to Analytics. The 365-day heatmap and day breakdown move off Home.
+- **Analytics:** keeps everything in D110 (totals, streaks, completed books, saved PDF progress, 365-day heatmap, day detail, book progress list).
+- **Search:** one search box in the top bar (Ctrl K / ⌘K focuses it). It searches the section you are in: Library filters books, Settings filters settings sections. The separate search box on the Library page is removed. On mobile the same search sits at the top of each searchable page.
+- **Why:** The two pages repeated each other, and two search boxes on Library did the same thing.
+
+---
+
 ## Pending decisions (not locked)
 
 Reader implementation authorization (2026-12-10, D105): the owner supplied `Downloads/reader.html`, requested its implementation, and then requested completion and corrections. Adopt its compact reader chrome, single auxiliary panel, restrained annotation rows, display controls, current/furthest progress footer, and mobile reader tools. Keep real PDF.js/epub.js rendering, existing API contracts and Read/Skim semantics. The reference's demo controls, invented book content, and simulated saves are excluded from production. Fit width/page is included in this approved reader slice. No commit or deployment requested.

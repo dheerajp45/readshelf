@@ -47,7 +47,7 @@ export function AppearancePanel() {
       <p
         role="status"
         aria-live="polite"
-        className="text-muted-foreground mt-2 min-h-6 text-[13px]"
+        className="mt-2.5 min-h-6 text-[13px] text-r5-fg-muted"
       >
         {status ?? "App appearance and your book paper theme are separate preferences."}
       </p>

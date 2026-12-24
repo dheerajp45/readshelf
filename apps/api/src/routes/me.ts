@@ -13,7 +13,7 @@ meRouter.get("/", async (req, res) => {
   const user = currentUser(req);
   const now = new Date();
   const [books, pendings] = await Promise.all([
-    prisma.book.findMany({ where: { userId: user.id }, select: { byteSize: true } }),
+    prisma.book.findMany({ where: { userId: user.id }, select: { byteSize: true, coverByteSize: true } }),
     prisma.pendingUpload.findMany({
       where: { userId: user.id, expiresAt: { gt: now } },
       select: { declaredSize: true, expiresAt: true },

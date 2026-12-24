@@ -20,9 +20,14 @@ type Options = Omit<RequestInit, "body"> & {
   body?: unknown;
   /** Required on annotation / offline-log / session mutations (D045). */
   idempotencyKey?: string;
+  /** Send bytes as-is instead of JSON (cover upload, D112). Set Content-Type in `headers`. */
+  rawBody?: Blob;
 };
 
-export async function api<T>(path: string, { body, headers, idempotencyKey, ...init }: Options = {}): Promise<T> {
+export async function api<T>(
+  path: string,
+  { body, rawBody, headers, idempotencyKey, ...init }: Options = {},
+): Promise<T> {
   const deviceId = readStoredDeviceId();
   let response: Response;
   try {
@@ -36,7 +41,7 @@ export async function api<T>(path: string, { body, headers, idempotencyKey, ...i
         ...(deviceId ? { "X-Device-Id": deviceId } : {}),
         ...headers,
       },
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      body: rawBody ?? (body !== undefined ? JSON.stringify(body) : undefined),
     });
   } catch {
     // D056: be honest that the network is the problem
@@ -79,6 +84,7 @@ export type Book = {
   /** Last server-saved place and its update time, supplied by the library endpoint. */
   currentPosition?: unknown;
   progressUpdatedAt?: string | null;
+  hasCover?: boolean;
   spineCharCounts?: Array<number>;
   createdAt: string;
   updatedAt: string;

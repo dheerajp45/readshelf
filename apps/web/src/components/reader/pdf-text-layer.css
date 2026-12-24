@@ -76,12 +76,12 @@
 /* Transparent ink still needs a strong selection paint or it looks like nothing selected */
 .pdf-page .textLayer ::selection,
 .pdf-page .textLayer span::selection {
-  background: rgb(59 130 246 / 0.45);
+  background: color-mix(in srgb, var(--color-r5-accent) 28%, transparent);
   color: transparent;
 }
 
 .pdf-page .textLayer ::-moz-selection,
 .pdf-page .textLayer span::-moz-selection {
-  background: rgb(59 130 246 / 0.45);
+  background: color-mix(in srgb, var(--color-r5-accent) 28%, transparent);
   color: transparent;
 }

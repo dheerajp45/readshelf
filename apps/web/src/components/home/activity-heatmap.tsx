@@ -2,9 +2,11 @@
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
+import { Calendar } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
   buildHeatmapCalendar,
+  formatHeatmapTooltip,
   heatmapDayLabel,
   isCalendarDate,
   nextHeatmapDate,
@@ -36,6 +38,11 @@ type ActivityHeatmapProps = {
   todayDate: string;
   selectedDate: string | null;
   onSelect: (date: string) => void;
+  variant?: "home" | "analytics";
+  heading?: string;
+  subheading?: string;
+  mobileSubheading?: string;
+  empty?: boolean;
 };
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -59,8 +66,24 @@ function scrollCellIntoView(scroller: HTMLElement, cell: HTMLElement) {
   }
 }
 
+type TooltipState = {
+  text: string;
+  x: number;
+  y: number;
+};
+
 /** Calendar heatmap for the latest ~365 days (D109, D110). */
-export function ActivityHeatmap({ days, todayDate, selectedDate, onSelect }: ActivityHeatmapProps) {
+export function ActivityHeatmap({
+  days,
+  todayDate,
+  selectedDate,
+  onSelect,
+  variant = "home",
+  heading,
+  subheading,
+  mobileSubheading,
+  empty = false,
+}: ActivityHeatmapProps) {
   const inputId = useId();
   const scrollerRef = useRef<HTMLDivElement>(null);
   const buttonRefs = useRef(new Map<string, HTMLButtonElement>());
@@ -81,6 +104,7 @@ export function ActivityHeatmap({ days, todayDate, selectedDate, onSelect }: Act
   const [focusDate, setFocusDate] = useState(initialFocus);
   const [inputValue, setInputValue] = useState(selectedDate ?? "");
   const [previousSelected, setPreviousSelected] = useState(selectedDate);
+  const [tooltip, setTooltip] = useState<TooltipState | null>(null);
 
   if (selectedDate !== previousSelected) {
     setPreviousSelected(selectedDate);
@@ -104,6 +128,17 @@ export function ActivityHeatmap({ days, todayDate, selectedDate, onSelect }: Act
   const markInteraction = () => {
     interactedRef.current = true;
   };
+
+  function showTooltip(node: HTMLElement, date: string, seconds: number) {
+    const rect = node.getBoundingClientRect();
+    const rawX = rect.left + rect.width / 2;
+    const clampedX = Math.min(Math.max(rawX, 96), window.innerWidth - 96);
+    setTooltip({
+      text: formatHeatmapTooltip(date, seconds),
+      x: clampedX,
+      y: rect.top - 8,
+    });
+  }
 
   function focusDay(date: string) {
     setFocusDate(date);
@@ -149,8 +184,70 @@ export function ActivityHeatmap({ days, todayDate, selectedDate, onSelect }: Act
     }
   }
 
+  const datePickerControl = (
+    <div className="activity-heatmap-date flex flex-col items-start gap-1.5 sm:items-stretch">
+      <label
+        htmlFor={inputId}
+        className="sr-only text-[13px] font-medium text-r5-fg-muted sm:not-sr-only"
+      >
+        Choose a day
+      </label>
+      <div className="relative flex h-11 w-full min-w-[140px] items-center justify-center rounded-r5-md border border-r5-border-strong bg-r5-surface px-3.5 text-[14px] font-medium text-r5-fg shadow-r5-control transition-colors duration-150 focus-within:border-r5-accent focus-within:shadow-[0_0_0_3px_var(--color-r5-focus)] sm:h-9 sm:w-[200px] sm:justify-start sm:px-0 sm:font-normal">
+        <Calendar
+          className="pointer-events-none mr-2 size-4 shrink-0 text-r5-fg-muted sm:absolute sm:left-3 sm:mr-0"
+          strokeWidth={1.75}
+          aria-hidden="true"
+        />
+        <span className="pointer-events-none whitespace-nowrap sm:hidden" aria-hidden="true">
+          Choose a day
+        </span>
+        <input
+          id={inputId}
+          type="date"
+          min={firstDate || undefined}
+          max={lastDate || undefined}
+          value={inputValue}
+          onChange={(event) => onDateInput(event.target.value)}
+          className="absolute inset-0 size-full cursor-pointer rounded-r5-md bg-transparent opacity-0 outline-none sm:static sm:h-full sm:w-full sm:pr-2.5 sm:pl-9 sm:text-[14px] sm:text-r5-fg sm:opacity-100 [color-scheme:light] dark:[color-scheme:dark]"
+        />
+      </div>
+    </div>
+  );
+
+  const gridAriaLabel = empty
+    ? "No reading in the last 365 days"
+    : "Reading activity by day, latest 365 days";
+
   return (
-    <div className="activity-heatmap-block">
+    <div className="activity-heatmap-block" data-variant={variant}>
+      {heading ? (
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div className="grid gap-1">
+            <h2
+              className={cn(
+                "font-semibold tracking-[-0.015em] text-r5-fg",
+                variant === "analytics" ? "text-[14px]" : "text-[16px]",
+              )}
+            >
+              {heading}
+            </h2>
+            {subheading ? (
+              <p className="text-[13px] text-r5-fg-muted">
+                {mobileSubheading ? (
+                  <>
+                    <span className="sm:hidden">{mobileSubheading}</span>
+                    <span className="hidden sm:inline">{subheading}</span>
+                  </>
+                ) : (
+                  subheading
+                )}
+              </p>
+            ) : null}
+          </div>
+          <div className="shrink-0">{datePickerControl}</div>
+        </div>
+      ) : null}
+
       <div className="activity-heatmap-layout">
         <div className="activity-heatmap-weekdays" aria-hidden="true">
           {WEEKDAYS.map((weekday) => (
@@ -160,16 +257,25 @@ export function ActivityHeatmap({ days, todayDate, selectedDate, onSelect }: Act
         <div
           ref={scrollerRef}
           className="activity-heatmap-scroll"
-          onScroll={markInteraction}
+          onScroll={() => {
+            markInteraction();
+            setTooltip(null);
+          }}
           onPointerDown={markInteraction}
+          onPointerLeave={() => setTooltip(null)}
         >
           <div
             className="activity-heatmap-months"
             aria-hidden="true"
-            style={{ gridTemplateColumns: `repeat(${Math.max(calendar.columns, 1)}, var(--heatmap-cell))` }}
+            style={{
+              gridTemplateColumns: `repeat(${Math.max(calendar.columns, 1)}, var(--heatmap-cell))`,
+            }}
           >
             {calendar.monthLabels.map((month) => (
-              <span key={`${month.column}-${month.label}`} style={{ gridColumnStart: month.column + 1 }}>
+              <span
+                key={`${month.column}-${month.label}`}
+                style={{ gridColumnStart: month.column + 1 }}
+              >
                 {month.label}
               </span>
             ))}
@@ -177,8 +283,10 @@ export function ActivityHeatmap({ days, todayDate, selectedDate, onSelect }: Act
           <div
             className="activity-heatmap"
             role="group"
-            aria-label="Reading activity by day, latest 365 days"
-            style={{ gridTemplateColumns: `repeat(${Math.max(calendar.columns, 1)}, var(--heatmap-cell))` }}
+            aria-label={gridAriaLabel}
+            style={{
+              gridTemplateColumns: `repeat(${Math.max(calendar.columns, 1)}, var(--heatmap-cell))`,
+            }}
             onKeyDown={onGridKeyDown}
           >
             {calendar.cells.map((cell) => {
@@ -210,11 +318,22 @@ export function ActivityHeatmap({ days, todayDate, selectedDate, onSelect }: Act
                   aria-label={heatmapDayLabel(cell.date, cell.seconds)}
                   aria-pressed={selected}
                   aria-current={isToday ? "date" : undefined}
-                  title={heatmapDayLabel(cell.date, cell.seconds)}
                   data-level={level}
                   data-today={isToday || undefined}
                   className={cn("activity-heatmap-cell", selected && "activity-heatmap-cell-selected")}
-                  onFocus={() => setFocusDate(cell.date)}
+                  onPointerEnter={(event) => {
+                    if (event.pointerType === "mouse") {
+                      showTooltip(event.currentTarget, cell.date, cell.seconds);
+                    }
+                  }}
+                  onPointerLeave={() => setTooltip(null)}
+                  onFocus={(event) => {
+                    setFocusDate(cell.date);
+                    if (event.currentTarget.matches(":focus-visible")) {
+                      showTooltip(event.currentTarget, cell.date, cell.seconds);
+                    }
+                  }}
+                  onBlur={() => setTooltip(null)}
                   onClick={() => {
                     markInteraction();
                     onSelect(cell.date);
@@ -227,27 +346,46 @@ export function ActivityHeatmap({ days, todayDate, selectedDate, onSelect }: Act
       </div>
 
       <div className="activity-heatmap-footer">
-        <div className="activity-heatmap-legend text-muted-foreground" aria-hidden="true">
-          <span>Less</span>
-          <span className="activity-heatmap-cell" data-level="0" />
-          <span className="activity-heatmap-cell" data-level="1" />
-          <span className="activity-heatmap-cell" data-level="2" />
-          <span className="activity-heatmap-cell" data-level="3" />
-          <span className="activity-heatmap-cell" data-level="4" />
-          <span>More</span>
+        <div className="activity-heatmap-legend" aria-hidden="true">
+          <span className="activity-heatmap-legend-group">
+            <span className="mr-0.5">Less</span>
+            <span className="activity-heatmap-cell" data-level="0" />
+            <span className="activity-heatmap-cell" data-level="1" />
+            <span className="activity-heatmap-cell" data-level="2" />
+            <span className="activity-heatmap-cell" data-level="3" />
+            <span className="activity-heatmap-cell" data-level="4" />
+            <span className="ml-0.5">More</span>
+          </span>
+          <span className="activity-heatmap-legend-group">
+            <span className="activity-heatmap-cell" data-level="0" data-today />
+            <span>Today</span>
+          </span>
+          {variant === "home" ? (
+            <>
+              <span className="activity-heatmap-legend-group hidden sm:inline-flex">
+                <span className="activity-heatmap-cell activity-heatmap-cell-selected" data-level="0" />
+                <span>Selected</span>
+              </span>
+              <span className="text-[12px] text-r5-fg-muted sm:hidden">Swipe for earlier</span>
+            </>
+          ) : (
+            <span className="hidden text-[12px] text-r5-fg-muted sm:inline">
+              Less than 15 min · 15–45 min · 45 min–2 hr · 2 hr or more
+            </span>
+          )}
         </div>
-        <div className="activity-heatmap-date">
-          <label htmlFor={inputId}>Choose a day</label>
-          <input
-            id={inputId}
-            type="date"
-            min={firstDate || undefined}
-            max={lastDate || undefined}
-            value={inputValue}
-            onChange={(event) => onDateInput(event.target.value)}
-          />
-        </div>
+        {heading ? null : datePickerControl}
       </div>
+
+      {tooltip ? (
+        <div
+          aria-hidden="true"
+          className="activity-heatmap-tooltip"
+          style={{ left: `${tooltip.x}px`, top: `${tooltip.y}px` }}
+        >
+          {tooltip.text}
+        </div>
+      ) : null}
     </div>
   );
 }

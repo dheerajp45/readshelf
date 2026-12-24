@@ -62,7 +62,7 @@ export function authErrorMessage(
     case "session_expired":
       return "Sign in again before changing security settings.";
     case "account_disabled":
-      return "This account has been disabled. Contact support.";
+      return "This account has been disabled.";
     case "account_mismatch":
       return "Choose the Google account you were already signed in with.";
     case "google_email_not_verified":
@@ -79,6 +79,9 @@ export function authErrorMessage(
     default:
       // Better Auth sometimes surfaces our APIError message without a stable code.
       if (error.message?.trim()) {
+        if (/this account has been disabled/i.test(error.message)) {
+          return "This account has been disabled.";
+        }
         return error.message.trim();
       }
       return "Sign-in couldn't be completed. Try again.";

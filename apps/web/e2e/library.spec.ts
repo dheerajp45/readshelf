@@ -138,7 +138,7 @@ for (const theme of ["light", "dark"] as const) {
         page.getByRole("list", { name: "Books", exact: true }).locator(":scope > li"),
       ).toHaveCount(6);
       await expect(
-        page.getByRole("region", { name: "Continue reading" }).getByRole("link"),
+        page.getByRole("link", { name: `Read ${titles[0]}`, exact: true }),
       ).toHaveAttribute("href", "/read/book-0");
       await expect(page.locator("html")).toHaveClass(new RegExp(theme));
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
@@ -189,9 +189,7 @@ test("Search, metadata editing, menus, download and confirmed deletion remain fu
   await page.getByRole("textbox", { name: "Title", exact: true }).fill("A renamed book");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(
-    page.getByRole("region", { name: "Continue reading" }).getByRole("heading"),
-  ).toHaveText("A renamed book");
+  await expect(page.getByRole("link", { name: "A renamed book", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Options for A renamed book" }).click();
   const popup = page.waitForEvent("popup");
   await page.getByRole("menuitem", { name: "Download file" }).click();
@@ -219,7 +217,7 @@ test("Empty, failed, quota and loading states are honest", async ({ page, contex
     timeout: 15_000,
   });
   state.error = false;
-  await page.getByRole("button", { name: "Retry", exact: true }).click();
+  await page.getByRole("button", { name: "Try again", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Your shelf is empty" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Continue reading" })).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath("empty.png"), fullPage: true });
@@ -242,14 +240,16 @@ test("Mobile navigation, theme, full quota and upload dialog", async ({
   await page.goto("/library");
   await expect(page.getByText("Your library storage is full.", { exact: false })).toBeVisible();
   await expect(page.getByRole("button", { name: "Upload book", exact: true })).toBeDisabled();
+  const nav = page.getByRole("navigation", { name: "Main" });
+  await expect(nav.getByRole("link")).toHaveText(["Home", "Library", "Analytics", "Settings"]);
+  await expect(nav.getByRole("link", { name: "Library" })).toHaveAttribute("aria-current", "page");
+  // The theme toggle lives in the desktop top bar; mobile shows the floating dock.
+  await page.setViewportSize({ width: 1280, height: 800 });
   await page.getByRole("button", { name: "Toggle color theme" }).click();
-  await page.getByRole("button", { name: "Open menu" }).click();
-  await expect(page.getByRole("dialog")).toBeVisible();
-  await expect(page.getByRole("dialog")).toHaveCSS("opacity", "1");
-  await expect(page.getByRole("dialog")).toHaveCSS("background-color", "rgb(22, 23, 26)");
+  await expect(page.locator("html")).toHaveClass(/dark/);
+  await page.setViewportSize({ width: 375, height: 667 });
+  await expect(nav).toHaveCSS("background-color", "rgb(37, 37, 44)");
   await page.screenshot({ path: testInfo.outputPath("mobile-navigation.png"), fullPage: true });
-  await page.keyboard.press("Escape");
-  await expect(page.getByRole("button", { name: "Open menu" })).toBeFocused();
 });
 
 test("Upload validation, pending lock, success and failure", async ({
@@ -292,7 +292,9 @@ test("Upload validation, pending lock, success and failure", async ({
   await page
     .getByLabel("Choose books to upload")
     .setInputFiles({ name: "wrong.txt", mimeType: "text/plain", buffer: Buffer.from("test") });
-  await expect(dialog.getByRole("alert")).toHaveText("Only PDF and EPUB files can be uploaded.");
+  await expect(dialog.getByRole("alert")).toHaveText(
+    "Not added. Only PDF and EPUB files can be uploaded.",
+  );
   await page
     .getByLabel("Choose books to upload")
     .setInputFiles({
@@ -339,4 +341,51 @@ test("Upload validation, pending lock, success and failure", async ({
   await dialog.getByRole("button", { name: "Upload", exact: true }).click();
   await expect(dialog.getByRole("alert")).toHaveText("Upload failed. Try again.");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test("One section search: shortcut, URL, Escape, hand-off from Home and saved sort", async ({
+  page,
+  context,
+}) => {
+  await mockLibrary(context);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/analytics");
+  const search = page.getByRole("searchbox");
+  await expect(search).toHaveCount(1);
+  // The shortcut is live once the signed-in shell has hydrated.
+  await expect(page.getByRole("button", { name: "Account menu" })).toBeVisible();
+  await page.keyboard.press("Control+k");
+  await expect(search).toBeFocused();
+  await search.fill("walden");
+  await search.press("Enter");
+  await expect(page).toHaveURL(/\/library\?q=walden$/);
+  const books = page.getByRole("list", { name: "Books", exact: true }).locator(":scope > li");
+  await expect(books).toHaveCount(1);
+  await page.reload();
+  await expect(search).toHaveValue("walden");
+  await expect(books).toHaveCount(1);
+  await search.press("Escape");
+  await expect(search).toHaveValue("");
+  await expect(page).toHaveURL(/\/library$/);
+  await expect(books).toHaveCount(6);
+  await search.press("Escape");
+  await expect(search).not.toBeFocused();
+  // Typing replaces the entry, so one Back leaves the Library.
+  await page.goBack();
+  await expect(page).toHaveURL(/\/analytics$/);
+
+  await page.goto("/library");
+  await page.getByRole("button", { name: "Sort by Last read" }).click();
+  await page.getByRole("menuitemradio", { name: "Title", exact: true }).click();
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await page.reload();
+  await page.getByRole("button", { name: "Sort by Title" }).click();
+  await expect(page.getByRole("menuitemradio", { name: "Title", exact: true })).toBeChecked();
+  await page.keyboard.press("Escape");
+
+  await page.setViewportSize({ width: 375, height: 667 });
+  await expect(search).toHaveCount(1);
+  await search.fill("calvino");
+  await expect(books).toHaveCount(1);
+  await expect(page).toHaveURL(/\/library\?q=calvino$/);
 });

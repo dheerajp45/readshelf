@@ -1,11 +1,12 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { LegalSection, LegalShell } from "@/components/legal/legal-shell";
+import { buildPageMetadata } from "@/lib/site";
 
-export const metadata: Metadata = {
+export const metadata = buildPageMetadata({
   title: "Privacy",
   description: "What Readshelf stores, how it is used, and how to delete your account.",
-};
+  path: "/privacy",
+});
 
 const SECTIONS = [
   { id: "what-we-store", title: "What we store" },
@@ -18,7 +19,7 @@ const SECTIONS = [
 ] as const;
 
 const inlineLinkClass =
-  "text-foreground font-medium underline decoration-[var(--border)] underline-offset-[3px] transition-colors hover:decoration-current";
+  "font-medium text-r5-accent underline decoration-r5-accent/40 underline-offset-4 transition-colors duration-150 hover:decoration-r5-accent focus-visible:rounded-r5-sm focus-visible:shadow-[0_0_0_3px_var(--color-r5-focus)] focus-visible:outline-none";
 
 /** Privacy policy from product decisions (D039, D080, D094, D095, D103). */
 export default function PrivacyPage() {
@@ -55,7 +56,7 @@ export default function PrivacyPage() {
       <LegalSection id="cookies-and-sessions" title="Cookies and sessions">
         <p>
           Sign-in uses an HTTP-only session cookie on this site (same-origin{" "}
-          <code className="border-border bg-secondary/60 rounded border px-1.5 py-0.5 font-mono text-[0.875em]">
+          <code className="rounded-r5-sm border border-r5-border bg-r5-muted px-1.5 py-0.5 font-mono text-[0.875em] text-r5-fg">
             /api
           </code>{" "}
           proxy). We do not put session secrets in browser JavaScript storage.

@@ -1,52 +1,57 @@
 /*
- * Public legal documents (`/terms`, `/privacy`, `/report`).
- * Calm 65ch paper reading column with a quiet desktop section rail.
+ * Public legal documents (`/terms`, `/privacy`, `/report`) — Round 5 layout.
+ * R5Tab segmented control at top, 220px sticky left rail + 640px reading column.
  */
 
 .legal-doc-nav {
-  display: flex;
+  display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
-  border-bottom: 1px solid var(--border);
-  padding-bottom: 12px;
-  margin-bottom: 32px;
+  gap: 2px;
+  padding: 3px;
+  margin-bottom: 40px;
+  border-radius: 9px;
+  background: var(--color-r5-muted);
 }
 
 .legal-doc-tab {
-  position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  justify-content: center;
   min-height: 44px;
   padding: 0 14px;
-  border: 1px solid transparent;
-  border-radius: 5px;
-  color: var(--muted-foreground);
-  font-size: 15px;
+  border-radius: var(--radius-r5-sm);
+  color: var(--color-r5-fg-muted);
+  font-size: 14px;
   font-weight: 400;
-  transition: color 150ms var(--ease-quiet), background-color 150ms var(--ease-quiet);
+  white-space: nowrap;
+  transition:
+    color 150ms var(--ease-r5),
+    background-color 150ms var(--ease-r5);
+}
+
+@media (min-width: 640px) {
+  .legal-doc-tab {
+    min-height: 32px;
+    font-size: 13px;
+  }
 }
 
 .legal-doc-tab:hover {
-  color: var(--foreground);
-  background: var(--card);
+  color: var(--color-r5-fg);
 }
 
 .legal-doc-tab[aria-current="page"] {
-  color: var(--foreground);
+  color: var(--color-r5-accent-ink);
   font-weight: 500;
-  background: var(--card);
-  border-color: var(--border);
+  background: var(--color-r5-accent-soft);
+  box-shadow: inset 0 0 0 1px var(--color-r5-accent);
 }
 
-.legal-doc-tab[aria-current="page"]::before {
-  content: "";
-  width: 3px;
-  height: 14px;
-  border-radius: 2px;
-  background: var(--brand-accent);
-  flex-shrink: 0;
+.legal-doc-tab[aria-current="page"]:focus-visible {
+  box-shadow:
+    inset 0 0 0 1px var(--color-r5-accent),
+    0 0 0 3px var(--color-r5-focus);
 }
 
 .legal-layout {
@@ -58,8 +63,8 @@
 
 @media (min-width: 1024px) {
   .legal-layout {
-    grid-template-columns: 210px minmax(0, 65ch);
-    gap: 48px;
+    grid-template-columns: 220px minmax(0, 640px);
+    gap: 60px;
   }
 }
 
@@ -71,8 +76,7 @@
   .legal-rail {
     display: block;
     position: sticky;
-    top: 24px;
-    padding-top: 4px;
+    top: 32px;
   }
 }
 
@@ -80,7 +84,7 @@
   list-style: none;
   margin: 0;
   padding: 0;
-  border-left: 1px solid var(--border);
+  border-left: 1px solid var(--color-r5-border);
 }
 
 .legal-rail-link {
@@ -88,59 +92,56 @@
   margin-left: -1px;
   padding: 6px 0 6px 14px;
   border-left: 2px solid transparent;
-  color: var(--muted-foreground);
+  color: var(--color-r5-fg-muted);
   font-size: 14px;
   line-height: 1.4;
-  transition: color 150ms var(--ease-quiet), border-color 150ms var(--ease-quiet);
+  transition:
+    color 150ms var(--ease-r5),
+    border-color 150ms var(--ease-r5);
 }
 
 .legal-rail-link:hover {
-  color: var(--foreground);
-  border-left-color: var(--foreground);
+  color: var(--color-r5-fg);
+  border-left-color: var(--color-r5-border-strong);
+}
+
+.legal-rail-link-active,
+.legal-rail-link-active:hover {
+  color: var(--color-r5-fg);
+  font-weight: 500;
+  border-left-color: var(--color-r5-accent);
 }
 
 .legal-article {
-  max-width: 65ch;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--card);
-  padding: 36px 40px 44px;
-}
-
-@media (max-width: 640px) {
-  .legal-article {
-    padding: 24px 20px 32px;
-  }
+  max-width: 640px;
 }
 
 .legal-section {
-  margin-top: 28px;
-  padding-top: 28px;
-  border-top: 1px solid var(--border);
-  scroll-margin-top: 24px;
+  margin-top: 40px;
+  scroll-margin-top: 32px;
 }
 
 .legal-section:first-of-type {
   margin-top: 0;
-  padding-top: 0;
-  border-top: 0;
 }
 
 .legal-contact-callout {
   margin: 14px 0;
-  padding: 18px 20px;
-  border: 1px solid var(--border);
-  border-left: 3px solid var(--brand-accent);
-  border-radius: 5px;
-  background: color-mix(in oklab, var(--muted) 45%, var(--card));
+  padding: 16px 20px;
+  border: 1px solid var(--color-r5-border);
+  border-left: 3px solid var(--color-r5-accent);
+  border-radius: var(--radius-r5-md);
+  background: var(--color-r5-surface);
 }
 
 @media (max-width: 480px) {
   .legal-doc-nav {
-    gap: 4px;
+    display: flex;
+    width: 100%;
   }
   .legal-doc-tab {
+    flex: 1 1 auto;
     padding: 0 10px;
-    font-size: 14px;
+    font-size: 13px;
   }
 }

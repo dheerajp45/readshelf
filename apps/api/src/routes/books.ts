@@ -1,5 +1,6 @@
+/* eslint-disable no-console -- cover failures must be logged without failing uploads */
 import { randomUUID } from "node:crypto";
-import { Router } from "express";
+import express, { Router } from "express";
 import { z } from "zod";
 import { prisma } from "../db.js";
 import type { Prisma } from "../generated/prisma/client.js";
@@ -8,15 +9,16 @@ import { idempotencyKeyOf, withIdempotency } from "../middleware/idempotency.js"
 import { currentUser, requireSession, requireVerifiedEmail } from "../middleware/session.js";
 import { mutationLimiter, uploadLimiter } from "../middleware/rate-limit.js";
 import { deleteBook, deleteObjectOrQueue } from "../services/books.js";
-import { epubPercentToPosition, isBehind } from "../services/epub-position.js";
+import { removeCover, saveCover } from "../services/covers.js";
 import { recordEvent } from "../services/events.js";
 import { extractEpub } from "../services/extract/epub.js";
 import { ExtractError } from "../services/extract/errors.js";
-import { detectFormat } from "../services/extract/magic.js";
+import { detectCoverImage, detectFormat } from "../services/extract/magic.js";
 import { extractPdf } from "../services/extract/pdf.js";
 import {
   DOWNLOAD_URL_TTL_SECONDS,
   FORMAT_MIME,
+  MAX_COVER_BYTES,
   MAX_FILE_BYTES,
   PENDING_UPLOAD_TTL_MS,
   UPLOAD_URL_TTL_SECONDS,
@@ -26,7 +28,7 @@ import {
   titleFromFileName,
 } from "../services/limits.js";
 import { touchDevice } from "../services/devices.js";
-import { applyProgressWrite, isEpubPosition, isPdfPosition, maxPosition, percentFromFurthest } from '../services/progress.js';
+import { applyProgressWrite, isEpubPosition, isPdfPosition, percentFromFurthest } from '../services/progress.js';
 import type { EpubPosition, PdfPosition, ProgressPosition } from '../services/progress.js';
 import {
   checkpointReadingSession,
@@ -34,6 +36,8 @@ import {
   startReadingSession,
 } from "../services/reading-sessions.js";
 import { nextSyncVersion } from "../services/sync.js";
+import { offlineLogPosition, planOfflineLogProgress, resolveOfflineLoggedAt } from "../services/offline-log.js";
+import { normalizeTimeZone } from "../services/timezone.js";
 import {
   getObjectBytes,
   headObjectSize,
@@ -92,10 +96,12 @@ booksRouter.get("/", async (req, res) => {
     orderBy: { createdAt: "desc" },
     select: {
       ...bookSelect,
+      coverStorageKey: true,
       progress: { select: { percentComplete: true, currentPosition: true, updatedAt: true } },
     },
   });
-  const books = rows.map(({ progress, ...book }) => ({
+  const books = rows.map(({ progress, coverStorageKey, ...book }) => ({
+    hasCover: Boolean(coverStorageKey),
     ...book,
     percentComplete: progress?.percentComplete ?? 0,
     currentPosition: progress?.currentPosition ?? null,
@@ -108,8 +114,8 @@ booksRouter.get("/", async (req, res) => {
 
 booksRouter.get("/:id", async (req, res) => {
   const user = currentUser(req);
-  const book = await findOwnedBook(user.id, idParam(req.params.id), bookReaderSelect);
-  res.json({ book });
+  const { coverStorageKey, ...book } = await findOwnedBook(user.id, idParam(req.params.id), { ...bookReaderSelect, coverStorageKey: true });
+  res.json({ book: { ...book, hasCover: Boolean(coverStorageKey) } });
 });
 
 // ---------- POST /books/upload-request — step 1 of upload (D030, D088) ----------
@@ -143,7 +149,7 @@ booksRouter.post("/upload-request", uploadLimiter, requireVerifiedEmail, async (
     await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${user.id}::uuid FOR UPDATE`;
 
     const [books, pendings] = await Promise.all([
-      tx.book.findMany({ where: { userId: user.id }, select: { byteSize: true } }),
+      tx.book.findMany({ where: { userId: user.id }, select: { byteSize: true, coverByteSize: true } }),
       tx.pendingUpload.findMany({
         where: { userId: user.id, expiresAt: { gt: now } },
         select: { declaredSize: true, expiresAt: true },
@@ -228,6 +234,7 @@ booksRouter.post("/finalize", uploadLimiter, requireVerifiedEmail, async (req, r
     totalPages?: number;
     spineCharCounts?: Array<number>;
     totalChars?: number;
+    cover?: { bytes: Uint8Array; ext: string; mime: string } | null;
   };
   try {
     extracted = pending.format === "pdf" ? await extractPdf(bytes) : extractEpub(bytes);
@@ -243,7 +250,7 @@ booksRouter.post("/finalize", uploadLimiter, requireVerifiedEmail, async (req, r
   const book = await prisma.$transaction(async (tx) => {
     const consumed = await tx.pendingUpload.deleteMany({ where: { id: pending.id, userId: user.id } });
     if (consumed.count === 0) {
-      throw new AppError(409, "UPLOAD_ALREADY_FINALIZED", "This upload was already added to your library.");
+      return null;
     }
     return tx.book.create({
       data: {
@@ -263,7 +270,29 @@ booksRouter.post("/finalize", uploadLimiter, requireVerifiedEmail, async (req, r
     });
   });
 
-  res.status(201).json({ book });
+  if (!book) {
+    // The pending row is gone: either a double-sent finalize (the book exists) or the upload was
+    // dropped meanwhile (expired, or the account was deleted). Only the latter leaves a stray object.
+    const owner = await prisma.book.findFirst({ where: { storageKey: pending.storageKey }, select: { id: true } });
+    if (!owner) {
+      await deleteObjectOrQueue(pending.storageKey);
+      throw new AppError(404, "UPLOAD_NOT_FOUND", "This upload doesn't exist or was already finished.");
+    }
+    throw new AppError(409, "UPLOAD_ALREADY_FINALIZED", "This upload was already added to your library.");
+  }
+
+  // Extracted EPUB covers go through the same path as uploaded ones: quota counted, and the
+  // object is deleted again if the book or account vanished meanwhile (D112).
+  let hasCover = false;
+  if (extracted.cover) {
+    try {
+      await saveCover(user.id, book.id, extracted.cover);
+      hasCover = true;
+    } catch (error) {
+      console.warn("[epub] cover not stored", error instanceof AppError ? error.code : error);
+    }
+  }
+  res.status(201).json({ book: { ...book, hasCover } });
 });
 
 // ---------- PATCH /books/:id/showcase — per-book opt-in (D095) ----------
@@ -329,6 +358,63 @@ booksRouter.delete("/:id", mutationLimiter, async (req, res) => {
   const user = currentUser(req);
   const deleted = await deleteBook(user.id, idParam(req.params.id));
   if (!deleted) {throw new AppError(404, "BOOK_NOT_FOUND", "This book isn't in your library.");}
+  res.status(204).end();
+});
+
+booksRouter.get("/:id/cover-url", async (req, res) => {
+  const user = currentUser(req);
+  const book = await findOwnedBook(user.id, idParam(req.params.id), { coverStorageKey: true });
+  if (!book.coverStorageKey) {throw new AppError(404, "NO_COVER", "This book has no cover.");}
+  ensureStorage();
+  const url = await presignDownload(book.coverStorageKey, DOWNLOAD_URL_TTL_SECONDS);
+  res.json({ url, expiresAt: new Date(Date.now() + DOWNLOAD_URL_TTL_SECONDS * 1000) });
+});
+
+// ---------- PUT /books/:id/cover — custom cover upload (D112) ----------
+// Small enough (≤ 2 MB) to send as the raw request body through the web origin (D080), so there's
+// no presigned PUT, no bucket CORS and no pending row. The type is sniffed from the bytes.
+
+const readCoverBody: express.RequestHandler = (req, res, next) => {
+  const declared = Number(req.get("content-length") ?? 0);
+  if (declared > MAX_COVER_BYTES) {
+    next(coverTooLarge());
+    return;
+  }
+  express.raw({ type: () => true, limit: MAX_COVER_BYTES })(req, res, (error?: unknown) => {
+    if (typeof error === "object" && error !== null && "type" in error && error.type === "entity.too.large") {
+      next(coverTooLarge());
+      return;
+    }
+    next(error);
+  });
+};
+
+booksRouter.put("/:id/cover", uploadLimiter, requireVerifiedEmail, readCoverBody, async (req, res) => {
+  const user = currentUser(req);
+  const bookId = idParam(req.params.id);
+  await findOwnedBook(user.id, bookId, { id: true });
+  ensureStorage();
+
+  const bytes: unknown = req.body;
+  if (!Buffer.isBuffer(bytes) || bytes.length === 0) {
+    throw new AppError(400, "COVER_MISSING", "Choose an image to use as the cover.");
+  }
+  if (bytes.length > MAX_COVER_BYTES) {throw coverTooLarge();}
+  const type = detectCoverImage(bytes);
+  if (!type) {
+    throw new AppError(415, "UNSUPPORTED_IMAGE", "Covers must be a JPG, PNG or WebP image.");
+  }
+
+  await saveCover(user.id, bookId, { bytes: new Uint8Array(bytes), ...type });
+  const book = await findOwnedBook(user.id, bookId, bookSelect);
+  res.json({ book: { ...book, hasCover: true } });
+});
+
+// ---------- DELETE /books/:id/cover — back to the typographic cover (D112) ----------
+
+booksRouter.delete("/:id/cover", mutationLimiter, async (req, res) => {
+  const user = currentUser(req);
+  await removeCover(user.id, idParam(req.params.id));
   res.status(204).end();
 });
 
@@ -477,6 +563,8 @@ const offlineLogBody = z.object({
   percent: z.number().min(0).max(100).optional(),
   minutes: z.number().int().positive().max(24 * 60).optional().nullable(),
   note: z.string().trim().max(1000).optional().nullable(),
+  /** Calendar day in the account timezone (D109); today = now, past days = local noon. */
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().nullable(),
   loggedAt: z.string().datetime().optional(),
   moveCurrentBack: z.boolean().optional().default(false),
 });
@@ -487,32 +575,28 @@ booksRouter.post("/:id/offline-log", mutationLimiter, withIdempotency, async (re
   const body = offlineLogBody.parse(req.body);
 
   const book = await findOwnedBook(user.id, bookId, bookProgressSelect);
+  const loggedPosition = offlineLogPosition(book, body);
 
-  let loggedPosition: ProgressPosition;
-  if (book.format === "pdf") {
-    if (body.page === null || body.page === undefined) {
-      throw new AppError(400, "VALIDATION_ERROR", "PDF logs need a page number.");
-    }
-    if (book.totalPages && body.page > book.totalPages) {
-      throw new AppError(400, "VALIDATION_ERROR", `Page must be between 1 and ${book.totalPages}.`);
-    }
-    loggedPosition = { page: body.page };
-  } else {
-    if (body.percent === null || body.percent === undefined) {
-      throw new AppError(400, "VALIDATION_ERROR", "EPUB logs need an overall percent.");
-    }
-    loggedPosition = epubPercentToPosition(body.percent, book.spineCharCounts, book.totalChars);
-  }
-
-  const loggedAt = body.loggedAt ? new Date(body.loggedAt) : new Date();
+  const account = await prisma.user.findUnique({
+    where: { id: user.id },
+    select: { readingTimezone: true },
+  });
+  const loggedAt = resolveOfflineLoggedAt({
+    date: body.date,
+    loggedAt: body.loggedAt,
+    timeZone: normalizeTimeZone(account?.readingTimezone),
+  });
   const existing = await prisma.readingProgress.findUnique({
     where: { userId_bookId: { userId: user.id, bookId } },
   });
-  const existingCurrent = existing ? asPosition(existing.currentPosition) : null;
-  const existingFurthest = existing ? asPosition(existing.furthestPosition) : null;
-
-  const behind = existingCurrent ? isBehind(loggedPosition, existingCurrent) : false;
-  const moveCurrent = !behind || body.moveCurrentBack;
+  const plan = planOfflineLogProgress({
+    book,
+    logged: loggedPosition,
+    existingCurrent: existing ? asPosition(existing.currentPosition) : null,
+    existingFurthest: existing ? asPosition(existing.furthestPosition) : null,
+    moveCurrentBack: body.moveCurrentBack,
+  });
+  const { behind, moveCurrent, current, furthest, percentComplete } = plan;
 
   const result = await prisma.$transaction(async (tx) => {
     const log = await tx.offlineLog.create({
@@ -532,16 +616,6 @@ booksRouter.post("/:id/offline-log", mutationLimiter, withIdempotency, async (re
         note: true,
         createdAt: true,
       },
-    });
-
-    const furthest = existingFurthest ? maxPosition(existingFurthest, loggedPosition) : loggedPosition;
-    const current = moveCurrent ? loggedPosition : (existingCurrent ?? loggedPosition);
-
-    const percentComplete = percentFromFurthest({
-      furthest,
-      totalPages: book.totalPages,
-      spineCharCounts: book.spineCharCounts,
-      totalChars: book.totalChars,
     });
 
     const syncVersion = await nextSyncVersion(tx, user.id);
@@ -747,6 +821,10 @@ function normalizePosition(
     charOffset: position.charOffset,
     ...(position.cfi ? { cfi: position.cfi } : {}),
   };
+}
+
+function coverTooLarge() {
+  return new AppError(413, "COVER_TOO_LARGE", "Covers can be at most 2 MB.");
 }
 
 function ensureStorage() {

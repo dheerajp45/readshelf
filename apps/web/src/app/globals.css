@@ -5,19 +5,112 @@
 @custom-variant dark (&:is(.dark *));
 
 /*
- * Design tokens — see .claude/skills/ui-design/SKILL.md and docs/DESIGN_PLAN.md
- * Palette (D104): near-black #0D0D0D, light gray #EFF0F3, single brand accent orange #F0944F.
+ * Design tokens — Round 5 (.agents/round5-specs/tokens.md).
+ * Quiet paper & ink neutrals with a single ink-blue accent (--color-r5-accent).
+ * Dark mode uses the existing `.dark` class mechanism via next-themes.
  */
+
+@theme {
+  /* Colour: surfaces and text */
+  --color-r5-bg: #f6f6f3;
+  --color-r5-surface: #ffffff;
+  --color-r5-raised: #ffffff;
+  --color-r5-muted: #eeeeea;
+  --color-r5-border: #e4e4df;
+  --color-r5-border-strong: #cfcfc8;
+  --color-r5-fg: #17171a;
+  --color-r5-fg-muted: #696970;
+  --color-r5-fg-subtle: #8e8e95;
+
+  /* Colour: accent and status */
+  --color-r5-accent: #3451d1;
+  --color-r5-accent-hover: #2a43b5;
+  --color-r5-on-accent: #ffffff;
+  --color-r5-accent-soft: #eceffc;
+  --color-r5-accent-ink: #2a40a6;
+  --color-r5-success: #1d7a4e;
+  --color-r5-success-soft: #e6f3eb;
+  --color-r5-warning: #9a5b00;
+  --color-r5-warning-soft: #fbf0dc;
+  --color-r5-danger: #c0362c;
+  --color-r5-danger-soft: #fbe9e7;
+  --color-r5-on-danger: #ffffff;
+  --color-r5-scrim: rgba(23, 23, 26, 0.42);
+  --color-r5-focus: rgba(52, 81, 209, 0.35);
+
+  /* Colour: highlights, dots, reader pages */
+  --color-r5-hl-yellow: rgba(255, 214, 84, 0.42);
+  --color-r5-hl-green: rgba(134, 222, 172, 0.42);
+  --color-r5-hl-blue: rgba(147, 197, 253, 0.42);
+  --color-r5-hl-pink: rgba(249, 168, 212, 0.4);
+  --color-r5-dot-yellow: #d99a1f;
+  --color-r5-dot-green: #2f9e6a;
+  --color-r5-dot-blue: #3b82f6;
+  --color-r5-dot-pink: #e05589;
+  --color-r5-page-paper: #ffffff;
+  --color-r5-page-paper-ink: #1c1c1e;
+  --color-r5-page-sepia: #f5ecd9;
+  --color-r5-page-sepia-ink: #3b2f22;
+  --color-r5-page-night: #16161a;
+  --color-r5-page-night-ink: #d9d9de;
+
+  /* Colour: navigation and covers */
+  --color-r5-nav-bg: #17171a;
+  --color-r5-nav-edge: rgba(0, 0, 0, 0);
+  --color-r5-nav-ink: #b9b9c1;
+  --color-r5-nav-active: #ffffff;
+  --color-r5-nav-active-ink: #17171a;
+  --color-r5-cover-blank: #e8e5dd;
+  --color-r5-cover-blank-ink: #2b2b30;
+
+  /* Radius */
+  --radius-r5-sm: 6px;
+  --radius-r5-md: 8px;
+  --radius-r5-lg: 12px;
+  --radius-r5-xl: 16px;
+  --radius-r5-pill: 999px;
+
+  /* Spacing */
+  --spacing-r5-1: 4px;
+  --spacing-r5-2: 8px;
+  --spacing-r5-3: 12px;
+  --spacing-r5-4: 16px;
+  --spacing-r5-6: 24px;
+  --spacing-r5-8: 32px;
+  --spacing-r5-10: 40px;
+  --spacing-r5-16: 64px;
+
+  /* Typography scale */
+  --text-r5-xs: 12px;
+  --text-r5-sm: 13px;
+  --text-r5-base: 14px;
+  --text-r5-md: 16px;
+  --text-r5-lg: 20px;
+  --text-r5-xl: 28px;
+  --text-r5-2xl: 40px;
+  --text-r5-3xl: 60px;
+
+  /* Shadows */
+  --shadow-r5-control: 0 1px 2px rgba(23, 23, 26, 0.04);
+  --shadow-r5-raised: 0 1px 2px rgba(23, 23, 26, 0.05), 0 8px 24px -6px rgba(23, 23, 26, 0.1);
+
+  /* Motion */
+  --ease-quiet: cubic-bezier(0.2, 0, 0, 1);
+  --ease-r5: cubic-bezier(0.2, 0, 0, 1);
+}
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-brand-accent: var(--brand-accent);
   --color-brand-accent-foreground: var(--brand-accent-foreground);
-  --font-sans: var(--font-sans);
-  --font-serif: var(--font-serif);
-  --font-heading: var(--font-serif);
-  --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --font-r5-sans: var(--font-geist-sans), "Geist", ui-sans-serif, system-ui, sans-serif;
+  --font-r5-serif: var(--font-literata), "Literata", Georgia, serif;
+  --font-r5-mono: var(--font-geist-mono), "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-sans: var(--font-r5-sans);
+  --font-serif: var(--font-r5-serif);
+  --font-heading: var(--font-r5-sans);
+  --font-mono: var(--font-r5-mono);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -35,6 +128,7 @@
   --color-input: var(--input);
   --color-border: var(--border);
   --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
   --color-accent-foreground: var(--accent-foreground);
   --color-accent: var(--accent);
   --color-muted-foreground: var(--muted-foreground);
@@ -48,99 +142,111 @@
   --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
 
-  --radius-sm: calc(var(--radius) * 0.6);
-  --radius-md: calc(var(--radius) * 0.8);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.4);
-  --radius-2xl: calc(var(--radius) * 1.8);
-  --radius-3xl: calc(var(--radius) * 2.2);
-  --radius-4xl: calc(var(--radius) * 2.6);
-
-  --ease-quiet: cubic-bezier(0.2, 0, 0, 1);
+  --radius-sm: var(--radius-r5-sm);
+  --radius-md: var(--radius-r5-md);
+  --radius-lg: var(--radius-r5-lg);
+  --radius-xl: var(--radius-r5-xl);
+  --radius-2xl: calc(var(--radius-r5-xl) + 4px);
+  --radius-3xl: calc(var(--radius-r5-xl) + 8px);
+  --radius-4xl: calc(var(--radius-r5-xl) + 12px);
 }
 
 :root {
-  --radius: 0.375rem;
+  --font-r5-sans: var(--font-geist-sans), "Geist", ui-sans-serif, system-ui, sans-serif;
+  --font-r5-serif: var(--font-literata), "Literata", Georgia, serif;
+  --font-r5-mono: var(--font-geist-mono), "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-sans: var(--font-r5-sans);
+  --font-serif: var(--font-r5-serif);
+  --font-mono: var(--font-r5-mono);
+  --font-heading: var(--font-r5-sans);
 
-  --background: #eff0f3;
-  --foreground: #0d0d0d;
-  --card: #ffffff;
-  --card-foreground: #0d0d0d;
-  --popover: #ffffff;
-  --popover-foreground: #0d0d0d;
+  --duration-r5-fast: 150ms;
+  --duration-r5-base: 180ms;
 
-  --primary: #0d0d0d;
-  --primary-foreground: #eff0f3;
-  --brand-accent: #f0944f;
-  --brand-accent-foreground: #0d0d0d;
+  --radius: var(--radius-r5-md);
 
-  --secondary: #e4e6eb;
-  --secondary-foreground: #0d0d0d;
-  --muted: #e5e7ec;
-  --muted-foreground: #4c4f57;
-  --accent: #e4e6eb;
-  --accent-foreground: #0d0d0d;
-  --destructive: #c4362c;
+  --background: var(--color-r5-bg);
+  --foreground: var(--color-r5-fg);
+  --card: var(--color-r5-surface);
+  --card-foreground: var(--color-r5-fg);
+  --popover: var(--color-r5-raised);
+  --popover-foreground: var(--color-r5-fg);
 
-  --border: #d5d8df;
-  --input: #c9cdd6;
-  --ring: #0d0d0d;
+  --primary: var(--color-r5-accent);
+  --primary-foreground: var(--color-r5-on-accent);
+  --brand-accent: var(--color-r5-accent);
+  --brand-accent-foreground: var(--color-r5-on-accent);
 
-  --chart-1: #f0944f;
-  --chart-2: #0d0d0d;
-  --chart-3: #4c4f57;
-  --chart-4: #7b808c;
-  --chart-5: #a5aab5;
+  --secondary: var(--color-r5-muted);
+  --secondary-foreground: var(--color-r5-fg);
+  --muted: var(--color-r5-muted);
+  --muted-foreground: var(--color-r5-fg-muted);
+  --accent: var(--color-r5-muted);
+  --accent-foreground: var(--color-r5-fg);
+  --destructive: var(--color-r5-danger);
+  --destructive-foreground: var(--color-r5-on-danger);
 
-  --sidebar: #e8eaef;
-  --sidebar-foreground: #0d0d0d;
-  --sidebar-primary: #0d0d0d;
-  --sidebar-primary-foreground: #eff0f3;
-  --sidebar-accent: #dcdfe6;
-  --sidebar-accent-foreground: #0d0d0d;
-  --sidebar-border: #d5d8df;
-  --sidebar-ring: #0d0d0d;
+  --border: var(--color-r5-border);
+  --input: var(--color-r5-border-strong);
+  --ring: var(--color-r5-accent);
+
+  --chart-1: var(--color-r5-accent);
+  --chart-2: var(--color-r5-fg);
+  --chart-3: var(--color-r5-fg-muted);
+  --chart-4: var(--color-r5-fg-subtle);
+  --chart-5: var(--color-r5-border-strong);
+
+  --sidebar: var(--color-r5-bg);
+  --sidebar-foreground: var(--color-r5-fg);
+  --sidebar-primary: var(--color-r5-accent);
+  --sidebar-primary-foreground: var(--color-r5-on-accent);
+  --sidebar-accent: var(--color-r5-muted);
+  --sidebar-accent-foreground: var(--color-r5-fg);
+  --sidebar-border: var(--color-r5-border);
+  --sidebar-ring: var(--color-r5-accent);
 }
 
 .dark {
-  --background: #0d0d0d;
-  --foreground: #eff0f3;
-  --card: #16171a;
-  --card-foreground: #eff0f3;
-  --popover: #1a1b1f;
-  --popover-foreground: #eff0f3;
+  --color-r5-bg: #0b0b0d;
+  --color-r5-surface: #141417;
+  --color-r5-raised: #202026;
+  --color-r5-muted: #1c1c20;
+  --color-r5-border: #2a2a30;
+  --color-r5-border-strong: #3a3a42;
+  --color-r5-fg: #f3f3f5;
+  --color-r5-fg-muted: #a3a3ad;
+  --color-r5-fg-subtle: #76767f;
 
-  --primary: #eff0f3;
-  --primary-foreground: #0d0d0d;
-  --brand-accent: #f0944f;
-  --brand-accent-foreground: #0d0d0d;
+  --color-r5-accent: #8fa3ff;
+  --color-r5-accent-hover: #a9b9ff;
+  --color-r5-on-accent: #0b0b0d;
+  --color-r5-accent-soft: #1e2340;
+  --color-r5-accent-ink: #c3cdff;
+  --color-r5-success: #6bd19c;
+  --color-r5-success-soft: #16291f;
+  --color-r5-warning: #f2b35b;
+  --color-r5-warning-soft: #2e2211;
+  --color-r5-danger: #ff8a80;
+  --color-r5-danger-soft: #33171a;
+  --color-r5-on-danger: #0b0b0d;
+  --color-r5-scrim: rgba(0, 0, 0, 0.62);
+  --color-r5-focus: rgba(143, 163, 255, 0.45);
 
-  --secondary: #202227;
-  --secondary-foreground: #eff0f3;
-  --muted: #1c1d21;
-  --muted-foreground: #a6aab3;
-  --accent: #23252b;
-  --accent-foreground: #eff0f3;
-  --destructive: #e56358;
+  --color-r5-hl-yellow: rgba(255, 214, 84, 0.3);
+  --color-r5-hl-green: rgba(134, 222, 172, 0.28);
+  --color-r5-hl-blue: rgba(147, 197, 253, 0.28);
+  --color-r5-hl-pink: rgba(249, 168, 212, 0.28);
 
-  --border: #2a2c33;
-  --input: #343740;
-  --ring: #f0944f;
+  --color-r5-nav-bg: #25252c;
+  --color-r5-nav-edge: #3f3f48;
+  --color-r5-nav-ink: #c9c9d1;
+  --color-r5-nav-active: #f3f3f5;
+  --color-r5-nav-active-ink: #0b0b0d;
+  --color-r5-cover-blank: #24242a;
+  --color-r5-cover-blank-ink: #e4e4e9;
 
-  --chart-1: #f0944f;
-  --chart-2: #eff0f3;
-  --chart-3: #a6aab3;
-  --chart-4: #6c707b;
-  --chart-5: #4c4f57;
-
-  --sidebar: #121316;
-  --sidebar-foreground: #eff0f3;
-  --sidebar-primary: #eff0f3;
-  --sidebar-primary-foreground: #0d0d0d;
-  --sidebar-accent: #1e2025;
-  --sidebar-accent-foreground: #eff0f3;
-  --sidebar-border: #25272d;
-  --sidebar-ring: #f0944f;
+  --shadow-r5-control: 0 1px 2px rgba(0, 0, 0, 0.25);
+  --shadow-r5-raised: 0 1px 2px rgba(0, 0, 0, 0.35), 0 12px 28px -6px rgba(0, 0, 0, 0.48);
 }
 
 @layer base {
@@ -159,7 +265,7 @@
     cursor: pointer;
   }
   ::selection {
-    background: color-mix(in srgb, var(--brand-accent) 28%, transparent);
+    background: color-mix(in srgb, var(--color-r5-accent) 22%, transparent);
   }
 }
 

@@ -1,12 +1,13 @@
 import { prisma } from "../db.js";
-import { errorMessage } from "../services/books.js";
+import { errorMessage, isUserSweepKey, runUserSweep } from "../services/books.js";
 import { IDEMPOTENCY_TTL_MS } from "../services/idempotency.js";
 import { deleteObject, isStorageConfigured } from "../storage.js";
 
 /**
  * Background cleanup inside Express (D088, D089, D087):
  *   1. Expired pending uploads → delete their object + row (abandoned uploads)
- *   2. Storage deletes that failed earlier → retry with backoff
+ *   2. Storage deletes that failed earlier → retry with backoff. Rows keyed `users/<id>/` are the
+ *      delayed second sweep of a deleted account: every object under that prefix is removed.
  *   3. Old IdempotencyRecord rows (≈7 days)
  * On free hosts the server may sleep; this simply catches up when it wakes.
  */
@@ -51,7 +52,11 @@ export async function runCleanupOnce(
     });
     for (const item of due) {
       try {
-        await deleteObject(item.storageKey);
+        if (isUserSweepKey(item.storageKey)) {
+          await runUserSweep(item.storageKey);
+        } else {
+          await deleteObject(item.storageKey);
+        }
         await prisma.pendingObjectDelete.delete({ where: { id: item.id } });
       } catch (error) {
         const attempts = item.attempts + 1;

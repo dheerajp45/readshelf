@@ -151,27 +151,33 @@ export function useProgressSaver(bookId: string) {
     [enqueueWrite],
   );
 
-  const flushAuto = useCallback(() => {
+  /**
+   * Send the pending auto-save now. Resolves once every queued write has settled;
+   * false means the pending place could not be saved.
+   */
+  const flushAuto = useCallback((): Promise<boolean> => {
     clearTimer();
     if (!dirtyRef.current || !latestRef.current) {
-      return;
+      return chainRef.current.then(() => true);
     }
-    void enqueueWrite({
+    return enqueueWrite({
       position: latestRef.current,
       intentional: false,
       raiseFurthest: intentRef.current === "read",
-    }).catch(() => {
-      /* The save status provides a visible retry action. */
-    });
+    }).then(
+      () => true,
+      // The save status provides a visible retry action.
+      () => false,
+    );
   }, [enqueueWrite]);
 
   useEffect(() => {
     const onHide = () => {
       if (document.visibilityState === "hidden") {
-        flushAuto();
+        void flushAuto();
       }
     };
-    const onPageHide = () => flushAuto();
+    const onPageHide = () => void flushAuto();
     document.addEventListener("visibilitychange", onHide);
     window.addEventListener("pagehide", onPageHide);
     return () => {
@@ -180,6 +186,21 @@ export function useProgressSaver(bookId: string) {
       clearTimer();
     };
   }, [flushAuto]);
+
+  /**
+   * Accept progress the server wrote outside this saver (Log reading moved the place):
+   * drop any queued auto-save of the old on-screen position so it can't undo the move.
+   */
+  const adoptServerProgress = useCallback((progress: ProgressPayload) => {
+    clearTimer();
+    epochRef.current += 1;
+    dirtyRef.current = false;
+    failedWriteRef.current = null;
+    latestRef.current = progress.currentPosition;
+    setLastSaved(progress);
+    setError(null);
+    setStatus("saved");
+  }, []);
 
   const retry = useCallback(() => {
     const failed = failedWriteRef.current;
@@ -201,6 +222,7 @@ export function useProgressSaver(bookId: string) {
     error,
     lastSaved,
     setLastSaved,
+    adoptServerProgress,
     scheduleAutoSave,
     saveNow,
     retry,

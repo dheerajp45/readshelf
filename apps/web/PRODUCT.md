@@ -73,14 +73,17 @@ file-sharing service, or a social network. Do not claim competitive superiority 
 ## Brand Commitments
 
 - Product name: **Readshelf**.
-- The owner selected this palette from their supplied reference image on 2026-12-10:
-  - **Orange `#F0944F`** — the single brand accent, used sparingly.
-  - **Near-black `#0D0D0D`** — the dark foundation and text on light surfaces.
-  - **Light gray `#EFF0F3`** — the light foundation and text on dark surfaces.
-  This supersedes the earlier cobalt-blue proposal and warm-paper/green direction. The existing
-  CSS and house skill still describe the previous implementation and need alignment during design work.
-  Preserve accessible contrast: use near-black text on orange; do not use the orange as small text
-  on light-gray surfaces. Book reading themes remain separate from the app's brand palette.
+- The Round 5 palette and typography (D111, 2026-12-24) supersede the earlier D104 orange and
+  D105 interface fonts:
+  - **Ink-blue accent `#3451D1`** (dark `#8FA3FF`) — the single brand accent, used sparingly for
+    selected states, links, progress, and primary actions.
+  - **Paper `#F6F6F3`** — the light foundation; **near-black `#0B0B0D`** — the dark foundation and
+    light-mode primary ink.
+  - **Geist** for interface text, **Geist Mono** for numbers and keyboard hints, **Literata** for
+    book titles and reading.
+  These are implemented as the `r5-*` tokens in `src/app/globals.css`. Preserve accessible contrast
+  and never hardcode the old orange. Book reading themes (paper, sepia, night) remain separate from
+  the app's palette. See `.claude/skills/ui-design/SKILL.md` for the full design system.
 - Voice is calm, direct, specific, and free of exaggerated claims. Book content carries the personality.
 - Preserve the book-inspired identity without letting decoration obstruct reading or studying.
 - Sign-in and sign-up use an open-book spread: information on the left page, the Google

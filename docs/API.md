@@ -26,7 +26,7 @@ All REST paths below sit under **`/v1`** (public URL `<web origin>/api/v1/…`).
 
 | Method | Path | Notes |
 |---|---|---|
-| DELETE | `/account` | **Session only.** Body `{ "confirmEmail": "user@example.com" }`; same-origin request and session younger than five minutes required (`REAUTH_REQUIRED` otherwise). Fresh Google flow is bound to the original account. Deletes files/retries failures, cascades user data and revokes sessions (D103). Direct public Better Auth delete endpoint is disabled. |
+| DELETE | `/account` | **Session only.** Body `{ "confirmEmail": "user@example.com" }`; same-origin request and session younger than five minutes required (`REAUTH_REQUIRED` otherwise). Fresh Google flow is bound to the original account. Deletes files/retries failures, cascades user data and revokes sessions (D103). After the User row is gone, a second pass deletes everything left under `users/<userId>/` (catches uploads that were in flight, D112). Direct public Better Auth delete endpoint is disabled. |
 
 ## API keys (D098) — **deferred post-V1**
 
@@ -44,12 +44,15 @@ Not mounted. Design: `GET/POST/DELETE /api-keys` (session only) when/if keys shi
 
 | Method | Path | Notes |
 |---|---|---|
-| GET | `/books` | Library: furthest `percentComplete`, saved `currentPosition`, and `progressUpdatedAt` (null without progress) |
-| GET | `/books/:id` | Metadata |
-| POST | `/books/upload-request` | Requires verified email; quota check (books + pending); creates PendingUpload; returns presigned PUT (D088) |
-| POST | `/books/finalize` | Verify pending upload + object size, extract totals, create row (D088) |
+| GET | `/books` | Library: `hasCover` boolean; furthest `percentComplete`, saved `currentPosition`, and `progressUpdatedAt` (null without progress) |
+| GET | `/books/:id` | Metadata including `hasCover` boolean |
+| POST | `/books/upload-request` | Requires verified email; quota check (books + their covers + pending, D112); creates PendingUpload; returns presigned PUT (D088) |
+| POST | `/books/finalize` | Verify pending upload + object size, extract totals, create row (D088). An extracted EPUB cover is stored like an uploaded one (counts toward quota; skipped, not an error, if it would go over). Response `book` includes `hasCover` |
 | PATCH | `/books/:id` | Edit title/author |
 | DELETE | `/books/:id` | Cascade + delete storage object |
+| GET | `/books/:id/cover-url` | Owner-only short-lived `{ url, expiresAt }`; 404 `NO_COVER` if absent |
+| PUT | `/books/:id/cover` | **D112.** Owner only; verified email; upload rate limit. Body = the raw image bytes (any `Content-Type`; the type is sniffed from magic bytes). JPEG/PNG/WebP, max 2 MB. Stored at `users/<userId>/books/<bookId>/cover-<random>.<ext>`; the previous cover object is deleted after the new key is saved. 200 `{ book: { …, hasCover: true } }`. Errors: 400 `COVER_MISSING`, 404 `BOOK_NOT_FOUND` (also other users' books), 409 `QUOTA_EXCEEDED`, 413 `COVER_TOO_LARGE`, 415 `UNSUPPORTED_IMAGE`, 503 `STORAGE_NOT_CONFIGURED` |
+| DELETE | `/books/:id/cover` | **D112.** Owner only. Back to the typographic cover; deletes the object. 204, also when there was no cover; 404 `BOOK_NOT_FOUND` |
 | GET | `/books/:id/file-url` | Short-lived presigned GET; client downloads the whole file (D085) |
 
 ## Progress & sessions
@@ -58,7 +61,7 @@ Not mounted. Design: `GET/POST/DELETE /api-keys` (session only) when/if keys shi
 |---|---|---|
 | GET | `/books/:id/progress` | current + furthest |
 | PUT | `/books/:id/progress` | Auto vs intentional; `raiseFurthest` (default true; false = Skim - D102); `preserveFurthest` (default false; intentional only, keeps the high-water mark - D108); forward-only unless intentional; intentional sets furthest to the saved place |
-| POST | `/books/:id/offline-log` | Paper/real-life log; flag (e.g. `moveCurrentBack`, default false) — only when true may a log behind current move it back (D091) |
+| POST | `/books/:id/offline-log` | Paper/real-life log: `page` (PDF) or `percent` (EPUB, converted on the server), optional `minutes`, `note`, `date` (`YYYY-MM-DD` in the account timezone; today = now, past day = local noon; future → 400 `INVALID_DATE`); `moveCurrentBack` (default false) — only when true may a log behind current move it back (D091) |
 | POST | `/books/:id/sessions` | start (optional `clientSessionKey` UUID for retry-safe idempotency — D109) |
 | POST | `/books/:id/sessions/:sessionId/checkpoint` | body `{ sequence }` (monotonic); credits server time; gap &gt; 90s closes at last confirmed (D109) |
 | POST | `/books/:id/sessions/:sessionId/end` | end; idempotent if already ended; credits within gap window (D109) |

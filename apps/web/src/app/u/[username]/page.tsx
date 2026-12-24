@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Brand } from "@/components/brand";
 import { PublicShowcase } from "@/components/showcase/public-showcase";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { Button } from "@/components/ui/button";
 
 type Props = { params: Promise<{ username: string }> };
 
@@ -23,35 +24,59 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function PublicShowcasePage({ params }: Props) {
   const { username } = await params;
   return (
-    <div className="bg-background text-foreground flex min-h-dvh flex-col">
-      <header className="border-border bg-background border-b">
-        <div className="mx-auto flex min-h-[60px] w-full max-w-[1024px] items-center justify-between gap-3 px-4 sm:px-5">
-          <Brand className="min-h-11 px-1" />
-          <div className="flex items-center gap-2">
-            <ThemeToggle showLabel className="bg-card rounded-[5px]" />
-            <Link
-              href="/sign-up"
-              className="text-muted-foreground hover:text-foreground focus-visible:ring-ring inline-flex min-h-11 items-center px-1 text-[13px] underline decoration-[var(--border)] underline-offset-[3px] transition-colors hover:decoration-current focus-visible:rounded focus-visible:ring-2 focus-visible:outline-none sm:px-2.5 sm:text-[14px]"
+    <div className="flex min-h-dvh flex-col bg-r5-bg text-r5-fg">
+      <header className="border-b border-r5-border bg-r5-surface">
+        <div className="mx-auto flex h-[72px] w-full max-w-[1200px] items-center justify-between gap-2 px-4 sm:px-10">
+          <Brand className="min-h-11 shrink-0" />
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            <ThemeToggle className="min-h-11 min-w-11 sm:min-h-9 sm:min-w-9" />
+            <Button
+              variant="ghost"
+              size="md"
+              asChild
+              className="min-h-11 px-2 text-[13px] sm:min-h-9 sm:px-3.5 sm:text-[14px]"
             >
-              Create your own shelf
-            </Link>
+              <Link href="/sign-in">Sign in</Link>
+            </Button>
+            <Button
+              variant="secondary"
+              size="md"
+              asChild
+              className="min-h-11 px-2.5 text-[13px] sm:min-h-9 sm:px-3.5 sm:text-[14px]"
+            >
+              <Link href="/sign-up">Start your shelf</Link>
+            </Button>
           </div>
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-[1024px] flex-1 px-4 pt-9 pb-14 sm:px-5">
+      <main className="mx-auto w-full max-w-[1200px] flex-1 px-4 pt-10 pb-20 sm:px-10">
         <PublicShowcase username={username} />
       </main>
 
-      <footer className="border-border mt-auto border-t">
-        <div className="text-muted-foreground mx-auto flex w-full max-w-[1024px] flex-wrap items-center justify-between gap-2.5 px-4 py-5 text-[14px] sm:px-5">
-          <span>Shared from Readshelf — private notes and files stay off this page.</span>
-          <Link
-            href="/"
-            className="hover:text-foreground inline-flex min-h-11 items-center underline decoration-[var(--border)] underline-offset-[3px] transition-colors hover:decoration-current"
-          >
-            readshelf.app
-          </Link>
+      <footer className="mt-auto border-t border-r5-border bg-r5-surface">
+        <div className="mx-auto flex w-full max-w-[1200px] flex-wrap items-center justify-between gap-3 px-4 py-5 text-[13px] text-r5-fg-muted sm:px-10">
+          <span>Readshelf · A private reading library.</span>
+          <nav className="flex flex-wrap items-center gap-x-5 gap-y-1" aria-label="Legal links">
+            <Link
+              href="/terms"
+              className="inline-flex min-h-11 items-center rounded-r5-sm underline decoration-r5-border-strong underline-offset-4 transition-colors duration-150 hover:text-r5-fg hover:decoration-r5-fg focus-visible:shadow-[0_0_0_3px_var(--color-r5-focus)] focus-visible:outline-none sm:min-h-9"
+            >
+              Terms
+            </Link>
+            <Link
+              href="/privacy"
+              className="inline-flex min-h-11 items-center rounded-r5-sm underline decoration-r5-border-strong underline-offset-4 transition-colors duration-150 hover:text-r5-fg hover:decoration-r5-fg focus-visible:shadow-[0_0_0_3px_var(--color-r5-focus)] focus-visible:outline-none sm:min-h-9"
+            >
+              Privacy
+            </Link>
+            <Link
+              href="/report"
+              className="inline-flex min-h-11 items-center rounded-r5-sm underline decoration-r5-border-strong underline-offset-4 transition-colors duration-150 hover:text-r5-fg hover:decoration-r5-fg focus-visible:shadow-[0_0_0_3px_var(--color-r5-focus)] focus-visible:outline-none sm:min-h-9"
+            >
+              Report content
+            </Link>
+          </nav>
         </div>
       </footer>
     </div>
