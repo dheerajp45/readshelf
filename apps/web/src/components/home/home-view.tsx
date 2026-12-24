@@ -398,7 +398,7 @@ function WeekStrip({ days }: { days: Array<WeekDay> }) {
               ) : null}
             </span>
             <span className="home-week-label" aria-hidden="true">
-              {day.label}
+              {day.isToday ? "Today" : day.label}
             </span>
           </li>
         );

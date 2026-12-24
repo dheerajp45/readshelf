@@ -716,7 +716,7 @@ export function AnalyticsPreviewShowcase() {
                         key={rowIdx}
                         className={[
                           "size-[10px] rounded-[2px]",
-                          isToday ? "ring-1 ring-r5-fg ring-offset-1 ring-offset-r5-surface" : "",
+                          isToday ? "shadow-[inset_0_0_0_1.5px_var(--color-r5-fg-muted)]" : "",
                         ].join(" ")}
                         style={{ backgroundColor: HEATMAP_LEVELS[level] }}
                       />

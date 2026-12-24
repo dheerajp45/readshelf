@@ -112,33 +112,14 @@
   box-shadow: inset 0 0 0 1px var(--color-r5-fg-muted);
 }
 
+/* One line per marker: today = thin muted ring, selected = single ink ring. */
 .activity-heatmap-cell[data-today] {
-  box-shadow: inset 0 0 0 2px var(--color-r5-fg);
+  box-shadow: inset 0 0 0 1.5px var(--color-r5-fg-muted);
 }
 
-.activity-heatmap-cell-selected {
-  box-shadow:
-    0 0 0 2px var(--color-r5-surface),
-    0 0 0 4px var(--color-r5-accent);
-}
-
+.activity-heatmap-cell-selected,
 .activity-heatmap-cell[data-today].activity-heatmap-cell-selected {
-  box-shadow:
-    inset 0 0 0 2px var(--color-r5-fg),
-    0 0 0 2px var(--color-r5-surface),
-    0 0 0 4px var(--color-r5-accent);
-}
-
-.activity-heatmap-block[data-variant="analytics"] .activity-heatmap-cell-selected {
-  box-shadow: none;
-  outline: 2px solid var(--color-r5-fg);
-  outline-offset: 1px;
-}
-
-.activity-heatmap-block[data-variant="analytics"] .activity-heatmap-cell[data-today].activity-heatmap-cell-selected {
   box-shadow: inset 0 0 0 2px var(--color-r5-fg);
-  outline: 2px solid var(--color-r5-fg);
-  outline-offset: 1px;
 }
 
 .activity-heatmap-cell:focus-visible,
@@ -294,10 +275,6 @@
   box-shadow: inset 0 0 0 1px var(--color-r5-border);
 }
 
-.home-week-day[data-today] .home-week-track {
-  box-shadow: inset 0 0 0 1.5px var(--color-r5-fg);
-}
-
 .home-week-bar {
   display: block;
   width: 100%;
@@ -312,6 +289,19 @@
 }
 
 .home-week-day[data-today] .home-week-label {
+  position: relative;
   color: var(--color-r5-fg);
-  font-weight: 600;
+  font-weight: 500;
+}
+
+.home-week-day[data-today] .home-week-label::after {
+  content: "";
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 50%;
+  width: 4px;
+  height: 4px;
+  border-radius: 9999px;
+  background: var(--color-r5-accent);
+  transform: translateX(-50%);
 }
