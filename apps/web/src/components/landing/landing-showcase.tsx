@@ -66,31 +66,54 @@ function TypographicCover({
   );
 }
 
+/**
+ * Phone-only hardcover around a reading page: spine on the left, page stack on the right and
+ * bottom. Only books get this, so they never read as another white card. Needs an `isolate` parent.
+ */
+function PhoneBookCover({ className }: { className: string }) {
+  return (
+    <div aria-hidden="true" className={`pointer-events-none absolute inset-0 -z-10 ${className}`}>
+      <div
+        className="absolute -top-2 -right-3 -bottom-4 -left-4 rounded-l-[5px] rounded-r-[12px]"
+        style={{
+          background: "color-mix(in srgb, var(--color-r5-accent) 24%, var(--color-r5-nav-bg))",
+          boxShadow: "0 18px 32px -14px rgb(23 23 26 / 38%)",
+        }}
+      >
+        <span className="absolute inset-y-0 left-2 w-px bg-white/25" />
+      </div>
+      <div className="border-r5-border-strong bg-r5-surface absolute top-1.5 -right-1.5 -bottom-2 left-0 rounded-r-[8px] border" />
+      <div className="border-r5-border-strong bg-r5-surface absolute top-[3px] -right-[3px] -bottom-1 left-0 rounded-r-[8px] border" />
+    </div>
+  );
+}
+
 export function HeroReadingStage() {
   return (
     <figure className="relative mx-auto w-full max-w-[560px] lg:mr-0">
       <div className="relative pb-2 sm:pr-6">
         {/* The board wraps only the page, so on phones the note card sits below the book. */}
-        <div className="relative isolate">
+        <div className="relative isolate mt-2 mr-3 ml-4 sm:m-0">
+          <PhoneBookCover className="sm:hidden" />
           {/* Decorative ink-blue book board + stacked page edge */}
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute -top-2 -right-2 -bottom-3 -left-2 -z-10 rounded-[14px] sm:-top-2.5 sm:right-3 sm:-bottom-3.5 sm:-left-3"
+            className="pointer-events-none absolute -top-2.5 -right-3 -bottom-5.5 -left-3 -z-10 hidden rounded-[14px] sm:block"
             style={{
               background: "color-mix(in srgb, var(--color-r5-accent) 24%, var(--color-r5-nav-bg))",
             }}
           />
           <div
             aria-hidden="true"
-            className="border-r5-border-strong bg-r5-surface pointer-events-none absolute top-1.5 -right-0.5 -bottom-1.5 left-1.5 -z-10 rounded-[12px] border sm:right-4.5 sm:-bottom-2"
+            className="border-r5-border-strong bg-r5-surface pointer-events-none absolute top-1.5 -right-1.5 -bottom-4 left-1.5 -z-10 hidden rounded-[12px] border sm:block"
           />
 
           {/* Open book page */}
-          <div className="border-r5-border bg-r5-surface text-r5-fg relative overflow-hidden rounded-[10px] border p-6 sm:p-9">
+          <div className="border-r5-border bg-r5-surface text-r5-fg relative overflow-hidden rounded-l-[2px] rounded-r-[8px] border px-6 pt-6 pb-10 sm:rounded-[10px] sm:p-9">
             {/* Subtle left gutter shade */}
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-y-0 left-0 hidden w-10 sm:block"
+              className="pointer-events-none absolute inset-y-0 left-0 w-6 sm:w-10"
               style={{
                 background:
                   "linear-gradient(90deg, color-mix(in srgb, var(--color-r5-fg) 6%, transparent), transparent)",
@@ -107,12 +130,14 @@ export function HeroReadingStage() {
             {/* Running head */}
             <div className="text-r5-fg-muted relative flex items-center justify-between gap-4 pr-8 text-[13px]">
               <span>Chapter 20 · Middlemarch</span>
-              <span className="shrink-0 tabular-nums">p. 194 of 880</span>
+              <span className="shrink-0 tabular-nums">
+                p. 194<span className="hidden sm:inline"> of 880</span>
+              </span>
             </div>
 
             {/* Literary passage */}
             <div className="text-r5-fg relative mt-7 space-y-5 font-serif text-[17px] leading-[1.75] sm:text-[18px]">
-              <p>
+              <p className="hidden sm:block">
                 To those who have looked at Rome with the quickening power of a knowledge which
                 breathes a growing soul into all historic shapes, the ruins and galleries are a vast
                 archive of human effort.
@@ -151,7 +176,7 @@ export function HeroReadingStage() {
         </div>
 
         {/* Overlaid raised note card */}
-        <div className="border-r5-border bg-r5-raised shadow-r5-raised relative z-10 mt-6 w-full rounded-[12px] border p-4 sm:absolute sm:right-0 sm:bottom-14 sm:mt-0 sm:w-[272px]">
+        <div className="border-r5-border bg-r5-raised shadow-r5-raised relative z-10 -mt-3 ml-auto w-[84%] rounded-[4px] border bg-[linear-gradient(var(--color-r5-hl-yellow),var(--color-r5-hl-yellow))] p-4 sm:absolute sm:right-0 sm:bottom-14 sm:mt-0 sm:w-[272px] sm:rounded-[12px] sm:bg-none">
           <div className="flex items-center justify-between gap-2">
             <span className="text-r5-fg inline-flex items-center gap-1.5 text-[13px] font-medium">
               <StickyNote
@@ -161,13 +186,13 @@ export function HeroReadingStage() {
               />
               Note
             </span>
-            <span className="text-r5-fg-muted text-[13px] tabular-nums">p. 194</span>
+            <span className="text-r5-fg sm:text-r5-fg-muted text-[13px] tabular-nums">p. 194</span>
           </div>
           <p className="text-r5-fg mt-2.5 text-[14px] leading-[1.55]">
             We get through the day by not noticing everything. Dorothea, alone in Rome, notices too
             much.
           </p>
-          <p className="border-r5-border text-r5-fg-muted mt-3 flex items-center gap-2 border-t pt-2.5 text-[12px]">
+          <p className="border-r5-fg/15 text-r5-fg sm:border-r5-border sm:text-r5-fg-muted mt-3 flex items-center gap-2 border-t pt-2.5 text-[12px]">
             <span className="bg-r5-dot-yellow size-2 shrink-0 rounded-full" aria-hidden="true" />
             Linked to your yellow highlight
           </p>
@@ -313,10 +338,11 @@ export function NotesHighlightsShowcase() {
   }
 
   return (
-    <div className="border-r5-border bg-r5-surface overflow-hidden rounded-[16px] border">
-      <div className="grid grid-cols-1 lg:grid-cols-[1fr_380px]">
+    <div className="lg:border-r5-border lg:bg-r5-surface lg:overflow-hidden lg:rounded-[16px] lg:border">
+      <div className="grid grid-cols-1 gap-12 lg:grid-cols-[1fr_380px] lg:gap-0">
         {/* Reader page */}
-        <div className="border-r5-border flex flex-col justify-between border-b p-6 sm:p-10 lg:border-r lg:border-b-0 lg:p-12">
+        <div className="border-r5-border bg-r5-surface relative isolate mt-2 mr-3 ml-4 flex flex-col justify-between rounded-l-[2px] rounded-r-[8px] border p-6 sm:p-10 lg:m-0 lg:rounded-none lg:border-0 lg:border-r lg:p-12">
+          <PhoneBookCover className="lg:hidden" />
           <div>
             <div className="text-r5-fg-muted flex items-center justify-between gap-4 text-[13px]">
               <span>Book IV · Meditations</span>
@@ -352,7 +378,7 @@ export function NotesHighlightsShowcase() {
         </div>
 
         {/* Notes panel */}
-        <div className="bg-r5-bg flex flex-col p-5 sm:p-6">
+        <div className="border-r5-border bg-r5-bg flex flex-col rounded-[16px] border p-5 sm:p-6 lg:rounded-none lg:border-0">
           <div className="flex items-center justify-between gap-3">
             <h3 className="text-r5-fg text-[16px] font-semibold">Notes</h3>
             <span
@@ -465,7 +491,7 @@ export function CrossDeviceShowcase() {
   return (
     <div className="relative">
       {/* Laptop card */}
-      <div className="border-r5-border bg-r5-surface rounded-[16px] border p-5 sm:p-6 lg:mr-14">
+      <div className="border-r5-nav-bg bg-r5-surface sm:border-r5-border mx-3 rounded-t-[14px] border-[7px] border-b-[10px] p-4 sm:mx-0 sm:rounded-[16px] sm:border sm:p-6 lg:mr-14">
         <div className="border-r5-border flex items-center justify-between gap-3 border-b pb-3">
           <span className="text-r5-fg inline-flex items-center gap-2 text-[14px] font-medium">
             <Laptop className="text-r5-fg-muted size-4" strokeWidth={1.75} aria-hidden="true" />
@@ -503,8 +529,18 @@ export function CrossDeviceShowcase() {
         </div>
       </div>
 
+      {/* Laptop base, phones only */}
+      <div
+        aria-hidden="true"
+        className="bg-r5-border-strong h-2.5 rounded-t-[2px] rounded-b-[10px] sm:hidden"
+      />
+
       {/* Phone frame */}
-      <div className="border-r5-border-strong bg-r5-surface shadow-r5-raised relative z-10 mt-5 w-full rounded-[28px] border p-5 sm:mt-[-32px] sm:ml-auto sm:w-[244px]">
+      <div className="border-r5-nav-bg bg-r5-surface shadow-r5-raised sm:border-r5-border-strong relative z-10 mx-auto mt-8 w-[232px] rounded-[32px] border-[7px] p-4 pt-3 sm:mt-[-32px] sm:mr-0 sm:w-[244px] sm:rounded-[28px] sm:border sm:p-5">
+        <span
+          aria-hidden="true"
+          className="bg-r5-nav-bg mx-auto mb-3 block h-1.5 w-14 rounded-full sm:hidden"
+        />
         <div className="border-r5-border flex items-center justify-between gap-2 border-b pb-3">
           <span className="text-r5-fg inline-flex items-center gap-1.5 text-[13px] font-medium">
             <Smartphone
