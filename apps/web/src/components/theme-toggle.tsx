@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { Moon, Sun } from "lucide-react";
 import { useTheme } from "next-themes";
 import { cn } from "@/lib/utils";
@@ -12,12 +13,18 @@ export function ThemeToggle({
   showLabel?: boolean;
 }) {
   const { resolvedTheme, setTheme } = useTheme();
+  // Animate only after a press, never on page load.
+  const [pressed, setPressed] = useState(false);
+  const iconMotion = pressed && "theme-icon-turn";
   const isDark = resolvedTheme === "dark";
 
   return (
     <button
       type="button"
-      onClick={() => setTheme(isDark ? "light" : "dark")}
+      onClick={() => {
+        setPressed(true);
+        setTheme(isDark ? "light" : "dark");
+      }}
       aria-label="Toggle color theme"
       title="Toggle color theme"
       className={cn(
@@ -28,8 +35,8 @@ export function ThemeToggle({
         className,
       )}
     >
-      <Sun className="hidden size-4 dark:block" strokeWidth={1.75} aria-hidden="true" />
-      <Moon className="block size-4 dark:hidden" strokeWidth={1.75} aria-hidden="true" />
+      <Sun className={cn("hidden size-4 dark:block", iconMotion)} strokeWidth={1.75} aria-hidden="true" />
+      <Moon className={cn("block size-4 dark:hidden", iconMotion)} strokeWidth={1.75} aria-hidden="true" />
       {showLabel ? (
         <span aria-hidden="true">
           <span className="dark:hidden">Dark</span>

@@ -1470,6 +1470,31 @@ Format:
 
 ---
 
+## D115 — Landing page: colour bands and one-time animations
+
+- **Status:** approved by human, 2026-12-25 (option A, all animations, micro-animations, webhooks removed)
+- **Sections:** full-width bands alternate between plain, soft grey and light ink-blue; the closing call to action is a solid ink-blue band.
+- **Animations:** each illustration plays once when it scrolls into view, telling what that feature does. No loops, no scroll hijacking, no new library. Reduced motion shows the finished page.
+- **Micro-interactions (approved 2026-12-25, all seven):** the top menu marks the current section; the hero highlight and its note answer each other; four highlight colours can be tried; the heatmap shows a day label; "Jump there" slides to the page; switching a book on puts its cover on a mini public shelf; the sun and moon turn when the theme changes (everywhere the button appears). Hover effects that carry information also work by tap.
+- **Exception:** landing animations may run about 200–900ms. The app and reader keep the 150–180ms rule.
+- **Webhooks:** no longer mentioned on the landing page. The feature stays in Settings.
+- **Why:** the owner found the page read as one long sheet with no clear sections.
+
+---
+
+## D116 — One realistic open book for auth and landing
+
+- **Status:** requested by human, 2026-12-25 ("make them more realistic", on phone, tablet and laptop)
+- **Look:** cloth cover, visible page stack, warm paper that curves into the fold, shading at the fold and a silk ribbon that hangs out below. No even border or large rounded corners, which read as a tablet.
+- **Layout:** laptop and tablet show both pages. Phones show the right page, and the left page runs off the screen edge.
+- **Where:** sign-in, sign-up, the landing hero, and the Notes section below 1024px. All use `components/open-book`.
+- **Hero text:** continuous wording from Middlemarch, chapter 20 (public domain). The progress bar sits under the book, not on the page.
+- **Dark mode:** the page around it is dark, but the book stays cream paper in dim light with dark ink, a navy cover and a navy ribbon. The owner found the dark-paper version not good.
+- **Auth fits the screen:** the sign-in and sign-up book is compact so it shows without scrolling on common laptop and phone windows; tall windows (768px wide and 920px high or more) get the roomier spacing.
+- **Replaces:** the short ribbon at the top of the page and the plain white pages in `DESIGN_PLAN.md` section 4.1. Still no page-flip, tilted 3D or paper grain.
+
+---
+
 ## Pending decisions (not locked)
 
 Reader implementation authorization (2026-12-10, D105): the owner supplied `Downloads/reader.html`, requested its implementation, and then requested completion and corrections. Adopt its compact reader chrome, single auxiliary panel, restrained annotation rows, display controls, current/furthest progress footer, and mobile reader tools. Keep real PDF.js/epub.js rendering, existing API contracts and Read/Skim semantics. The reference's demo controls, invented book content, and simulated saves are excluded from production. Fit width/page is included in this approved reader slice. No commit or deployment requested.

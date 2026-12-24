@@ -1,0 +1,219 @@
+/*
+ * One drawn open book, shared by the auth pages and the landing page (D116).
+ *
+ * --spine   where the fold is, measured from the left of the content
+ * --page    width of the left page
+ * --curve   how far the paper dips into the fold
+ */
+.open-book {
+  --spine: 0px;
+  --page: 100%;
+  --curve: 13px;
+  --left-leaf: 0.8px;
+  --right-leaf: 1.5px;
+  --drop: 1.5px;
+  --paper: color-mix(in srgb, var(--color-r5-page-sepia, #f5ecd9) 34%, var(--color-r5-surface));
+  --paper-edge: color-mix(in srgb, var(--paper) 72%, #8a7a60);
+  --cloth: color-mix(in srgb, var(--color-r5-accent) 42%, var(--color-r5-nav-bg));
+  --shade: 45 34 20;
+  --shade-strength: 1;
+
+  position: relative;
+  isolation: isolate;
+}
+
+/*
+ * Dark mode: the room is dark, the paper is not. The book is cream paper in dim light with dark
+ * ink, so everything printed on it uses these colours instead of the dark theme ones.
+ */
+.dark :is(.open-book:not(.ob-below-lg), .ob-note) {
+  --color-r5-bg: #c6bca8;
+  --color-r5-surface: #e8e0d1;
+  --color-r5-raised: #e8e0d1;
+  --color-r5-muted: #c9bfad;
+  --color-r5-border: #b3a994;
+  --color-r5-border-strong: #958b77;
+  --color-r5-fg: #1d1a16;
+  --color-r5-fg-muted: #4b463e;
+  --color-r5-fg-subtle: #655f54;
+  --color-r5-accent: #2a40a6;
+  --color-r5-accent-hover: #22358c;
+  --color-r5-on-accent: #ffffff;
+  --color-r5-accent-soft: #c3c6d6;
+  --color-r5-accent-ink: #22358c;
+  --color-r5-danger: #96241c;
+  --color-r5-danger-soft: #e2c4b6;
+  --color-r5-focus: rgb(42 64 166 / 45%);
+  --color-r5-hl-yellow: rgb(240 178 22 / 46%);
+  --color-r5-hl-green: rgb(62 160 104 / 40%);
+  --color-r5-hl-blue: rgb(70 130 230 / 36%);
+  --color-r5-hl-pink: rgb(222 84 140 / 36%);
+  --paper: #d8cfbe;
+  --paper-edge: #a99f8a;
+  --cloth: #1f2b63;
+  --shade-strength: 1.25;
+
+  color: var(--color-r5-fg);
+  color-scheme: light;
+}
+/* Same colours, for the Notes page that is only drawn as a book below 1024px. Keep both in step. */
+@media (width < 64rem) {
+  .dark .ob-below-lg {
+    --color-r5-bg: #c6bca8;
+    --color-r5-surface: #e8e0d1;
+    --color-r5-raised: #e8e0d1;
+    --color-r5-muted: #c9bfad;
+    --color-r5-border: #b3a994;
+    --color-r5-border-strong: #958b77;
+    --color-r5-fg: #1d1a16;
+    --color-r5-fg-muted: #4b463e;
+    --color-r5-fg-subtle: #655f54;
+    --color-r5-accent: #2a40a6;
+    --color-r5-accent-hover: #22358c;
+    --color-r5-on-accent: #ffffff;
+    --color-r5-accent-soft: #c3c6d6;
+    --color-r5-accent-ink: #22358c;
+    --color-r5-danger: #96241c;
+    --color-r5-danger-soft: #e2c4b6;
+    --color-r5-focus: rgb(42 64 166 / 45%);
+    --color-r5-hl-yellow: rgb(240 178 22 / 46%);
+    --color-r5-hl-green: rgb(62 160 104 / 40%);
+    --color-r5-hl-blue: rgb(70 130 230 / 36%);
+    --color-r5-hl-pink: rgb(222 84 140 / 36%);
+    --paper: #d8cfbe;
+    --paper-edge: #a99f8a;
+    --cloth: #1f2b63;
+    --shade-strength: 1.25;
+
+    color: var(--color-r5-fg);
+    color-scheme: light;
+  }
+}
+
+@media (width >= 40rem) {
+  .ob-spread-sm {
+    --spine: 50%;
+    --page: 50%;
+    --curve: 18px;
+    --left-leaf: 1.2px;
+    --right-leaf: 1.9px;
+    --drop: 2px;
+  }
+}
+@media (width >= 48rem) {
+  .ob-spread-md {
+    --spine: 50%;
+    --page: 50%;
+    --curve: 22px;
+    --left-leaf: 1.7px;
+    --right-leaf: 1.9px;
+    --drop: 2px;
+  }
+}
+
+.ob-stage {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+
+/* Cloth cover: small square-ish corners, a rounded spine in the middle, a shadow on the table. */
+.ob-board {
+  position: absolute;
+  top: calc(var(--curve) * -1 - 3px);
+  right: calc(var(--right-leaf) * -5 - 6px);
+  bottom: calc(var(--curve) * -1 - var(--drop) * 5 - 5px);
+  left: calc(var(--spine) - var(--page) - var(--left-leaf) * 5 - 6px);
+  border-radius: 4px 5px 6px 4px;
+  background:
+    linear-gradient(rgb(255 255 255 / 14%), transparent 3px),
+    linear-gradient(transparent calc(100% - 4px), rgb(0 0 0 / 28%)), var(--cloth);
+  box-shadow:
+    0 2px 3px rgb(23 23 26 / 24%),
+    0 14px 22px -10px rgb(23 23 26 / 34%),
+    0 38px 56px -26px rgb(23 23 26 / 38%);
+}
+.dark .ob-board {
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 9%),
+    0 2px 4px rgb(0 0 0 / 60%),
+    0 30px 60px -18px rgb(0 0 0 / 85%);
+}
+
+.ob-stack {
+  position: absolute;
+  inset-block: 0;
+}
+.ob-stack-right {
+  right: 0;
+  left: var(--spine);
+  --leaf: var(--right-leaf);
+}
+/* Drawn as a right page and mirrored. */
+.ob-stack-left {
+  right: calc(100% - var(--spine));
+  width: var(--page);
+  transform: scaleX(-1);
+  --leaf: var(--left-leaf);
+}
+
+/* A sheet whose top and bottom edges follow the same curve: down into the fold, then nearly flat. */
+.ob-leaf {
+  --top: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 10' preserveAspectRatio='none'%3E%3Cpath d='M0 10C2.5 5 9 .4 27 .2 52 0 80 1.6 100 3.4V10Z'/%3E%3C/svg%3E");
+  --bottom: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 10' preserveAspectRatio='none'%3E%3Cpath d='M0 0V10C2.5 5 9 .4 27 .2 52 0 80 1.6 100 3.4V0Z'/%3E%3C/svg%3E");
+  position: absolute;
+  inset: calc(var(--curve) * -1) 0;
+  mask:
+    var(--top) top / 100% var(--curve) no-repeat,
+    var(--bottom) bottom / 100% var(--curve) no-repeat,
+    linear-gradient(#000 0 0) center / 100% calc(100% - var(--curve) * 2 + 1px) no-repeat;
+}
+
+/* Sheets underneath: each a little further out and down, alternating light and shaded. */
+.ob-leaf-edge {
+  right: calc(var(--n) * var(--leaf) * -1);
+  transform: translateY(calc(var(--n) * var(--drop)));
+  background: var(--paper-edge);
+}
+.ob-leaf-edge:nth-child(even) {
+  background: var(--paper);
+}
+
+/* The sheet you read: dark in the fold, a soft highlight where the paper bulges, dim at the edge. */
+.ob-leaf-top {
+  background:
+    linear-gradient(
+      90deg,
+      rgb(var(--shade) / calc(34% * var(--shade-strength))) 0,
+      rgb(var(--shade) / calc(17% * var(--shade-strength))) 9px,
+      rgb(var(--shade) / calc(8% * var(--shade-strength))) 24px,
+      rgb(var(--shade) / calc(3% * var(--shade-strength))) 52px,
+      transparent 92px,
+      transparent 72%,
+      rgb(var(--shade) / calc(5% * var(--shade-strength))) 100%
+    ),
+    var(--paper);
+}
+
+/*
+ * Silk ribbon: over the top of the fold, down beside it in the shade, out below the cover. The
+ * shape is stretched to the page height, so the bends stay gentle at any size.
+ */
+.ob-ribbon {
+  position: absolute;
+  top: calc(var(--curve) * -0.9);
+  bottom: calc(var(--curve) * -1 - 32px);
+  left: calc(var(--spine) + 1px);
+  width: 22px;
+  filter: drop-shadow(1px 1px 1px rgb(23 23 26 / 30%));
+}
+.ob-ribbon > span {
+  --ribbon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 100' preserveAspectRatio='none'%3E%3Cpath d='M2 0C3 14 9 30 8 52S3 82 7 100L11 98.6 15 100C11 84 15 72 16 52S10 14 9 0Z'/%3E%3C/svg%3E");
+  display: block;
+  height: 100%;
+  background:
+    linear-gradient(90deg, rgb(0 0 0 / 42%), rgb(0 0 0 / 8%) 55%, rgb(255 255 255 / 12%) 80%),
+    var(--color-r5-accent);
+  mask: var(--ribbon) 0 0 / 100% 100% no-repeat;
+}

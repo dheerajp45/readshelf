@@ -1,114 +1,15 @@
 .auth-book-shell {
-  position: relative;
-  isolation: isolate;
   width: 100%;
   max-width: 420px;
-}
-
-/* Decorative hardcover shell behind the auth book (R5AuthBook). */
-.auth-book-backdrop {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-}
-
-.auth-book-board {
-  position: absolute;
-  top: -7px;
-  right: -7px;
-  bottom: -10px;
-  left: -10px;
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--color-r5-accent) 24%, var(--color-r5-nav-bg));
-  box-shadow: 0 22px 48px -18px rgb(23 23 26 / 26%);
-}
-
-.dark .auth-book-board {
-  box-shadow:
-    inset 0 0 0 1px color-mix(in srgb, var(--color-r5-accent) 22%, var(--color-r5-nav-edge)),
-    0 28px 64px -18px rgb(0 0 0 / 72%);
-}
-
-.auth-book-edge {
-  position: absolute;
-  border: 1px solid var(--color-r5-border-strong);
-  border-radius: 10px;
-  background: var(--color-r5-surface);
-}
-
-.auth-book-edge-1 {
-  top: 3px;
-  right: -4px;
-  bottom: -4px;
-  left: -4px;
-}
-
-.auth-book-edge-2 {
-  top: 6px;
-  right: -2px;
-  bottom: -7px;
-  left: -7px;
+  /* Room for a sliver of the left page before the screen edge. */
+  margin-left: 8px;
 }
 
 .auth-book {
   position: relative;
   display: grid;
   width: 100%;
-  border: 1px solid var(--color-r5-border);
-  border-radius: 10px;
-  background: var(--color-r5-surface);
   color: var(--color-r5-fg);
-  overflow: hidden;
-}
-
-/* Mobile single-page spine (3px) and gutter (20px) on the left edge. */
-.auth-book-spine {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  width: 3px;
-  background: color-mix(in srgb, var(--color-r5-fg) 14%, transparent);
-  pointer-events: none;
-  z-index: 0;
-}
-
-.auth-book-gutter {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  width: 20px;
-  background: linear-gradient(
-    90deg,
-    rgb(23 23 26 / 8%) 0%,
-    rgb(23 23 26 / 3%) 45%,
-    transparent 100%
-  );
-  pointer-events: none;
-  z-index: 0;
-}
-
-.dark .auth-book-gutter {
-  background: linear-gradient(
-    90deg,
-    rgb(0 0 0 / 38%) 0%,
-    rgb(0 0 0 / 16%) 45%,
-    transparent 100%
-  );
-}
-
-.auth-ribbon {
-  position: absolute;
-  z-index: 2;
-  top: -1px;
-  right: 28px;
-  width: 20px;
-  height: 44px;
-  background: var(--color-r5-accent);
-  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 78%, 0 100%);
-  pointer-events: none;
 }
 
 .auth-leftPage {
@@ -123,7 +24,7 @@
   display: flex;
   min-width: 0;
   flex-direction: column;
-  padding: 40px 28px 24px 36px;
+  padding: 12px 24px 2px 36px;
 }
 
 .auth-formContent {
@@ -136,100 +37,20 @@
   display: none;
 }
 
-.auth-folio-mobile {
-  display: block;
-  margin-top: 16px;
-  text-align: right;
-  font-family: var(--font-r5-mono);
-  font-size: 12px;
-  color: var(--color-r5-fg-muted);
-}
-
 @media (min-width: 768px) {
   .auth-book-shell {
-    max-width: 960px;
-  }
-
-  .auth-book-board {
-    top: -11px;
-    right: -19px;
-    bottom: -18px;
-    left: -19px;
-    border-radius: 12px;
-  }
-
-  .auth-book-edge-1 {
-    top: 3px;
-    right: -6px;
-    bottom: -6px;
-    left: -6px;
-  }
-
-  .auth-book-edge-2 {
-    top: 6px;
-    right: -12px;
-    bottom: -11px;
-    left: -12px;
+    max-width: 900px;
+    margin-left: 0;
   }
 
   .auth-book {
-    min-height: 600px;
+    min-height: min(560px, calc(100dvh - 144px));
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  }
-
-  .auth-book-spine {
-    left: 50%;
-    width: 36px;
-    transform: translateX(-50%);
-    background: linear-gradient(
-      90deg,
-      transparent 0%,
-      rgb(23 23 26 / 5%) 44%,
-      rgb(23 23 26 / 10%) 50%,
-      rgb(23 23 26 / 5%) 56%,
-      transparent 100%
-    );
-  }
-
-  .dark .auth-book-spine {
-    background: linear-gradient(
-      90deg,
-      transparent 0%,
-      rgb(0 0 0 / 28%) 44%,
-      rgb(0 0 0 / 52%) 50%,
-      rgb(0 0 0 / 28%) 56%,
-      transparent 100%
-    );
-  }
-
-  .auth-book-gutter {
-    left: 50%;
-    width: 88px;
-    transform: translateX(-50%);
-    background: linear-gradient(
-      90deg,
-      transparent 0%,
-      rgb(23 23 26 / 3%) 30%,
-      rgb(23 23 26 / 6%) 50%,
-      rgb(23 23 26 / 3%) 70%,
-      transparent 100%
-    );
-  }
-
-  .dark .auth-book-gutter {
-    background: linear-gradient(
-      90deg,
-      transparent 0%,
-      rgb(0 0 0 / 16%) 30%,
-      rgb(0 0 0 / 32%) 50%,
-      rgb(0 0 0 / 16%) 70%,
-      transparent 100%
-    );
   }
 
   .auth-leftPage,
   .auth-rightPage {
-    padding: 48px 36px 24px;
+    padding: 14px 36px 2px;
   }
 
   .auth-leftPage {
@@ -237,13 +58,9 @@
     flex-direction: column;
   }
 
-  .auth-folio-mobile {
-    display: none;
-  }
-
   .auth-folio-desktop {
     display: block;
-    margin-top: 20px;
+    margin-top: 10px;
     text-align: center;
     font-family: var(--font-r5-mono);
     font-size: 12px;
@@ -254,16 +71,54 @@
 @media (min-width: 1024px) {
   .auth-leftPage,
   .auth-rightPage {
-    padding-inline: 48px;
+    padding-inline: 42px;
+  }
+}
+
+/* Same query as the `roomy` variant. */
+@media (min-width: 768px) and (min-height: 920px) {
+  .auth-book-shell {
+    max-width: 960px;
   }
 
-  .auth-ribbon {
-    right: 48px;
+  .auth-book {
+    min-height: 600px;
+  }
+
+  .auth-leftPage,
+  .auth-rightPage {
+    padding-block: 40px 20px;
+  }
+
+  .auth-folio-desktop {
+    margin-top: 20px;
   }
 }
 
 @media (max-width: 359px) {
   .auth-rightPage {
     padding-inline: 28px 20px;
+  }
+}
+
+/* Short laptop windows: slightly lower controls and no page numbers. */
+@media (min-width: 768px) and (max-height: 719px) {
+  .auth-formContent :is([data-slot="input"], [data-slot="button"]) {
+    height: 36px;
+  }
+
+  .auth-folio-desktop {
+    display: none;
+  }
+
+  .auth-leftPage,
+  .auth-rightPage {
+    padding-block: 8px;
+  }
+}
+
+@media (max-width: 767px) and (max-height: 719px) {
+  .auth-subtitle {
+    display: none;
   }
 }

@@ -1,0 +1,232 @@
+/* Landing page only (D115): section bands and one-time animations. */
+
+.landing {
+  --landing-close: var(--color-r5-accent);
+  --landing-on-close: var(--color-r5-on-accent);
+}
+
+/* The dark accent is a pale blue; a full band of it would glare. */
+.dark .landing {
+  --landing-close: color-mix(in srgb, var(--color-r5-accent) 36%, var(--color-r5-bg));
+  --landing-on-close: var(--color-r5-fg);
+}
+
+/* Drawn as a gradient so its width can be swept like a real highlighter, line after line. */
+.lm-highlight {
+  background: linear-gradient(var(--hl), var(--hl)) no-repeat 0 0 / 100% 100%;
+}
+
+/* The bookmark-blue line under the section you are in. */
+.lm-nav-link::after {
+  content: "";
+  position: absolute;
+  inset: auto 12px 2px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--color-r5-accent);
+  transform: scaleX(0);
+}
+.lm-nav-link[aria-current]::after {
+  transform: none;
+}
+
+.lm-link-mark[data-linked="true"] {
+  background-color: color-mix(in srgb, var(--color-r5-dot-yellow) 45%, transparent);
+}
+.lm-hero-note[data-linked="true"] {
+  transform: translateY(-8px);
+}
+
+/* A place on the mini public shelf. It closes up when its book goes private. */
+.lm-slot {
+  width: 0;
+  overflow: hidden;
+  opacity: 0;
+  transform: translateY(10px);
+}
+.lm-slot[data-shown="true"] {
+  width: 74px;
+  opacity: 1;
+  transform: none;
+}
+/*
+ * Keyframes only say where things start. They end at the element's own styles, so interactive
+ * parts (switches, tabs, progress) keep working normally afterwards.
+ */
+@keyframes lm-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+@keyframes lm-from-right {
+  from {
+    opacity: 0;
+    transform: translateX(28px);
+  }
+}
+@keyframes lm-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes lm-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.85);
+  }
+}
+@keyframes lm-drop {
+  from {
+    transform: translateY(-100%);
+  }
+}
+@keyframes lm-fill {
+  from {
+    transform: translateX(-100%);
+  }
+}
+@keyframes lm-sweep {
+  from {
+    background-size: 0% 100%;
+  }
+}
+@keyframes lm-knob {
+  from {
+    translate: 0;
+  }
+}
+@keyframes lm-switch {
+  from {
+    background-color: var(--color-r5-border-strong);
+  }
+}
+
+@media screen and (prefers-reduced-motion: no-preference) {
+  .landing {
+    --lm-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  /* Hero: plays on load. */
+  .lm-hero-book {
+    animation: lm-rise 700ms var(--lm-ease) backwards;
+  }
+  .lm-hero-ribbon {
+    animation: auth-ribbon-settle 700ms var(--lm-ease) 550ms backwards;
+  }
+  .lm-hero-note {
+    animation: lm-rise 600ms var(--lm-ease) 750ms backwards;
+  }
+
+  /* Everything else waits, paused on its first frame, until PlayOnView sets "play". */
+  [data-motion] .lm-rise {
+    animation: lm-rise 550ms var(--lm-ease) var(--d, 0ms) backwards;
+  }
+  [data-motion] .lm-from-right {
+    animation: lm-from-right 700ms var(--lm-ease) var(--d, 0ms) backwards;
+  }
+  [data-motion] .lm-fade {
+    animation: lm-fade 420ms ease-out var(--d, 0ms) backwards;
+  }
+  [data-motion] .lm-pop {
+    animation: lm-pop 320ms var(--lm-ease) var(--d, 0ms) backwards;
+  }
+  [data-motion] .lm-drop {
+    animation: lm-drop 600ms var(--lm-ease) var(--d, 0ms) backwards;
+  }
+  [data-motion] .lm-fill [data-slot="progress-indicator"] {
+    animation: lm-fill 900ms var(--lm-ease) var(--d, 0ms) backwards;
+  }
+  [data-motion] .lm-highlight {
+    animation: lm-sweep 900ms cubic-bezier(0.45, 0, 0.4, 1) 250ms backwards;
+  }
+  [data-motion] .lm-switch[aria-checked="true"] {
+    animation: lm-switch 220ms ease-out var(--d, 0ms) backwards;
+  }
+  [data-motion] .lm-switch[aria-checked="true"] > span {
+    animation: lm-knob 220ms var(--lm-ease) var(--d, 0ms) backwards;
+  }
+  [data-motion="armed"] *,
+  [data-motion="armed"] .lm-switch > span {
+    animation-play-state: paused !important;
+  }
+
+  /* Micro-animations: answers to a hover, press or change. */
+  .lm-swap {
+    animation: lm-fade 180ms ease-out;
+  }
+  /* Same value with and without data-motion, so removing it never replays the sweep. */
+  .lm-highlight.lm-resweep,
+  [data-motion] .lm-highlight.lm-resweep {
+    animation: lm-sweep 700ms cubic-bezier(0.45, 0, 0.4, 1);
+  }
+  .lm-nav-link::after {
+    transition: transform 200ms var(--lm-ease);
+  }
+  .lm-link-mark {
+    transition: background-color 180ms;
+  }
+  .lm-hero-note {
+    transition: transform 220ms var(--lm-ease);
+  }
+  .lm-track {
+    transition: translate 450ms var(--lm-ease);
+  }
+  .lm-slot {
+    transition:
+      width 260ms var(--lm-ease),
+      opacity 200ms,
+      transform 260ms var(--lm-ease);
+  }
+  .lm-swatch {
+    transition:
+      transform 150ms,
+      box-shadow 150ms;
+  }
+  button:active > .lm-swatch {
+    transform: scale(0.85);
+  }
+  .landing [data-slot="button"] {
+    transition:
+      color 150ms,
+      background-color 150ms,
+      border-color 150ms,
+      transform 150ms;
+  }
+  .landing [data-slot="button"]:active {
+    transform: translateY(1px);
+  }
+  .lm-nudge svg {
+    transition: transform 180ms var(--lm-ease);
+  }
+  .lm-cover {
+    transition: transform 180ms var(--lm-ease);
+  }
+  .lm-ribbon-pull {
+    transform-origin: top;
+    transition: transform 180ms var(--lm-ease);
+  }
+  @media (hover: hover) {
+    .lm-nudge:hover svg {
+      transform: translateY(3px);
+    }
+    .lm-book:hover .lm-cover {
+      transform: translateY(-4px);
+    }
+    .lm-hero-book:hover .lm-ribbon-pull {
+      transform: scaleY(1.02);
+    }
+  }
+}
+
+/* On phones the note and the phone scroll in on their own, so they don't wait for a neighbour. */
+@media (width < 64rem) {
+  .lm-solo-lg {
+    --d: 0ms !important;
+  }
+}
+@media (width < 40rem) {
+  .lm-solo-sm {
+    --d: 0ms !important;
+  }
+}

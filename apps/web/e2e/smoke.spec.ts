@@ -9,6 +9,66 @@ test.describe("public smoke", () => {
     await expect(page.getByRole("link", { name: "Readshelf" }).first()).toBeVisible();
   });
 
+  test("landing blocks below the screen play once when reached", async ({ page }) => {
+    await page.goto("/");
+    const armed = page.locator('[data-motion="armed"]');
+    await expect.poll(() => armed.count()).toBeGreaterThan(4);
+    for (const id of ["reading", "notes", "across-devices", "private", "analytics"]) {
+      await page.locator(`#${id}`).scrollIntoViewIfNeeded();
+      const blocks = page.locator(`#${id} [data-motion="armed"]`);
+      await page.locator(`#${id}`).evaluate((el) => el.scrollIntoView({ block: "end" }));
+      await expect(blocks).toHaveCount(0);
+    }
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    await expect(page.locator("[data-motion]")).toHaveCount(0);
+
+    const toggle = page.getByRole("switch", { name: /Piranesi/ });
+    await toggle.click();
+    await expect(toggle).not.toBeChecked();
+    await expect(page.getByText("2 of 13 books shown")).toBeVisible();
+  });
+
+  test("landing previews answer hover, tap and clicks", async ({ page }) => {
+    await page.goto("/");
+    const nav = page.getByRole("navigation", { name: "On this page" });
+    await nav.getByRole("link", { name: "Notes" }).click();
+    await expect(nav.locator("[aria-current]")).toHaveText("Notes");
+
+    const pink = page.getByRole("button", { name: "Pink" });
+    await pink.click();
+    await expect(pink).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator("#notes mark")).toHaveCSS("background-image", /249, 168, 212/);
+
+    await page.getByRole("button", { name: "Jump there" }).click();
+    await expect(page.getByText("Moved to p. 195 from your phone.")).toBeVisible();
+
+    await page.getByRole("switch", { name: /Distributed/ }).click();
+    await expect(page.locator('.lm-slot[data-shown="true"]')).toHaveCount(4);
+
+    const heatmap = page.locator("#analytics [role=img] > .grid-flow-col");
+    await heatmap.scrollIntoViewIfNeeded();
+    const box = await heatmap.boundingBox();
+    if (!box) {
+      throw new Error("heatmap has no box");
+    }
+    await heatmap.hover({ position: { x: box.width - 5, y: box.height - 5 } });
+    await expect(page.getByText("Today · 42 min")).toBeVisible();
+  });
+
+  test("landing shows the finished page with reduced motion", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/");
+    await expect(page.getByText("Notes and highlights", { exact: true })).toBeAttached();
+    const allVisible = await page.evaluate(
+      () =>
+        document.querySelectorAll(".lm-rise").length > 0 &&
+        [...document.querySelectorAll(".landing [class*='lm-']:not([data-shown='false'])")].every(
+          (el) => getComputedStyle(el).opacity === "1",
+        ),
+    );
+    expect(allVisible).toBe(true);
+  });
+
   test("sign-in page loads", async ({ page }) => {
     await page.goto("/sign-in");
     await expect(page.getByRole("heading", { name: "Open your shelf" })).toBeVisible();

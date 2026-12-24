@@ -5,16 +5,14 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import {
+  BookOpen,
   ChartNoAxesCombined,
   Home,
   LibraryBig,
   LogOut,
-  Monitor,
-  Moon,
+  MonitorSmartphone,
   Settings,
-  Sun,
 } from "lucide-react";
-import { useTheme } from "next-themes";
 import {
   SectionSearch,
   SectionSearchProvider,
@@ -28,8 +26,6 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
@@ -230,7 +226,6 @@ function UserMenu() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const { data: session } = useSession();
-  const { theme, setTheme } = useTheme();
 
   async function handleSignOut() {
     await authClient.signOut();
@@ -266,24 +261,30 @@ function UserMenu() {
         sideOffset={8}
         className="w-56"
       >
+        <DropdownMenuLabel className="min-w-0">
+          <span className="block truncate text-[14px] font-medium text-r5-fg">
+            {session.user.name || "Your account"}
+          </span>
+          <span className="block truncate text-[13px] font-normal text-r5-fg-muted">
+            {session.user.email}
+          </span>
+        </DropdownMenuLabel>
+        <DropdownMenuSeparator />
         <DropdownMenuItem asChild>
           <Link href="/settings">
             <Settings strokeWidth={1.75} /> Account settings
           </Link>
         </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuLabel>Theme</DropdownMenuLabel>
-        <DropdownMenuRadioGroup value={theme ?? "system"} onValueChange={setTheme}>
-          <DropdownMenuRadioItem value="light">
-            <Sun strokeWidth={1.75} /> Light
-          </DropdownMenuRadioItem>
-          <DropdownMenuRadioItem value="dark">
-            <Moon strokeWidth={1.75} /> Dark
-          </DropdownMenuRadioItem>
-          <DropdownMenuRadioItem value="system">
-            <Monitor strokeWidth={1.75} /> Match system
-          </DropdownMenuRadioItem>
-        </DropdownMenuRadioGroup>
+        <DropdownMenuItem asChild>
+          <Link href="/settings/reading">
+            <BookOpen strokeWidth={1.75} /> Reading settings
+          </Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild>
+          <Link href="/settings/devices">
+            <MonitorSmartphone strokeWidth={1.75} /> Your devices
+          </Link>
+        </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={handleSignOut}>
           <LogOut strokeWidth={1.75} /> Sign out

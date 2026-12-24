@@ -170,6 +170,8 @@ for key mobile controls. Do not fix heights in ways that clip translated text, v
 
 ### 4.1 Composition and visual hierarchy
 
+> The paper, edges, cover and ribbon described here are superseded by D116.
+
 The full screen is a quiet surface holding one open book. At desktop size, use an approximately
 960px-wide spread with two equal pages. The whole book should be recognizable before reading the copy.
 Use a shared wrapper and a center seam: the pages must touch at the binding, with no card gap.

@@ -3,6 +3,8 @@
 @import "shadcn/tailwind.css";
 
 @custom-variant dark (&:is(.dark *));
+/* Tall tablet and desktop windows. The auth book is compact everywhere else so it fits unscrolled. */
+@custom-variant roomy (@media (width >= 48rem) and (height >= 920px));
 
 /*
  * Design tokens — Round 5 (.agents/round5-specs/tokens.md).
@@ -282,13 +284,23 @@
 
 @keyframes auth-ribbon-settle {
   from {
-    opacity: 0;
-    transform: translateY(-6px);
+    clip-path: inset(0 0 100% 0);
   }
   to {
-    opacity: 1;
-    transform: translateY(0);
+    clip-path: inset(0 -4px -4px);
   }
+}
+
+/* Restarts each time the sun or moon is shown, because the other one is display: none. */
+@keyframes theme-icon-turn {
+  from {
+    opacity: 0;
+    transform: rotate(-90deg) scale(0.5);
+  }
+}
+
+.theme-icon-turn {
+  animation: theme-icon-turn var(--duration-r5-base) var(--ease-r5);
 }
 
 .auth-book-enter {
@@ -296,7 +308,7 @@
 }
 
 .auth-ribbon-enter {
-  animation: auth-ribbon-settle 200ms var(--ease-quiet) 120ms both;
+  animation: auth-ribbon-settle 420ms var(--ease-quiet) 160ms backwards;
 }
 
 @media (prefers-reduced-motion: reduce) {

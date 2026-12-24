@@ -343,6 +343,26 @@ test("Upload validation, pending lock, success and failure", async ({
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
+test("Account menu has shortcuts and leaves the theme to the top-bar icon", async ({
+  page,
+  context,
+}) => {
+  await mockLibrary(context);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/library");
+  await page.getByRole("button", { name: "Account menu" }).click();
+  const menu = page.getByRole("menu");
+  await expect(menu.getByRole("menuitem")).toHaveText([
+    "Account settings",
+    "Reading settings",
+    "Your devices",
+    "Sign out",
+  ]);
+  await expect(menu.getByRole("menuitemradio")).toHaveCount(0);
+  await menu.getByRole("menuitem", { name: "Reading settings" }).click();
+  await expect(page).toHaveURL(/\/settings#settings-reading$/);
+});
+
 test("One section search: shortcut, URL, Escape, hand-off from Home and saved sort", async ({
   page,
   context,

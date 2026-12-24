@@ -79,7 +79,7 @@ Neutral paper/ink surfaces with one ink-blue accent. Each token is a CSS variabl
 - Errors say what happened and what to do next; never "Oops"
 - Landing hero: asymmetric split — copy + one primary + one secondary action on one side, a product preview on the other
 - One "rich moment" per screen at most (e.g. the typographic book covers)
-- Motion: 150–180ms (`--duration-r5-fast`/`--duration-r5-base`) on color/opacity/transform with `--ease-r5`; respect `prefers-reduced-motion`
+- Motion: 150–180ms (`--duration-r5-fast`/`--duration-r5-base`) on color/opacity/transform with `--ease-r5`; respect `prefers-reduced-motion`. Landing page only: one-time scroll-in animations may be longer (D115)
 - Every async UI: loading, empty, and error states; buttons disable while a request is in flight (D065)
 - Accessibility: labels on inputs, visible focus rings, 4.5:1 contrast, keyboard reachable dialogs/menus
 

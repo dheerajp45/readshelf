@@ -27,12 +27,18 @@ export function LandingHeaderActions() {
   );
 }
 
-export function LandingPrimaryCta({ className }: { className?: string }) {
+export function LandingPrimaryCta({
+  className,
+  variant = "primary",
+}: {
+  className?: string;
+  variant?: "primary" | "outline";
+}) {
   const { data: session } = useSession();
   const signedIn = Boolean(session?.user);
 
   return (
-    <Button variant="primary" size="lg" className={className} asChild>
+    <Button variant={variant} size="lg" className={className} asChild>
       <Link href={signedIn ? "/library" : "/sign-up"}>
         {signedIn ? "Go to library" : "Start your shelf"}
       </Link>
@@ -47,11 +53,11 @@ export function LandingClosingSignInNote() {
   }
 
   return (
-    <p className="mt-5 text-[14px] text-r5-fg-muted">
+    <p className="mt-5 text-[14px]">
       Already have an account?{" "}
       <Link
         href="/sign-in"
-        className="inline-flex min-h-11 items-center rounded-r5-sm font-medium text-r5-accent underline-offset-4 hover:underline focus-visible:shadow-[0_0_0_3px_var(--color-r5-focus)] focus-visible:outline-none sm:min-h-0"
+        className="rounded-r5-sm inline-flex min-h-11 items-center font-medium underline underline-offset-4 hover:no-underline focus-visible:shadow-[0_0_0_3px_var(--color-r5-focus)] focus-visible:outline-none sm:min-h-0"
       >
         Sign in
       </Link>

@@ -5,11 +5,24 @@
 values here (passwords, keys, connection strings) — names and locations only.
 **Related:** `PROGRESS.md` = the exact next step · `DECISIONS.md` = why things are the way they are · `CREDITS.md` = open-source we use.
 
-_Last updated: 2026-12-24 (section search waits for hydration)_
+_Last updated: 2026-12-25 (landing bands and animations)_
 
 ---
 
 ## 1. Snapshot
+
+### Realistic open book (D116, 2026-12-25)
+
+- Sign-in, sign-up, the landing hero and the phone/tablet Notes book share one drawn book (`apps/web/src/components/open-book/`). Pure CSS with small inline SVG masks; no images. Both pages on tablet and laptop; on phones the left page runs off the screen.
+
+### Account menu (2026-12-25)
+
+- The theme choice left the desktop account menu; the top-bar icon switches light and dark, and "Match system" stays in Settings, Appearance. The menu now shows the name and email, then Account settings, Reading settings, Your devices and Sign out.
+
+### Landing page bands and animations (D115, 2026-12-25)
+
+- Each landing section is a full-width colour band (plain, soft grey, light ink-blue) and the closing call to action is a solid ink-blue band. Analytics has its own full-width layout. The Webhooks section is gone from the landing page only; the feature stays in Settings.
+- Each illustration plays once when it scrolls into view (`components/landing/landing-motion.tsx`, `landing.css`), plus small hover, press and change effects. The previews can be tried: highlight colours, heatmap day labels, page jump and a mini public shelf; the top menu marks the current section (`landing-nav.tsx`). No new library. With reduced motion or no JavaScript the finished page shows straight away.
 
 ### Offline reading upgrade (D114, 2026-12-24)
 

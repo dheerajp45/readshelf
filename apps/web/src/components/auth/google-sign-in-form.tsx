@@ -3,7 +3,7 @@
 import { useId, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { CircleAlert, LibraryBig, Loader2 } from "lucide-react";
+import { CircleAlert, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -207,7 +207,7 @@ export function GoogleSignInForm({ createAccount = false }: { createAccount?: bo
       />
       <Label
         htmlFor={dialogCheckboxId}
-        className="block cursor-pointer text-[14px] leading-[1.55] font-normal text-r5-fg"
+        className="text-r5-fg block cursor-pointer text-[14px] leading-[1.55] font-normal"
       >
         I&apos;ll only upload files I have the right to store. I agree to the{" "}
         <Link href="/terms" target="_blank" className={inlineLinkClass}>
@@ -224,29 +224,24 @@ export function GoogleSignInForm({ createAccount = false }: { createAccount?: bo
 
   return (
     <div className="auth-formContent text-left">
-      <div className="flex items-center gap-2.5 border-b border-r5-border pb-4">
-        <span
-          aria-hidden="true"
-          className="inline-flex size-6 shrink-0 items-center justify-center rounded-r5-sm bg-r5-accent text-r5-on-accent"
-        >
-          <LibraryBig className="size-3.5" strokeWidth={1.75} />
-        </span>
-        <p className="font-sans text-[15px] font-semibold tracking-[-0.01em] text-r5-fg">
-          Readshelf
-        </p>
-      </div>
-
-      <h1 className="mt-7 font-sans text-[28px] leading-[1.2] font-semibold tracking-[-0.025em] text-r5-fg">
+      <h1 className="auth-title roomy:text-[28px] text-r5-fg mt-3 font-sans text-[24px] leading-[1.2] font-semibold tracking-[-0.025em] md:mt-0">
         {createAccount ? "Start your shelf" : "Open your shelf"}
       </h1>
-      <p className="mt-1.5 text-[15px] leading-[1.5] text-r5-fg-muted">
+      <p className="auth-subtitle roomy:mt-1.5 roomy:text-[15px] text-r5-fg-muted mt-1 text-[14px] leading-[1.5]">
         {createAccount ? "A home for your books and notes." : "Pick up where you left off."}
       </p>
 
-      <form onSubmit={onEmailSubmit} className={createAccount ? "mt-6 grid gap-3.5" : "mt-6 grid gap-4"}>
+      <form
+        onSubmit={onEmailSubmit}
+        className={
+          createAccount
+            ? "roomy:mt-6 roomy:gap-3.5 mt-4 grid gap-2.5"
+            : "roomy:mt-6 roomy:gap-4 mt-4 grid gap-3"
+        }
+      >
         {createAccount ? (
-          <div className="grid gap-1.5">
-            <Label htmlFor="auth-name" className="text-[13px] font-medium text-r5-fg">
+          <div className="roomy:gap-1.5 grid gap-1">
+            <Label htmlFor="auth-name" className="text-r5-fg text-[13px] font-medium">
               Name
             </Label>
             <Input
@@ -256,13 +251,14 @@ export function GoogleSignInForm({ createAccount = false }: { createAccount?: bo
               autoComplete="name"
               maxLength={80}
               inputSize="lg"
+              className="roomy:h-11 md:h-10"
               disabled={pending !== null}
             />
           </div>
         ) : null}
 
-        <div className="grid gap-1.5">
-          <Label htmlFor="auth-email" className="text-[13px] font-medium text-r5-fg">
+        <div className="roomy:gap-1.5 grid gap-1">
+          <Label htmlFor="auth-email" className="text-r5-fg text-[13px] font-medium">
             Email
           </Label>
           <Input
@@ -272,14 +268,22 @@ export function GoogleSignInForm({ createAccount = false }: { createAccount?: bo
             autoComplete="email"
             required
             inputSize="lg"
+            className="roomy:h-11 md:h-10"
             disabled={pending !== null}
           />
         </div>
 
-        <div className="grid gap-1.5">
-          <Label htmlFor="auth-password" className="text-[13px] font-medium text-r5-fg">
-            Password
-          </Label>
+        <div className="roomy:gap-1.5 grid gap-1">
+          <div className="flex items-baseline justify-between gap-3">
+            <Label htmlFor="auth-password" className="text-r5-fg text-[13px] font-medium">
+              Password
+            </Label>
+            {createAccount ? (
+              <p id="auth-password-hint" className="text-r5-fg-muted text-[13px] leading-none">
+                At least 8 characters
+              </p>
+            ) : null}
+          </div>
           <Input
             id="auth-password"
             name="password"
@@ -289,14 +293,10 @@ export function GoogleSignInForm({ createAccount = false }: { createAccount?: bo
             minLength={8}
             maxLength={128}
             inputSize="lg"
+            className="roomy:h-11 md:h-10"
             aria-describedby={createAccount ? "auth-password-hint" : undefined}
             disabled={pending !== null}
           />
-          {createAccount ? (
-            <p id="auth-password-hint" className="text-[13px] text-r5-fg-muted">
-              At least 8 characters.
-            </p>
-          ) : null}
         </div>
 
         {createAccount ? (
@@ -316,7 +316,7 @@ export function GoogleSignInForm({ createAccount = false }: { createAccount?: bo
             />
             <Label
               htmlFor="terms"
-              className="block cursor-pointer text-[14px] leading-[1.55] font-normal text-r5-fg"
+              className="text-r5-fg roomy:text-[14px] roomy:leading-[1.55] block cursor-pointer text-[13px] leading-[1.45] font-normal"
             >
               I&apos;ll only upload files I have the right to store. I agree to the{" "}
               <Link href="/terms" target="_blank" className={inlineLinkClass}>
@@ -335,7 +335,7 @@ export function GoogleSignInForm({ createAccount = false }: { createAccount?: bo
           type="submit"
           variant="primary"
           size="lg"
-          className="mt-1 w-full"
+          className="roomy:h-11 mt-1 w-full md:h-10"
           disabled={emailBlocked}
           aria-busy={pending === "email" || undefined}
         >
@@ -358,10 +358,13 @@ export function GoogleSignInForm({ createAccount = false }: { createAccount?: bo
         ) : null}
       </form>
 
-      <div className="my-5 flex items-center gap-3 text-[13px] text-r5-fg-muted" aria-hidden="true">
-        <span className="h-px flex-1 bg-r5-border" />
+      <div
+        className="roomy:my-5 text-r5-fg-muted my-2.5 flex items-center gap-3 text-[13px]"
+        aria-hidden="true"
+      >
+        <span className="bg-r5-border h-px flex-1" />
         <span>or</span>
-        <span className="h-px flex-1 bg-r5-border" />
+        <span className="bg-r5-border h-px flex-1" />
       </div>
 
       <form onSubmit={onGoogleSubmit} className="grid gap-3">
@@ -369,7 +372,7 @@ export function GoogleSignInForm({ createAccount = false }: { createAccount?: bo
           type="submit"
           variant="outline"
           size="lg"
-          className="w-full"
+          className="roomy:h-11 w-full md:h-10"
           disabled={googleBlocked}
           aria-busy={pending === "google" || undefined}
         >
@@ -388,23 +391,27 @@ export function GoogleSignInForm({ createAccount = false }: { createAccount?: bo
         ) : null}
       </form>
 
-      <p className="mt-6 border-t border-r5-border pt-3 text-[14px] text-r5-fg-muted">
-        {createAccount ? "Already have an account? " : "New here? "}
-        <Link
-          href={`${otherRoute}?next=${encodeURIComponent(next)}`}
-          className="inline-flex min-h-11 items-center rounded-r5-sm font-medium text-r5-accent underline-offset-4 hover:underline focus-visible:shadow-[0_0_0_3px_var(--color-r5-focus)] focus-visible:outline-none"
-        >
-          {createAccount ? "Sign in" : "Create an account"}
-        </Link>
-      </p>
+      <div className="roomy:mt-6 roomy:border-t roomy:border-r5-border roomy:pt-5 mt-2 flex flex-wrap items-center justify-between gap-x-4 md:mt-4 md:gap-y-1.5">
+        <p className="text-r5-fg-muted text-[14px]">
+          {createAccount ? "Already have an account? " : "New here? "}
+          <Link
+            href={`${otherRoute}?next=${encodeURIComponent(next)}`}
+            className="rounded-r5-sm text-r5-accent inline-flex min-h-11 items-center font-medium underline-offset-4 hover:underline focus-visible:shadow-[0_0_0_3px_var(--color-r5-focus)] focus-visible:outline-none md:min-h-0"
+          >
+            {createAccount ? "Sign in" : "Create an account"}
+          </Link>
+        </p>
 
-      <div className="mt-auto flex items-center gap-6 pt-6 text-[13px] text-r5-fg-muted">
-        <Link href="/terms" className={footerLinkClass}>
-          Terms
-        </Link>
-        <Link href="/privacy" className={footerLinkClass}>
-          Privacy
-        </Link>
+        <div className={createAccount ? "max-md:hidden" : undefined}>
+          <div className="text-r5-fg-muted flex items-center gap-5 text-[13px]">
+            <Link href="/terms" className={footerLinkClass}>
+              Terms
+            </Link>
+            <Link href="/privacy" className={footerLinkClass}>
+              Privacy
+            </Link>
+          </div>
+        </div>
       </div>
 
       {isMobile ? (
@@ -438,7 +445,7 @@ export function GoogleSignInForm({ createAccount = false }: { createAccount?: bo
               </SheetDescription>
             </SheetHeader>
             <div className="px-5 py-1">
-              <div className="rounded-[10px] border border-r5-border bg-r5-bg px-4 py-3.5">
+              <div className="border-r5-border bg-r5-bg rounded-[10px] border px-4 py-3.5">
                 {consentCheckboxBlock}
               </div>
             </div>
@@ -500,7 +507,7 @@ export function GoogleSignInForm({ createAccount = false }: { createAccount?: bo
                 upload.
               </DialogDescription>
             </DialogHeader>
-            <div className="rounded-[10px] border border-r5-border bg-r5-bg px-4 py-3.5">
+            <div className="border-r5-border bg-r5-bg rounded-[10px] border px-4 py-3.5">
               {consentCheckboxBlock}
             </div>
             <DialogFooter>
@@ -539,7 +546,7 @@ function AuthErrorBanner({ message }: { message: string }) {
   return (
     <div
       role="alert"
-      className="flex items-start gap-2.5 rounded-r5-md border border-r5-danger/25 bg-r5-danger-soft px-3.5 py-2.5 text-[13px] leading-[1.45] text-r5-danger"
+      className="rounded-r5-md border-r5-danger/25 bg-r5-danger-soft text-r5-danger flex items-start gap-2.5 border px-3.5 py-2.5 text-[13px] leading-[1.45]"
     >
       <CircleAlert className="mt-0.5 size-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
       <span>{message}</span>

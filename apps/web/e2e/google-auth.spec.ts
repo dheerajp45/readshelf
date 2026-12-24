@@ -64,20 +64,40 @@ test("old password pages are removed", async ({ page }) => {
   }
 });
 
+test("Auth book fits common screens without scrolling", async ({ page }) => {
+  for (const [width, height, routes] of [
+    [1366, 625, ["sign-in", "sign-up"]],
+    [1536, 730, ["sign-in", "sign-up"]],
+    [1024, 700, ["sign-in", "sign-up"]],
+    [390, 664, ["sign-in"]],
+    [390, 740, ["sign-up"]],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    for (const route of routes) {
+      await page.goto(`/${route}`);
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      await expect
+        .poll(() => page.evaluate(() => document.documentElement.scrollHeight - innerHeight))
+        .toBeLessThanOrEqual(0);
+    }
+  }
+});
+
 for (const theme of ["light", "dark"] as const) {
   test(`Auth pages fit phones, tablets and desktop in ${theme} mode`, async ({
     page,
   }, testInfo) => {
     await page.addInitScript((value) => localStorage.setItem("theme", value), theme);
-    const surface = theme === "light" ? "rgb(255, 255, 255)" : "rgb(20, 20, 23)";
-    const fg = theme === "light" ? "rgb(23, 23, 26)" : "rgb(243, 243, 245)";
-    const accent = theme === "light" ? "rgb(52, 81, 209)" : "rgb(143, 163, 255)";
+    // In dark mode the room is dark but the book stays cream paper with dark ink (D116).
+    const surface = theme === "light" ? "rgb(255, 255, 255)" : "rgb(232, 224, 209)";
+    const fg = theme === "light" ? "rgb(23, 23, 26)" : "rgb(29, 26, 22)";
+    const accent = theme === "light" ? "rgb(52, 81, 209)" : "rgb(42, 64, 166)";
     for (const width of [375, 768, 1024, 1440]) {
       await page.setViewportSize({ width, height: 850 });
       for (const route of ["sign-in", "sign-up"]) {
         await page.goto(`/${route}`);
         await expect(page.locator("html")).toHaveClass(new RegExp(theme));
-        await expect(page.locator("[data-auth-book]")).toHaveCSS("background-color", surface);
+        await expect(page.locator("[data-auth-book]")).toBeVisible();
         await expect(page.getByRole("heading", { level: 1 })).toHaveCSS("color", fg);
         await expect(page.getByRole("region", { name: "About Readshelf" })).toBeVisible({
           visible: width >= 768,

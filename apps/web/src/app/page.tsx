@@ -1,5 +1,6 @@
+import type { ReactNode } from "react";
 import Link from "next/link";
-import { ChevronDown, Webhook, WifiOff } from "lucide-react";
+import { ChevronDown, WifiOff } from "lucide-react";
 import { Brand } from "@/components/brand";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
@@ -9,6 +10,8 @@ import {
   LandingPrimaryCta,
 } from "@/components/landing/landing-auth-actions";
 import { LandingMobileMenu } from "@/components/landing/landing-mobile-menu";
+import { LandingNav } from "@/components/landing/landing-nav";
+import { PlayOnView } from "@/components/landing/landing-motion";
 import {
   AnalyticsPreviewShowcase,
   ContinueReadingShowcase,
@@ -17,6 +20,7 @@ import {
   NotesHighlightsShowcase,
   PrivateShelfShowcase,
 } from "@/components/landing/landing-showcase";
+import "@/components/landing/landing.css";
 import { buildPageMetadata, SITE_DESCRIPTION } from "@/lib/site";
 
 export const metadata = buildPageMetadata({
@@ -26,36 +30,44 @@ export const metadata = buildPageMetadata({
   absoluteTitle: true,
 });
 
-const NAV_LINKS = [
-  { href: "#reading", label: "Reading" },
-  { href: "#notes", label: "Notes" },
-  { href: "#across-devices", label: "Across devices" },
-  { href: "#analytics", label: "Analytics" },
-] as const;
-
 const RIBBON_CLIP = "polygon(0 0, 100% 0, 100% 100%, 50% 78%, 0 100%)";
+
+const CONTAINER = "mx-auto w-full max-w-[1200px] px-5 sm:px-8 lg:px-10";
+
+const BAND_TONE = {
+  plain: "bg-r5-bg",
+  grey: "bg-r5-muted",
+  blue: "bg-r5-accent-soft",
+} as const;
+
+/** One full-width colour band per topic, so each section reads as its own block (D115). */
+function Band({
+  id,
+  tone,
+  children,
+}: {
+  id: string;
+  tone: keyof typeof BAND_TONE;
+  children: ReactNode;
+}) {
+  return (
+    <section id={id} className={`scroll-mt-[72px] overflow-x-clip ${BAND_TONE[tone]}`}>
+      <div className={`${CONTAINER} py-16 md:py-24 lg:py-[112px]`}>{children}</div>
+    </section>
+  );
+}
 
 export default function LandingPage() {
   return (
-    <div className="flex min-h-dvh flex-col bg-r5-bg text-r5-fg">
+    <div className="landing bg-r5-bg text-r5-fg flex min-h-dvh flex-col">
       {/* Signed-out header (72px, sticky-capable, solid ground) */}
-      <header className="sticky top-0 z-40 h-[72px] border-b border-r5-border bg-r5-bg">
+      <header className="border-r5-border bg-r5-bg sticky top-0 z-40 h-[72px] border-b">
         <div className="mx-auto grid h-full w-full max-w-[1200px] grid-cols-[1fr_auto] items-center gap-4 px-5 sm:px-8 lg:grid-cols-[1fr_auto_1fr] lg:px-10">
           <div className="justify-self-start">
             <Brand />
           </div>
 
-          <nav aria-label="On this page" className="hidden items-center gap-1 lg:flex">
-            {NAV_LINKS.map((link) => (
-              <a
-                key={link.href}
-                href={link.href}
-                className="inline-flex h-9 items-center rounded-r5-md px-3 text-[14px] font-medium text-r5-fg-muted transition-colors duration-150 hover:bg-r5-muted hover:text-r5-fg focus-visible:shadow-[0_0_0_3px_var(--color-r5-focus)] focus-visible:outline-none"
-              >
-                {link.label}
-              </a>
-            ))}
-          </nav>
+          <LandingNav />
 
           <div className="hidden items-center gap-2 justify-self-end sm:flex">
             <ThemeToggle />
@@ -69,11 +81,13 @@ export default function LandingPage() {
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-[1200px] flex-1 px-5 sm:px-8 lg:px-10">
+      <main className="flex-1">
         {/* Hero */}
-        <section className="grid items-center gap-12 pt-10 pb-16 sm:pt-14 sm:pb-24 lg:grid-cols-[500px_1fr] lg:gap-16 lg:pt-16 lg:pb-[112px]">
+        <section
+          className={`${CONTAINER} grid items-center gap-12 overflow-x-clip pt-10 pb-16 sm:pt-14 sm:pb-24 lg:grid-cols-[400px_1fr] lg:gap-10 lg:pt-16 lg:pb-[112px] xl:grid-cols-[460px_1fr] xl:gap-11`}
+        >
           <div>
-            <h1 className="text-[40px] leading-[1.06] font-semibold tracking-[-0.035em] text-r5-fg sm:text-[52px] lg:text-[56px] lg:leading-[1.05]">
+            <h1 className="text-r5-fg text-[40px] leading-[1.06] font-semibold tracking-[-0.035em] sm:text-[52px] lg:text-[46px] lg:leading-[1.05] xl:text-[53px]">
               <span className="block">Your books.</span>
               <span className="block">Your place.</span>
               <span className="block font-serif font-normal tracking-[-0.025em] italic">
@@ -81,7 +95,7 @@ export default function LandingPage() {
               </span>
             </h1>
 
-            <p className="mt-6 max-w-[430px] text-[17px] leading-[1.6] text-r5-fg-muted sm:text-[18px]">
+            <p className="text-r5-fg-muted mt-6 max-w-[430px] text-[17px] leading-[1.6] sm:text-[18px]">
               Keep your books, notes, and reading progress together. Pick up on another device when
               you&apos;re ready.
             </p>
@@ -89,14 +103,14 @@ export default function LandingPage() {
             <div className="mt-8 flex flex-wrap items-center gap-3">
               <LandingPrimaryCta />
               <Button variant="ghost" size="lg" asChild>
-                <a href="#reading">
+                <a href="#reading" className="lm-nudge">
                   See how it works
                   <ChevronDown className="size-4" strokeWidth={1.75} aria-hidden="true" />
                 </a>
               </Button>
             </div>
 
-            <div className="mt-10 flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-r5-border pt-5 text-[13px] text-r5-fg-muted">
+            <div className="border-r5-border text-r5-fg-muted mt-10 flex flex-wrap items-center gap-x-3 gap-y-2 border-t pt-5 text-[13px]">
               <span>PDF and EPUB</span>
               <span aria-hidden="true">·</span>
               <span>Private by default</span>
@@ -109,72 +123,59 @@ export default function LandingPage() {
         </section>
 
         {/* Continue reading */}
-        <section
-          id="reading"
-          className="scroll-mt-[72px] border-t border-r5-border py-16 md:py-24 lg:py-[112px]"
-        >
+        <Band id="reading" tone="grey">
           <div className="grid items-center gap-12 lg:grid-cols-[380px_1fr] lg:gap-16">
             <div>
-              <p className="text-[14px] font-medium text-r5-fg-muted">Continue reading</p>
-              <h2 className="mt-3 text-[32px] leading-[1.12] font-semibold tracking-[-0.03em] text-r5-fg sm:text-[40px] sm:leading-[1.1]">
+              <p className="text-r5-fg-muted text-[14px] font-medium">Continue reading</p>
+              <h2 className="text-r5-fg mt-3 text-[32px] leading-[1.12] font-semibold tracking-[-0.03em] sm:text-[40px] sm:leading-[1.1]">
                 Pick up where you stopped.
               </h2>
-              <p className="mt-4 text-[16px] leading-[1.6] text-r5-fg-muted">
-                Readshelf keeps your place in every book: the chapter, the page, how far through
-                you are. Open your library and the book you were reading is waiting at the top.
+              <p className="text-r5-fg-muted mt-4 text-[16px] leading-[1.6]">
+                Readshelf keeps your place in every book: the chapter, the page, how far through you
+                are. Open your library and the book you were reading is waiting at the top.
               </p>
-              <p className="mt-5 text-[13px] text-r5-fg-muted">
+              <p className="text-r5-fg-muted mt-5 text-[13px]">
                 PDF and EPUB, up to 50 MB a file and 250 MB in total.
               </p>
             </div>
 
             <ContinueReadingShowcase />
           </div>
-        </section>
+        </Band>
 
         {/* Notes and highlights */}
-        <section
-          id="notes"
-          className="scroll-mt-[72px] border-t border-r5-border py-16 md:py-24 lg:py-[112px]"
-        >
+        <Band id="notes" tone="plain">
           <div className="mb-10 grid items-end gap-6 lg:grid-cols-[1.15fr_0.85fr] lg:gap-12">
             <div>
-              <p className="text-[14px] font-medium text-r5-fg-muted">Notes and highlights</p>
-              <h2 className="mt-3 text-[32px] leading-[1.12] font-semibold tracking-[-0.03em] text-r5-fg sm:text-[40px] sm:leading-[1.1]">
+              <p className="text-r5-fg-muted text-[14px] font-medium">Notes and highlights</p>
+              <h2 className="text-r5-fg mt-3 text-[32px] leading-[1.12] font-semibold tracking-[-0.03em] sm:text-[40px] sm:leading-[1.1]">
                 Your thinking stays next to the line that started it.
               </h2>
             </div>
-            <p className="text-[16px] leading-[1.6] text-r5-fg-muted">
+            <p className="text-r5-fg-muted text-[16px] leading-[1.6]">
               Highlight a passage in one of four colours, add a note, bookmark a page. The notes
               panel keeps them in order, and one tap takes you back to the passage.
             </p>
           </div>
 
           <NotesHighlightsShowcase />
-        </section>
+        </Band>
 
         {/* Across devices */}
-        <section
-          id="across-devices"
-          className="scroll-mt-[72px] border-t border-r5-border py-16 md:py-24 lg:py-[112px]"
-        >
+        <Band id="across-devices" tone="blue">
           <div className="grid items-center gap-12 lg:grid-cols-[360px_1fr] lg:gap-16">
             <div>
-              <p className="text-[14px] font-medium text-r5-fg-muted">Across devices</p>
-              <h2 className="mt-3 text-[32px] leading-[1.12] font-semibold tracking-[-0.03em] text-r5-fg sm:text-[40px] sm:leading-[1.1]">
+              <p className="text-r5-fg-muted text-[14px] font-medium">Across devices</p>
+              <h2 className="text-r5-fg mt-3 text-[32px] leading-[1.12] font-semibold tracking-[-0.03em] sm:text-[40px] sm:leading-[1.1]">
                 Leave off at your desk. Carry on from your phone.
               </h2>
-              <p className="mt-4 text-[16px] leading-[1.6] text-r5-fg-muted">
+              <p className="text-r5-fg-muted mt-4 text-[16px] leading-[1.6]">
                 Your place, highlights and notes follow your account while you&apos;re online.
                 Readshelf runs in the browser on your laptop, tablet or phone, so there&apos;s no
                 app to install. When another device is further ahead, it asks before jumping.
               </p>
-              <p className="mt-6 flex items-start gap-2.5 border-t border-r5-border pt-5 text-[13px] leading-[1.55] text-r5-fg-muted">
-                <WifiOff
-                  className="mt-0.5 size-4 shrink-0"
-                  strokeWidth={1.75}
-                  aria-hidden="true"
-                />
+              <p className="border-r5-border text-r5-fg-muted mt-6 flex items-start gap-2.5 border-t pt-5 text-[13px] leading-[1.55]">
+                <WifiOff className="mt-0.5 size-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
                 <span>
                   Reading and saving progress need an internet connection. Readshelf doesn&apos;t
                   sync offline.
@@ -184,37 +185,34 @@ export default function LandingPage() {
 
             <CrossDeviceShowcase />
           </div>
-        </section>
+        </Band>
 
         {/* Private by default */}
-        <section
-          id="private"
-          className="scroll-mt-[72px] border-t border-r5-border py-16 md:py-24 lg:py-[112px]"
-        >
+        <Band id="private" tone="plain">
           <div className="grid items-center gap-12 lg:grid-cols-[1fr_440px] lg:gap-16">
-            <div className="order-2 lg:order-1">
+            <div className="order-2 min-w-0 lg:order-1">
               <PrivateShelfShowcase />
             </div>
 
             <div className="order-1 lg:order-2">
-              <p className="text-[14px] font-medium text-r5-fg-muted">Private library</p>
-              <h2 className="mt-3 text-[32px] leading-[1.12] font-semibold tracking-[-0.03em] text-r5-fg sm:text-[40px] sm:leading-[1.1]">
+              <p className="text-r5-fg-muted text-[14px] font-medium">Private library</p>
+              <h2 className="text-r5-fg mt-3 text-[32px] leading-[1.12] font-semibold tracking-[-0.03em] sm:text-[40px] sm:leading-[1.1]">
                 Private by default. Public only when you choose.
               </h2>
 
               <div className="mt-8 space-y-6">
                 <div>
-                  <h3 className="text-[16px] font-semibold text-r5-fg">Your uploads stay yours</h3>
-                  <p className="mt-1.5 text-[14px] leading-[1.6] text-r5-fg-muted">
+                  <h3 className="text-r5-fg text-[16px] font-semibold">Your uploads stay yours</h3>
+                  <p className="text-r5-fg-muted mt-1.5 text-[14px] leading-[1.6]">
                     Files you upload are stored privately and open only from your account. Nobody
                     else can browse or download them.
                   </p>
                 </div>
                 <div>
-                  <h3 className="text-[16px] font-semibold text-r5-fg">
+                  <h3 className="text-r5-fg text-[16px] font-semibold">
                     A public shelf, one book at a time
                   </h3>
-                  <p className="mt-1.5 text-[14px] leading-[1.6] text-r5-fg-muted">
+                  <p className="text-r5-fg-muted mt-1.5 text-[14px] leading-[1.6]">
                     It&apos;s off until you turn it on, then you pick each book that appears.
                     Visitors see the cover and your progress. Highlights and notes are never shown.
                   </p>
@@ -222,103 +220,75 @@ export default function LandingPage() {
               </div>
             </div>
           </div>
-        </section>
+        </Band>
 
         {/* Analytics preview */}
-        <section
-          id="analytics"
-          className="scroll-mt-[72px] border-t border-r5-border py-16 md:py-24 lg:py-[112px]"
-        >
-          <div className="grid items-center gap-12 lg:grid-cols-[1fr_440px] lg:gap-16">
-            <div className="order-2 min-w-0 lg:order-1">
-              <AnalyticsPreviewShowcase />
-            </div>
-
-            <div className="order-1 lg:order-2">
-              <p className="text-[14px] font-medium text-r5-fg-muted">Analytics</p>
-              <h2 className="mt-3 text-[32px] leading-[1.12] font-semibold tracking-[-0.03em] text-r5-fg sm:text-[40px] sm:leading-[1.1]">
+        <Band id="analytics" tone="grey">
+          <div className="mb-10 grid items-end gap-6 lg:grid-cols-[1.15fr_0.85fr] lg:gap-12">
+            <div>
+              <p className="text-r5-fg-muted text-[14px] font-medium">Analytics</p>
+              <h2 className="text-r5-fg mt-3 text-[32px] leading-[1.12] font-semibold tracking-[-0.03em] sm:text-[40px] sm:leading-[1.1]">
                 Check your analytics.
               </h2>
-              <p className="mt-4 text-[16px] leading-[1.6] text-r5-fg-muted">
-                Reading time from all your devices in one place. See the last 365 days, your
-                streaks and the saved progress in each book. Days follow your timezone.
-              </p>
             </div>
-          </div>
-        </section>
-
-        {/* Webhooks line */}
-        <section className="border-t border-r5-border py-12 lg:py-16">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:gap-5">
-            <span
-              aria-hidden="true"
-              className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-r5-muted text-r5-fg-muted"
-            >
-              <Webhook className="size-4" strokeWidth={1.75} />
-            </span>
-            <div className="shrink-0 sm:w-[260px]">
-              <h2 className="text-[16px] font-semibold text-r5-fg">
-                Webhooks, if you build things
-              </h2>
-              <p className="mt-0.5 text-[13px] text-r5-fg-muted">
-                Optional. In Settings, under Integrations.
-              </p>
-            </div>
-            <p className="text-[14px] leading-[1.6] text-r5-fg-muted">
-              Send reading events, such as saved progress and new highlights or notes, to an HTTPS
-              endpoint you own. Requests are signed, failed deliveries are retried, and every
-              attempt shows up in a delivery log.
+            <p className="text-r5-fg-muted text-[16px] leading-[1.6]">
+              Reading time from all your devices in one place. See the last 365 days, your streaks
+              and the saved progress in each book. Days follow your timezone.
             </p>
           </div>
-        </section>
+
+          <AnalyticsPreviewShowcase />
+        </Band>
 
         {/* Closing CTA */}
-        <section className="border-t border-r5-border py-16 md:py-24 lg:py-[112px]">
-          <div className="relative overflow-hidden rounded-[16px] border border-r5-border bg-r5-surface px-6 pt-20 pb-16 text-center sm:px-10 sm:pt-[88px] sm:pb-20">
+        <section className="bg-(--landing-close) text-(--landing-on-close)">
+          <PlayOnView className="relative overflow-hidden">
             <span
               aria-hidden="true"
-              className="pointer-events-none absolute top-0 left-1/2 h-11 w-5 -translate-x-1/2 bg-r5-accent"
+              className="lm-drop pointer-events-none absolute top-0 left-1/2 h-16 w-7 -translate-x-1/2 bg-(--landing-on-close)"
               style={{ clipPath: RIBBON_CLIP }}
             />
-            <h2 className="mx-auto max-w-xl text-[32px] leading-[1.12] font-semibold tracking-[-0.03em] text-r5-fg sm:text-[40px] sm:leading-[1.1]">
-              Ready for your{" "}
-              <span className="font-serif font-normal tracking-[-0.02em] italic">
-                next chapter?
-              </span>
-            </h2>
-            <p className="mx-auto mt-4 max-w-[440px] text-[16px] leading-[1.6] text-r5-fg-muted">
-              Bring your own PDFs and EPUBs. Your place, highlights and notes will be waiting in
-              your library.
-            </p>
-            <div className="mt-8 flex justify-center">
-              <LandingPrimaryCta />
+            <div className={`${CONTAINER} pt-28 pb-20 text-center lg:pt-36 lg:pb-28`}>
+              <h2 className="mx-auto max-w-xl text-[36px] leading-[1.1] font-semibold tracking-[-0.03em] sm:text-[48px]">
+                Ready for your{" "}
+                <span className="font-serif font-normal tracking-[-0.02em] whitespace-nowrap italic">
+                  next chapter?
+                </span>
+              </h2>
+              <p className="mx-auto mt-4 max-w-[440px] text-[16px] leading-[1.6]">
+                Bring your own PDFs and EPUBs. Your place, highlights and notes will be waiting in
+                your library.
+              </p>
+              <div className="mt-8 flex justify-center">
+                <LandingPrimaryCta variant="outline" />
+              </div>
+              <LandingClosingSignInNote />
             </div>
-            <LandingClosingSignInNote />
-          </div>
+          </PlayOnView>
         </section>
       </main>
 
-      <footer className="border-t border-r5-border">
+      <footer className="border-r5-border border-t">
         <div className="mx-auto flex w-full max-w-[1200px] flex-wrap items-center justify-between gap-4 px-5 py-7 text-[14px] sm:px-8 lg:px-10">
           <p className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
-            <span className="font-semibold text-r5-fg">Readshelf</span>
+            <span className="text-r5-fg font-semibold">Readshelf</span>
             <span className="text-r5-fg-muted">A private reading library.</span>
           </p>
-          <nav aria-label="Legal" className="flex items-center gap-6 text-r5-fg-muted">
+          <nav aria-label="Legal" className="text-r5-fg-muted flex items-center gap-6">
             <Link
-              className="inline-flex min-h-11 items-center rounded-r5-sm transition-colors duration-150 hover:text-r5-fg focus-visible:shadow-[0_0_0_3px_var(--color-r5-focus)] focus-visible:outline-none sm:min-h-0"
+              className="rounded-r5-sm hover:text-r5-fg inline-flex min-h-11 items-center transition-colors duration-150 focus-visible:shadow-[0_0_0_3px_var(--color-r5-focus)] focus-visible:outline-none sm:min-h-0"
               href="/terms"
             >
               Terms
             </Link>
             <Link
-              className="inline-flex min-h-11 items-center rounded-r5-sm transition-colors duration-150 hover:text-r5-fg focus-visible:shadow-[0_0_0_3px_var(--color-r5-focus)] focus-visible:outline-none sm:min-h-0"
+              className="rounded-r5-sm hover:text-r5-fg inline-flex min-h-11 items-center transition-colors duration-150 focus-visible:shadow-[0_0_0_3px_var(--color-r5-focus)] focus-visible:outline-none sm:min-h-0"
               href="/privacy"
             >
               Privacy
             </Link>
             <Link
-              className="inline-flex min-h-11 items-center rounded-r5-sm transition-colors duration-150 hover:text-r5-fg focus-visible:shadow-[0_0_0_3px_var(--color-r5-focus)] focus-visible:outline-none sm:min-h-0"
+              className="rounded-r5-sm hover:text-r5-fg inline-flex min-h-11 items-center transition-colors duration-150 focus-visible:shadow-[0_0_0_3px_var(--color-r5-focus)] focus-visible:outline-none sm:min-h-0"
               href="/report"
             >
               Report
