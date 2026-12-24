@@ -49,6 +49,7 @@ _Last updated: 2026-12-24 (section search waits for hydration)_
 
 - **Home** (`components/home/home-view.tsx`) is for getting back to reading: H1 "Home" + "Pick up where you left off."; **Continue reading** (up to 5 books opened and not finished, newest `progressUpdatedAt` first — large first card, smaller rest, cover/progress/"Last read …", whole card links to `/read/<id>`); empty states "Upload your first book" (no books) and "Start reading" (only unopened books); **This week** card (Today, This week, Current streak + a Mon–Sun bar strip from the existing summary/heatmap) with "See all analytics"; paper-log hint pointing to the Library menu / reader. Each section has its own skeleton and error banner with Try again. Selection logic: `components/home/home-reading.ts`.
 - The 365-day heatmap, day breakdown, all-time total and longest streak are no longer on Home; they live only on **Analytics** (unchanged D110 content, plus the tracking note and a heatmap skeleton while loading).
+- Markers (2026-12-24): the Mon–Sun strip labels today "Today" (weight 500 + small accent dot), with no outline on its bar. Heatmap cells use one line per marker: today a thin muted ring, the selected day one ink ring (also the landing preview).
 - No API or query-key changes. Tests: `tests/home-reading.test.ts`, `e2e/home.spec.ts` (ordering, empty states, independent errors, 1280/375 light/dark). Verified on a production build: typecheck, lint, web unit tests, Playwright home + analytics + smoke (22/22).
 
 ### Paper "Log reading" repair (2026-12-24, uncommitted)
