@@ -190,7 +190,7 @@ describe.skipIf(!enabled)("offline logs against a real database", () => {
       `${bookId}/offline-logs`,
     );
     expect(list.body.paperPages).toBe(300);
-    expect(list.body.logs.map((entry) => entry.paperPage).sort()).toEqual([180, 30]);
+    expect(list.body.logs.map((entry) => entry.paperPage).sort((a, b) => b - a)).toEqual([180, 30]);
   });
 
   it("hides another reader's logs", async () => {
