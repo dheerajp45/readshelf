@@ -5,11 +5,16 @@
 values here (passwords, keys, connection strings) — names and locations only.
 **Related:** `PROGRESS.md` = the exact next step · `DECISIONS.md` = why things are the way they are · `CREDITS.md` = open-source we use.
 
-_Last updated: 2026-12-24 (CI typecheck for `/settings/[section]`)_
+_Last updated: 2026-12-24 (section search waits for hydration)_
 
 ---
 
 ## 1. Snapshot
+
+### CI Playwright search fix (2026-12-24)
+
+- Section search stays disabled until the client has hydrated. The top-bar field is in the server HTML, so Playwright could fill it before React owned the value; the text was wiped and Library search never filtered. After hydration the field enables and typing, `?q=`, and Ctrl K work as before.
+- Verified: typecheck, lint, and Playwright 72/72 with `CI=true` (one worker, Next dev server).
 
 ### CI typecheck fix (2026-12-24)
 

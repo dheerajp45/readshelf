@@ -142,6 +142,8 @@ export function SectionSearch({
   const router = useRouter();
   const { query, setQuery } = useSectionSearch();
   const hint = useSyncExternalStore(subscribeNever, getShortcutHint, () => "Ctrl K");
+  // SSR paints the field before React can keep a typed value; wait until hydration.
+  const hydrated = useSyncExternalStore(subscribeNever, () => true, () => false);
   const section = getSection(pathname);
   const { placeholder, label } = section ?? ELSEWHERE;
   const bar = variant === "bar";
@@ -176,6 +178,7 @@ export function SectionSearch({
         aria-keyshortcuts="Control+K Meta+K"
         placeholder={placeholder}
         value={query}
+        disabled={!hydrated}
         onChange={(event) => setQuery(event.target.value)}
         onKeyDown={(event) => {
           if (event.key !== "Escape") {
