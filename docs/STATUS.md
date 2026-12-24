@@ -5,11 +5,15 @@
 values here (passwords, keys, connection strings) — names and locations only.
 **Related:** `PROGRESS.md` = the exact next step · `DECISIONS.md` = why things are the way they are · `CREDITS.md` = open-source we use.
 
-_Last updated: 2026-12-20 (D110 private Analytics)_
+_Last updated: 2026-12-24 (CI typecheck for `/settings/[section]`)_
 
 ---
 
 ## 1. Snapshot
+
+### CI typecheck fix (2026-12-24)
+
+- `/settings/[section]` now types `params` as `Promise<{ section: string }>`, matching the other dynamic pages. Next's global `PageProps` helper exists only after `next dev`, `next build`, or `next typegen`, so `tsc --noEmit` on a clean checkout failed in CI.
 
 ### Three review fixes (2026-12-24, uncommitted)
 

@@ -7,13 +7,13 @@ import { SettingsView } from "@/components/settings/settings-view";
 /** Client-heavy settings; skip Next.js instant-nav validation (same as /settings). */
 export const instant = false;
 
+type Props = { params: Promise<{ section: string }> };
+
 export function generateStaticParams() {
   return SETTINGS_SECTIONS.map(({ slug }) => ({ section: slug }));
 }
 
-export async function generateMetadata({
-  params,
-}: PageProps<"/settings/[section]">): Promise<Metadata> {
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const section = findSettingsSection((await params).section);
   if (!section) {
     return {};
@@ -21,7 +21,7 @@ export async function generateMetadata({
   return { title: section.slug === "danger" ? section.label : `${section.label} settings` };
 }
 
-export default async function SettingsSectionPage({ params }: PageProps<"/settings/[section]">) {
+export default async function SettingsSectionPage({ params }: Props) {
   const section = findSettingsSection((await params).section);
   if (!section) {
     notFound();
