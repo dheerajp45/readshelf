@@ -1,14 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import {
-  Bookmark,
-  Check,
-  Laptop,
-  Smartphone,
-  StickyNote,
-  X,
-} from "lucide-react";
+import { Bookmark, Check, Laptop, Smartphone, StickyNote, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { SELECTED_CONTROL } from "@/lib/selected-control";
@@ -52,22 +45,22 @@ function TypographicCover({
       {ribbon ? (
         <span
           aria-hidden="true"
-          className="absolute top-0 right-2 h-5 w-2.5 bg-r5-accent"
+          className="bg-r5-accent absolute top-0 right-2 h-5 w-2.5"
           style={{ clipPath: RIBBON_CLIP }}
         />
       ) : null}
       <p
         className={[
-          "font-serif font-medium text-r5-fg",
+          "text-r5-fg font-serif font-medium",
           compact
-            ? "line-clamp-3 text-[9px] leading-[1.2] pr-2"
+            ? "line-clamp-3 pr-2 text-[9px] leading-[1.2]"
             : "line-clamp-5 text-[clamp(11px,1.05vw,14px)] leading-[1.25]",
         ].join(" ")}
       >
         {title}
       </p>
       {!compact ? (
-        <p className="truncate font-sans text-[10px] text-r5-fg-muted">{author}</p>
+        <p className="text-r5-fg-muted truncate font-sans text-[10px]">{author}</p>
       ) : null}
     </div>
   );
@@ -76,111 +69,112 @@ function TypographicCover({
 export function HeroReadingStage() {
   return (
     <figure className="relative mx-auto w-full max-w-[560px] lg:mr-0">
-      <div className="relative isolate pb-2 sm:pr-6">
-        {/* Decorative ink-blue book board + stacked page edge */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -top-2 -right-2 -bottom-3 -left-2 -z-10 rounded-[14px] sm:-top-2.5 sm:right-3 sm:-bottom-3.5 sm:-left-3"
-          style={{
-            background: "color-mix(in srgb, var(--color-r5-accent) 24%, var(--color-r5-nav-bg))",
-          }}
-        />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute top-1.5 -right-0.5 -bottom-1.5 left-1.5 -z-10 rounded-[12px] border border-r5-border-strong bg-r5-surface sm:right-4.5 sm:-bottom-2"
-        />
-
-        {/* Open book page */}
-        <div className="relative overflow-hidden rounded-[10px] border border-r5-border bg-r5-surface p-6 text-r5-fg sm:p-9">
-          {/* Subtle left gutter shade */}
+      <div className="relative pb-2 sm:pr-6">
+        {/* The board wraps only the page, so on phones the note card sits below the book. */}
+        <div className="relative isolate">
+          {/* Decorative ink-blue book board + stacked page edge */}
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-y-0 left-0 w-10"
+            className="pointer-events-none absolute -top-2 -right-2 -bottom-3 -left-2 -z-10 rounded-[14px] sm:-top-2.5 sm:right-3 sm:-bottom-3.5 sm:-left-3"
             style={{
-              background:
-                "linear-gradient(90deg, color-mix(in srgb, var(--color-r5-fg) 6%, transparent), transparent)",
+              background: "color-mix(in srgb, var(--color-r5-accent) 24%, var(--color-r5-nav-bg))",
             }}
           />
-
-          {/* Notched accent bookmark ribbon */}
-          <span
+          <div
             aria-hidden="true"
-            className="pointer-events-none absolute top-0 right-7 h-10 w-5 bg-r5-accent sm:right-9"
-            style={{ clipPath: RIBBON_CLIP }}
+            className="border-r5-border-strong bg-r5-surface pointer-events-none absolute top-1.5 -right-0.5 -bottom-1.5 left-1.5 -z-10 rounded-[12px] border sm:right-4.5 sm:-bottom-2"
           />
 
-          {/* Running head */}
-          <div className="relative flex items-center justify-between gap-4 pr-8 font-mono text-[12px] tracking-[0.03em] text-r5-fg-muted uppercase">
-            <span>CH. 20 · MIDDLEMARCH</span>
-            <span className="shrink-0 tabular-nums">P. 194 / 880</span>
-          </div>
+          {/* Open book page */}
+          <div className="border-r5-border bg-r5-surface text-r5-fg relative overflow-hidden rounded-[10px] border p-6 sm:p-9">
+            {/* Subtle left gutter shade */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-y-0 left-0 hidden w-10 sm:block"
+              style={{
+                background:
+                  "linear-gradient(90deg, color-mix(in srgb, var(--color-r5-fg) 6%, transparent), transparent)",
+              }}
+            />
 
-          {/* Literary passage */}
-          <div className="relative mt-7 space-y-5 font-serif text-[17px] leading-[1.75] text-r5-fg sm:text-[18px]">
-            <p>
-              To those who have looked at Rome with the quickening power of a knowledge which
-              breathes a growing soul into all historic shapes, the ruins and galleries are a
-              vast archive of human effort.
-            </p>
-            <p>
-              <mark className="rounded-[3px] bg-r5-hl-yellow px-0.5 text-r5-fg [box-decoration-break:clone]">
-                If we had a keen vision and feeling of all ordinary human life, it would be like
-                hearing the grass grow and the squirrel&apos;s heart beat,
-              </mark>{" "}
-              and we should die of that roar which lies on the other side of silence.
-            </p>
-            <p>
-              As it is, the quickest of us walk about well wadded with stupidity.
-            </p>
-          </div>
+            {/* Notched accent bookmark ribbon */}
+            <span
+              aria-hidden="true"
+              className="bg-r5-accent pointer-events-none absolute top-0 right-7 h-10 w-5 sm:right-9"
+              style={{ clipPath: RIBBON_CLIP }}
+            />
 
-          {/* Page footer */}
-          <div className="relative mt-8 flex items-center justify-between gap-4 border-t border-r5-border pt-4">
-            <span className="inline-flex shrink-0 items-center gap-1.5 text-[13px] font-medium text-r5-fg">
-              <Bookmark
-                className="size-3.5 fill-r5-accent text-r5-accent"
-                strokeWidth={1.75}
-                aria-hidden="true"
-              />
-              Bookmarked
-            </span>
-            <div className="flex min-w-0 flex-1 items-center justify-end gap-3">
-              <Progress
-                value={22}
-                size="sm"
-                className="max-w-[120px]"
-                aria-label="Illustrative reading progress: 22 percent"
-              />
-              <span className="font-mono text-[12px] text-r5-fg-muted tabular-nums">22%</span>
+            {/* Running head */}
+            <div className="text-r5-fg-muted relative flex items-center justify-between gap-4 pr-8 text-[13px]">
+              <span>Chapter 20 · Middlemarch</span>
+              <span className="shrink-0 tabular-nums">p. 194 of 880</span>
+            </div>
+
+            {/* Literary passage */}
+            <div className="text-r5-fg relative mt-7 space-y-5 font-serif text-[17px] leading-[1.75] sm:text-[18px]">
+              <p>
+                To those who have looked at Rome with the quickening power of a knowledge which
+                breathes a growing soul into all historic shapes, the ruins and galleries are a vast
+                archive of human effort.
+              </p>
+              <p>
+                <mark className="bg-r5-hl-yellow text-r5-fg rounded-[3px] [box-decoration-break:clone] px-0.5">
+                  If we had a keen vision and feeling of all ordinary human life, it would be like
+                  hearing the grass grow and the squirrel&apos;s heart beat,
+                </mark>{" "}
+                and we should die of that roar which lies on the other side of silence.
+              </p>
+              <p>As it is, the quickest of us walk about well wadded with stupidity.</p>
+            </div>
+
+            {/* Page footer */}
+            <div className="border-r5-border relative mt-8 flex items-center justify-between gap-4 border-t pt-4">
+              <span className="text-r5-fg inline-flex shrink-0 items-center gap-1.5 text-[13px] font-medium">
+                <Bookmark
+                  className="fill-r5-accent text-r5-accent size-3.5"
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                />
+                Bookmarked
+              </span>
+              <div className="flex min-w-0 flex-1 items-center justify-end gap-3">
+                <Progress
+                  value={22}
+                  size="sm"
+                  className="max-w-[120px]"
+                  aria-label="Illustrative reading progress: 22 percent"
+                />
+                <span className="text-r5-fg-muted text-[13px] tabular-nums">22%</span>
+              </div>
             </div>
           </div>
         </div>
 
         {/* Overlaid raised note card */}
-        <div className="relative z-10 mt-4 w-full rounded-[12px] border border-r5-border bg-r5-raised p-4 shadow-r5-raised sm:absolute sm:right-0 sm:bottom-14 sm:mt-0 sm:w-[272px]">
+        <div className="border-r5-border bg-r5-raised shadow-r5-raised relative z-10 mt-6 w-full rounded-[12px] border p-4 sm:absolute sm:right-0 sm:bottom-14 sm:mt-0 sm:w-[272px]">
           <div className="flex items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 text-[13px] font-medium text-r5-fg">
+            <span className="text-r5-fg inline-flex items-center gap-1.5 text-[13px] font-medium">
               <StickyNote
-                className="size-3.5 text-r5-fg-muted"
+                className="text-r5-fg-muted size-3.5"
                 strokeWidth={1.75}
                 aria-hidden="true"
               />
               Note
             </span>
-            <span className="font-mono text-[12px] text-r5-fg-muted tabular-nums">P. 194</span>
+            <span className="text-r5-fg-muted text-[13px] tabular-nums">p. 194</span>
           </div>
-          <p className="mt-2.5 text-[14px] leading-[1.55] text-r5-fg">
-            We get through the day by not noticing everything. Dorothea, alone in Rome, notices
-            too much.
+          <p className="text-r5-fg mt-2.5 text-[14px] leading-[1.55]">
+            We get through the day by not noticing everything. Dorothea, alone in Rome, notices too
+            much.
           </p>
-          <p className="mt-3 flex items-center gap-2 border-t border-r5-border pt-2.5 text-[12px] text-r5-fg-muted">
-            <span className="size-2 shrink-0 rounded-full bg-r5-dot-yellow" aria-hidden="true" />
+          <p className="border-r5-border text-r5-fg-muted mt-3 flex items-center gap-2 border-t pt-2.5 text-[12px]">
+            <span className="bg-r5-dot-yellow size-2 shrink-0 rounded-full" aria-hidden="true" />
             Linked to your yellow highlight
           </p>
         </div>
       </div>
 
-      <figcaption className="mt-4 text-[13px] text-r5-fg-muted">
+      <figcaption className="text-r5-fg-muted mt-4 text-[13px]">
         Illustrative preview · Middlemarch, George Eliot
       </figcaption>
     </figure>
@@ -227,26 +221,20 @@ const SHELF_BOOKS: ReadonlyArray<{
 
 export function ContinueReadingShowcase() {
   return (
-    <div className="rounded-[16px] border border-r5-border bg-r5-surface p-6 sm:px-8 sm:pt-7 sm:pb-8">
+    <div className="border-r5-border bg-r5-surface rounded-[16px] border p-6 sm:px-8 sm:pt-7 sm:pb-8">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h3 className="text-[16px] font-semibold text-r5-fg">Jump back in</h3>
-        <span className="text-[13px] text-r5-fg-muted">Illustrative library</span>
+        <h3 className="text-r5-fg text-[16px] font-semibold">Jump back in</h3>
+        <span className="text-r5-fg-muted text-[13px]">Illustrative library</span>
       </div>
 
       {/* R5Resume card */}
-      <div className="mt-4 flex flex-col gap-4 rounded-[12px] border border-r5-border bg-r5-bg/50 p-4 sm:flex-row sm:items-center sm:gap-5">
+      <div className="border-r5-border bg-r5-bg/50 mt-4 flex flex-col gap-4 rounded-[12px] border p-4 sm:flex-row sm:items-center sm:gap-5">
         <div className="flex min-w-0 flex-1 items-center gap-4">
-          <TypographicCover
-            title="Middlemarch"
-            author="George Eliot"
-            tint="blue"
-            compact
-            ribbon
-          />
+          <TypographicCover title="Middlemarch" author="George Eliot" tint="blue" compact ribbon />
           <div className="min-w-0 flex-1">
-            <p className="text-[13px] text-r5-fg-muted">Chapter 20 · Read 2 hours ago</p>
-            <p className="mt-0.5 truncate text-[16px] font-semibold text-r5-fg">Middlemarch</p>
-            <p className="truncate text-[13px] text-r5-fg-muted">George Eliot</p>
+            <p className="text-r5-fg-muted text-[13px]">Chapter 20 · Read 2 hours ago</p>
+            <p className="text-r5-fg mt-0.5 truncate text-[16px] font-semibold">Middlemarch</p>
+            <p className="text-r5-fg-muted truncate text-[13px]">George Eliot</p>
             <div className="mt-3 flex items-center gap-3">
               <Progress
                 value={22}
@@ -254,15 +242,15 @@ export function ContinueReadingShowcase() {
                 className="max-w-[180px]"
                 aria-label="Middlemarch progress: 22 percent"
               />
-              <span className="shrink-0 font-mono text-[12px] text-r5-fg-muted tabular-nums">
-                22% · p. 194 / 880
+              <span className="text-r5-fg-muted shrink-0 text-[13px] tabular-nums">
+                22% · p. 194 of 880
               </span>
             </div>
           </div>
         </div>
         <span
           aria-hidden="true"
-          className="inline-flex h-8 shrink-0 items-center justify-center self-start rounded-r5-md border border-r5-border-strong bg-r5-surface px-3 text-[13px] font-medium text-r5-fg shadow-r5-control sm:self-center"
+          className="rounded-r5-md border-r5-border-strong bg-r5-surface text-r5-fg shadow-r5-control inline-flex h-8 shrink-0 items-center justify-center self-start border px-3 text-[13px] font-medium sm:self-center"
         >
           Resume
         </span>
@@ -270,13 +258,13 @@ export function ContinueReadingShowcase() {
 
       {/* On your shelf */}
       <div className="mt-7">
-        <h4 className="text-[14px] font-semibold text-r5-fg">On your shelf</h4>
+        <h4 className="text-r5-fg text-[14px] font-semibold">On your shelf</h4>
         <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-4">
           {SHELF_BOOKS.map((book) => (
             <div key={book.title} className="min-w-0">
               <TypographicCover title={book.title} author={book.author} tint={book.tint} />
-              <p className="mt-2.5 truncate text-[14px] font-medium text-r5-fg">{book.title}</p>
-              <p className="truncate text-[13px] text-r5-fg-muted">{book.author}</p>
+              <p className="text-r5-fg mt-2.5 truncate text-[14px] font-medium">{book.title}</p>
+              <p className="text-r5-fg-muted truncate text-[13px]">{book.author}</p>
               <div className="mt-2 flex h-5 items-center gap-2">
                 {book.status === "reading" ? (
                   <>
@@ -286,17 +274,17 @@ export function ContinueReadingShowcase() {
                       className="flex-1"
                       aria-label={`${book.title}: ${book.pct}% read`}
                     />
-                    <span className="shrink-0 font-mono text-[12px] text-r5-fg-muted tabular-nums">
+                    <span className="text-r5-fg-muted shrink-0 text-[13px] tabular-nums">
                       {book.pct}%
                     </span>
                   </>
                 ) : (
                   <>
-                    <span className="inline-flex h-5 items-center gap-1 rounded-r5-pill bg-r5-success-soft px-2 text-[12px] font-medium text-r5-success">
+                    <span className="rounded-r5-pill bg-r5-success-soft text-r5-success inline-flex h-5 items-center gap-1 px-2 text-[12px] font-medium">
                       <Check className="size-3" strokeWidth={2} aria-hidden="true" />
                       Finished
                     </span>
-                    <span className="truncate text-[12px] text-r5-fg-muted">
+                    <span className="text-r5-fg-muted truncate text-[12px]">
                       {book.finishedLabel}
                     </span>
                   </>
@@ -325,17 +313,17 @@ export function NotesHighlightsShowcase() {
   }
 
   return (
-    <div className="overflow-hidden rounded-[16px] border border-r5-border bg-r5-surface">
+    <div className="border-r5-border bg-r5-surface overflow-hidden rounded-[16px] border">
       <div className="grid grid-cols-1 lg:grid-cols-[1fr_380px]">
         {/* Reader page */}
-        <div className="flex flex-col justify-between border-b border-r5-border p-6 sm:p-10 lg:border-r lg:border-b-0 lg:p-12">
+        <div className="border-r5-border flex flex-col justify-between border-b p-6 sm:p-10 lg:border-r lg:border-b-0 lg:p-12">
           <div>
-            <div className="flex items-center justify-between gap-4 font-mono text-[12px] tracking-[0.03em] text-r5-fg-muted uppercase">
-              <span>BOOK IV · MEDITATIONS</span>
-              <span className="tabular-nums">P. 31 / 212</span>
+            <div className="text-r5-fg-muted flex items-center justify-between gap-4 text-[13px]">
+              <span>Book IV · Meditations</span>
+              <span className="tabular-nums">p. 31 of 212</span>
             </div>
 
-            <div className="mt-8 space-y-5 font-serif text-[17px] leading-[1.75] text-r5-fg sm:text-[19px]">
+            <div className="text-r5-fg mt-8 space-y-5 font-serif text-[17px] leading-[1.75] sm:text-[19px]">
               <p>
                 People seek retreats for themselves, houses in the country, sea-shores, and
                 mountains; and you too are wont to desire such things very much. But this is
@@ -344,34 +332,32 @@ export function NotesHighlightsShowcase() {
               <p>
                 <mark
                   className={[
-                    "rounded-[3px] bg-r5-hl-green px-0.5 text-r5-fg transition-shadow duration-200 [box-decoration-break:clone]",
+                    "bg-r5-hl-green text-r5-fg rounded-[3px] [box-decoration-break:clone] px-0.5 transition-shadow duration-200",
                     pulsePassage ? "shadow-[0_0_0_3px_var(--color-r5-focus)]" : "",
                   ].join(" ")}
                 >
-                  Nowhere either with more quiet or more freedom from trouble does a man retire
-                  than into his own soul,
+                  Nowhere either with more quiet or more freedom from trouble does a man retire than
+                  into his own soul,
                 </mark>{" "}
                 particularly when he has within him such thoughts that by looking into them he is
                 immediately in perfect tranquillity.
               </p>
-              <p>
-                Constantly then give to yourself this retreat, and renew yourself.
-              </p>
+              <p>Constantly then give to yourself this retreat, and renew yourself.</p>
             </div>
           </div>
 
-          <p className="mt-8 border-t border-r5-border pt-4 text-[13px] text-r5-fg-muted">
+          <p className="border-r5-border text-r5-fg-muted mt-8 border-t pt-4 text-[13px]">
             Marcus Aurelius, tr. George Long · illustrative
           </p>
         </div>
 
         {/* Notes panel */}
-        <div className="flex flex-col bg-r5-bg p-5 sm:p-6">
+        <div className="bg-r5-bg flex flex-col p-5 sm:p-6">
           <div className="flex items-center justify-between gap-3">
-            <h3 className="text-[16px] font-semibold text-r5-fg">Notes</h3>
+            <h3 className="text-r5-fg text-[16px] font-semibold">Notes</h3>
             <span
               aria-hidden="true"
-              className="inline-flex size-8 items-center justify-center rounded-r5-md text-r5-fg-muted"
+              className="rounded-r5-md text-r5-fg-muted inline-flex size-8 items-center justify-center"
             >
               <X className="size-4" strokeWidth={1.75} />
             </span>
@@ -381,7 +367,7 @@ export function NotesHighlightsShowcase() {
           <div
             role="tablist"
             aria-label="Filter notes preview"
-            className="mt-4 inline-flex w-full gap-0.5 rounded-[9px] bg-r5-muted p-[3px]"
+            className="bg-r5-muted mt-4 inline-flex w-full gap-0.5 rounded-[9px] p-[3px]"
           >
             {(
               [
@@ -405,10 +391,9 @@ export function NotesHighlightsShowcase() {
                 >
                   <span>{label}</span>
                   <span
-                    className={[
-                      "font-mono text-[11px] tabular-nums",
-                      active ? "" : "text-r5-fg-muted",
-                    ].join(" ")}
+                    className={["text-[12px] tabular-nums", active ? "" : "text-r5-fg-muted"].join(
+                      " ",
+                    )}
                   >
                     {count}
                   </span>
@@ -419,53 +404,52 @@ export function NotesHighlightsShowcase() {
 
           <div className="mt-4 grid gap-3">
             {showHighlight ? (
-              <article className="rounded-[12px] border border-r5-border bg-r5-surface p-4">
+              <article className="border-r5-border bg-r5-surface rounded-[12px] border p-4">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-2 text-[13px] font-medium text-r5-fg">
+                  <span className="text-r5-fg inline-flex items-center gap-2 text-[13px] font-medium">
                     <span
-                      className="size-2 shrink-0 rounded-full bg-r5-dot-green"
+                      className="bg-r5-dot-green size-2 shrink-0 rounded-full"
                       aria-hidden="true"
                     />
                     Highlight with note
                   </span>
-                  <span className="font-mono text-[12px] text-r5-fg-muted tabular-nums">
-                    P. 31
-                  </span>
+                  <span className="text-r5-fg-muted text-[13px] tabular-nums">p. 31</span>
                 </div>
-                <blockquote className="mt-2.5 border-l-2 border-r5-dot-green pl-3 font-serif text-[13px] leading-[1.55] text-r5-fg-muted italic">
+                <blockquote className="border-r5-dot-green text-r5-fg-muted mt-2.5 border-l-2 pl-3 font-serif text-[13px] leading-[1.55] italic">
                   &ldquo;Nowhere either with more quiet or more freedom from trouble does a man
                   retire than into his own soul…&rdquo;
                 </blockquote>
-                <p className="mt-2.5 text-[14px] leading-[1.55] text-r5-fg">
+                <p className="text-r5-fg mt-2.5 text-[14px] leading-[1.55]">
                   The retreat is attention, not a place. Ten quiet minutes before work counts.
                 </p>
-                <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-r5-border pt-3">
-                  <Button type="button" variant="ghost" size="sm" onClick={handleJump}>
-                    Go to passage
-                  </Button>
-                  <span
-                    aria-hidden="true"
-                    className="inline-flex h-8 items-center rounded-r5-md px-3 text-[13px] font-medium text-r5-fg-muted"
-                  >
-                    Edit note
-                  </span>
+                <div className="border-r5-border mt-3 border-t pt-3">
+                  {/* Pull the ghost buttons left so their labels align with the note text. */}
+                  <div className="-ml-3 flex flex-wrap items-center gap-1.5">
+                    <Button type="button" variant="ghost" size="sm" onClick={handleJump}>
+                      Go to passage
+                    </Button>
+                    <span
+                      aria-hidden="true"
+                      className="rounded-r5-md text-r5-fg-muted inline-flex h-8 items-center px-3 text-[13px] font-medium"
+                    >
+                      Edit note
+                    </span>
+                  </div>
                 </div>
               </article>
             ) : null}
 
             {showBookmark ? (
-              <div className="flex items-center justify-between gap-3 rounded-[12px] border border-r5-border bg-r5-surface px-4 py-3">
-                <span className="inline-flex min-w-0 items-center gap-2 text-[14px] font-medium text-r5-fg">
+              <div className="border-r5-border bg-r5-surface flex items-center justify-between gap-3 rounded-[12px] border px-4 py-3">
+                <span className="text-r5-fg inline-flex min-w-0 items-center gap-2 text-[14px] font-medium">
                   <Bookmark
-                    className="size-4 shrink-0 text-r5-accent"
+                    className="text-r5-accent size-4 shrink-0"
                     strokeWidth={1.75}
                     aria-hidden="true"
                   />
                   <span className="truncate">Book IV, opening</span>
                 </span>
-                <span className="shrink-0 font-mono text-[12px] text-r5-fg-muted tabular-nums">
-                  P. 30
-                </span>
+                <span className="text-r5-fg-muted shrink-0 text-[13px] tabular-nums">p. 30</span>
               </div>
             ) : null}
           </div>
@@ -481,23 +465,21 @@ export function CrossDeviceShowcase() {
   return (
     <div className="relative">
       {/* Laptop card */}
-      <div className="rounded-[16px] border border-r5-border bg-r5-surface p-5 sm:p-6 lg:mr-14">
-        <div className="flex items-center justify-between gap-3 border-b border-r5-border pb-3">
-          <span className="inline-flex items-center gap-2 text-[14px] font-medium text-r5-fg">
-            <Laptop className="size-4 text-r5-fg-muted" strokeWidth={1.75} aria-hidden="true" />
+      <div className="border-r5-border bg-r5-surface rounded-[16px] border p-5 sm:p-6 lg:mr-14">
+        <div className="border-r5-border flex items-center justify-between gap-3 border-b pb-3">
+          <span className="text-r5-fg inline-flex items-center gap-2 text-[14px] font-medium">
+            <Laptop className="text-r5-fg-muted size-4" strokeWidth={1.75} aria-hidden="true" />
             Laptop
           </span>
-          <span className="font-mono text-[12px] text-r5-fg-muted tabular-nums">
-            {jumped ? "CH. 20 · P. 195" : "CH. 20 · P. 194"}
+          <span className="text-r5-fg-muted text-[13px] tabular-nums">
+            {jumped ? "Chapter 20 · p. 195" : "Chapter 20 · p. 194"}
           </span>
         </div>
 
         {/* R5Banner accent */}
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-r5-md border border-r5-accent/20 bg-r5-accent-soft px-3.5 py-2.5 text-[13px] text-r5-accent-ink">
+        <div className="rounded-r5-md border-r5-accent/20 bg-r5-accent-soft text-r5-accent-ink mt-4 flex flex-wrap items-center justify-between gap-3 border px-3.5 py-2.5 text-[13px]">
           <span>
-            {jumped
-              ? "Moved to p. 195 from your phone."
-              : "You reached p. 195 on your phone."}
+            {jumped ? "Moved to p. 195 from your phone." : "You reached p. 195 on your phone."}
           </span>
           <Button
             type="button"
@@ -509,39 +491,37 @@ export function CrossDeviceShowcase() {
           </Button>
         </div>
 
-        <div className="mt-5 space-y-3 font-serif text-[15px] leading-[1.7] text-r5-fg">
+        <div className="text-r5-fg mt-5 space-y-3 font-serif text-[15px] leading-[1.7]">
           <p className={jumped ? "text-r5-fg-muted" : ""}>
-            If we had a keen vision and feeling of all ordinary human life, it would be like
-            hearing the grass grow and the squirrel&apos;s heart beat.
+            If we had a keen vision and feeling of all ordinary human life, it would be like hearing
+            the grass grow and the squirrel&apos;s heart beat.
           </p>
-          <p className={jumped ? "rounded-[4px] bg-r5-accent-soft px-2 py-1" : "text-r5-fg-muted"}>
-            Elements of grandeur which were once familiar now appeared in sharper relief against
-            the quiet afternoon light.
+          <p className={jumped ? "bg-r5-accent-soft rounded-[4px] px-2 py-1" : "text-r5-fg-muted"}>
+            Elements of grandeur which were once familiar now appeared in sharper relief against the
+            quiet afternoon light.
           </p>
         </div>
       </div>
 
       {/* Phone frame */}
-      <div className="relative z-10 mt-5 w-full rounded-[28px] border border-r5-border-strong bg-r5-surface p-5 shadow-r5-raised sm:mt-[-32px] sm:ml-auto sm:w-[244px]">
-        <div className="flex items-center justify-between gap-2 border-b border-r5-border pb-3">
-          <span className="inline-flex items-center gap-1.5 text-[13px] font-medium text-r5-fg">
+      <div className="border-r5-border-strong bg-r5-surface shadow-r5-raised relative z-10 mt-5 w-full rounded-[28px] border p-5 sm:mt-[-32px] sm:ml-auto sm:w-[244px]">
+        <div className="border-r5-border flex items-center justify-between gap-2 border-b pb-3">
+          <span className="text-r5-fg inline-flex items-center gap-1.5 text-[13px] font-medium">
             <Smartphone
-              className="size-3.5 text-r5-fg-muted"
+              className="text-r5-fg-muted size-3.5"
               strokeWidth={1.75}
               aria-hidden="true"
             />
             Phone
           </span>
-          <span className="inline-flex h-5 items-center gap-1 rounded-r5-pill bg-r5-success-soft px-2 text-[12px] font-medium text-r5-success">
+          <span className="rounded-r5-pill bg-r5-success-soft text-r5-success inline-flex h-5 items-center gap-1 px-2 text-[12px] font-medium">
             <Check className="size-3" strokeWidth={2} aria-hidden="true" />
             Saved
           </span>
         </div>
 
-        <p className="mt-4 font-mono text-[12px] tracking-[0.03em] text-r5-fg-muted uppercase tabular-nums">
-          CH. 20 · P. 195
-        </p>
-        <p className="mt-2 font-serif text-[14px] leading-[1.6] text-r5-fg">
+        <p className="text-r5-fg-muted mt-4 text-[13px] tabular-nums">Chapter 20 · p. 195</p>
+        <p className="text-r5-fg mt-2 font-serif text-[14px] leading-[1.6]">
           Elements of grandeur which were once familiar now appeared in sharper relief.
         </p>
 
@@ -552,7 +532,7 @@ export function CrossDeviceShowcase() {
             className="flex-1"
             aria-label="Phone reading progress: 22 percent"
           />
-          <span className="font-mono text-[12px] text-r5-fg-muted tabular-nums">22%</span>
+          <span className="text-r5-fg-muted text-[13px] tabular-nums">22%</span>
         </div>
       </div>
     </div>
@@ -578,35 +558,31 @@ export function PrivateShelfShowcase() {
   }
 
   return (
-    <div className="rounded-[16px] border border-r5-border bg-r5-surface p-6">
+    <div className="border-r5-border bg-r5-surface rounded-[16px] border p-6">
       <div className="flex items-start justify-between gap-4 pb-5">
         <div>
-          <h3 className="text-[16px] font-semibold text-r5-fg">Public shelf</h3>
-          <p className="mt-1 text-[13px] text-r5-fg-muted">
+          <h3 className="text-r5-fg text-[16px] font-semibold">Public shelf</h3>
+          <p className="text-r5-fg-muted mt-1 text-[13px]">
             Visible at <span className="font-mono text-[12px]">/u/maya</span> · {shownCount} of 13
             books shown
           </p>
         </div>
         <span
           className={[
-            "inline-flex h-5 shrink-0 items-center rounded-r5-pill px-2.5 text-[12px] font-medium",
-            shelfOn
-              ? "bg-r5-accent-soft text-r5-accent-ink"
-              : "bg-r5-muted text-r5-fg-muted",
+            "rounded-r5-pill inline-flex h-5 shrink-0 items-center px-2.5 text-[12px] font-medium",
+            shelfOn ? "bg-r5-accent-soft text-r5-accent-ink" : "bg-r5-muted text-r5-fg-muted",
           ].join(" ")}
         >
           {shelfOn ? "On" : "Off"}
         </span>
       </div>
 
-      <ul className="divide-y divide-r5-border border-t border-r5-border">
+      <ul className="divide-r5-border border-r5-border divide-y border-t">
         {books.map((book) => (
           <li key={book.id} className="flex items-center justify-between gap-4 py-3.5">
             <div className="min-w-0">
-              <p className="truncate text-[14px] font-medium text-r5-fg">{book.title}</p>
-              {!book.visible ? (
-                <p className="text-[13px] text-r5-fg-muted">Private</p>
-              ) : null}
+              <p className="text-r5-fg truncate text-[14px] font-medium">{book.title}</p>
+              {!book.visible ? <p className="text-r5-fg-muted text-[13px]">Private</p> : null}
             </div>
             <button
               type="button"
@@ -622,7 +598,7 @@ export function PrivateShelfShowcase() {
               <span
                 aria-hidden="true"
                 className={[
-                  "size-4 rounded-full bg-r5-surface shadow-r5-control transition-transform duration-150",
+                  "bg-r5-surface shadow-r5-control size-4 rounded-full transition-transform duration-150",
                   book.visible ? "translate-x-4" : "translate-x-0",
                 ].join(" ")}
               />
@@ -677,29 +653,33 @@ const ANALYTICS_STATS = [
 
 export function AnalyticsPreviewShowcase() {
   return (
-    <div className="min-w-0 rounded-[16px] border border-r5-border bg-r5-surface p-6">
+    <div className="border-r5-border bg-r5-surface min-w-0 rounded-[16px] border p-6">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h3 className="text-[16px] font-semibold text-r5-fg">Reading time</h3>
-        <span className="text-[13px] text-r5-fg-muted">Preview with sample data</span>
+        <h3 className="text-r5-fg text-[16px] font-semibold">Reading time</h3>
+        <span className="text-r5-fg-muted text-[13px]">Preview with sample data</span>
       </div>
 
       <dl className="mt-5 grid grid-cols-2 gap-x-4 gap-y-5 sm:grid-cols-4">
         {ANALYTICS_STATS.map((stat) => (
           <div key={stat.label}>
-            <dt className="text-[13px] text-r5-fg-muted">{stat.label}</dt>
-            <dd className="mt-1 text-[22px] leading-[1.2] font-semibold tracking-[-0.02em] text-r5-fg tabular-nums sm:text-[24px] lg:text-[22px] xl:text-[26px]">
+            <dt className="text-r5-fg-muted text-[13px]">{stat.label}</dt>
+            <dd className="text-r5-fg mt-1 text-[22px] leading-[1.2] font-semibold tracking-[-0.02em] tabular-nums sm:text-[24px] lg:text-[22px] xl:text-[26px]">
               {stat.value}
             </dd>
           </div>
         ))}
       </dl>
 
-      <div className="mt-7 border-t border-r5-border pt-5">
-        <p className="text-[13px] font-medium text-r5-fg">Last 365 days</p>
+      <div className="border-r5-border mt-7 border-t pt-5">
+        <p className="text-r5-fg text-[13px] font-medium">Last 365 days</p>
 
         <div className="mt-3 overflow-x-auto pb-1">
-          <div className="inline-flex items-start gap-2" role="img" aria-label="Sample 365-day reading activity heatmap showing steady reading across the year and a 6-day current streak">
-            <div className="grid shrink-0 grid-rows-7 gap-[3px] pr-1 font-mono text-[10px] leading-[10px] text-r5-fg-muted">
+          <div
+            className="inline-flex items-start gap-2"
+            role="img"
+            aria-label="Sample 365-day reading activity heatmap showing steady reading across the year and a 6-day current streak"
+          >
+            <div className="text-r5-fg-muted grid shrink-0 grid-rows-7 gap-[3px] pr-1 font-mono text-[10px] leading-[10px]">
               {WEEKDAYS.map((day) => (
                 <span key={day} className="flex h-[10px] items-center">
                   {day}
@@ -728,7 +708,7 @@ export function AnalyticsPreviewShowcase() {
           </div>
         </div>
 
-        <div className="mt-3 flex items-center justify-end gap-1.5 text-[12px] text-r5-fg-muted">
+        <div className="text-r5-fg-muted mt-3 flex items-center justify-end gap-1.5 text-[12px]">
           <span>Less</span>
           {HEATMAP_LEVELS.map((color, idx) => (
             <span
