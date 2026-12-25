@@ -41,8 +41,6 @@ export function authErrorMessage(
     case "signup_disabled":
     case "sign_up_disabled":
       return "No Readshelf account was found. Choose Create an account to get started.";
-    case "email_password_sign_up_disabled":
-      return "New accounts use Google. Choose Continue with Google.";
     case "access_denied":
       return "Google sign-in was cancelled. Try again when you're ready.";
     case "account_not_linked":

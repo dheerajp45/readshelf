@@ -3,7 +3,7 @@ import { ZodError } from "zod";
 
 /**
  * Every error leaves the API in one shape (D037):
- *   { "error": { "code": "EMAIL_NOT_VERIFIED", "message": "Verify your email to upload." } }
+ *   { "error": { "code": "EMAIL_NOT_VERIFIED", "message": "Confirm your email first." } }
  * `code` is stable for programs; `message` is for people.
  */
 export class AppError extends Error {

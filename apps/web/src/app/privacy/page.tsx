@@ -87,9 +87,9 @@ export default function PrivacyPage() {
       </LegalSection>
       <LegalSection id="signing-in" title="Signing in">
         <p>
-          New accounts are created with Google. We ask Google for your basic profile and email
-          address, not for access to Gmail or other Google data. Some accounts also sign in with an
-          email and password. We may write to your email about support, security or your account. We
+          You can create an account with Google or with an email and password. From Google we ask
+          only for your basic profile and email address, not for access to Gmail or other Google
+          data. We may write to your email about support, security or your account. We
           don&apos;t send marketing email.
         </p>
       </LegalSection>

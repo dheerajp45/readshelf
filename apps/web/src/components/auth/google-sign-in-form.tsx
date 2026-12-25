@@ -52,7 +52,7 @@ const footerLinkClass =
   "inline-flex min-h-11 min-w-11 items-center rounded-r5-sm underline decoration-r5-border-strong underline-offset-4 transition-colors duration-150 hover:text-r5-fg hover:decoration-r5-fg focus-visible:shadow-[0_0_0_3px_var(--color-r5-focus)] focus-visible:outline-none";
 
 /**
- * New accounts are Google only. Existing accounts can also sign in with email and password.
+ * Sign-in / sign-up for email+password and Google (D106, D117).
  * Signup opens a consent dialog (bottom sheet on mobile) when the terms box is unchecked (D109).
  */
 export function GoogleSignInForm({ createAccount = false }: { createAccount?: boolean }) {
@@ -80,7 +80,7 @@ export function GoogleSignInForm({ createAccount = false }: { createAccount?: bo
 
   async function onEmailSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pending) {
+    if (pending || (createAccount && !agreed)) {
       return;
     }
     const form = new FormData(event.currentTarget);
@@ -88,11 +88,17 @@ export function GoogleSignInForm({ createAccount = false }: { createAccount?: bo
       .trim()
       .toLowerCase();
     const password = String(form.get("password") ?? "");
+    const name = String(form.get("name") ?? "").trim();
     setPending("email");
     setError(null);
     setErrorSource(null);
     try {
-      const result = await authClient.signIn.email({ email, password });
+      const result = createAccount
+        ? await authClient.signUp.email(
+            { email, password, name: name || email.split("@")[0] || "Reader" },
+            { headers: { "x-terms-accepted": "true" } },
+          )
+        : await authClient.signIn.email({ email, password });
       if (result.error) {
         setError(authErrorMessage(result.error));
         setErrorSource("email");
@@ -184,6 +190,192 @@ export function GoogleSignInForm({ createAccount = false }: { createAccount?: bo
     </div>
   );
 
+  const googleForm = (
+    <form onSubmit={onGoogleSubmit} className={createAccount ? "grid gap-3" : "roomy:mt-6 mt-4 grid gap-3.5"}>
+      <Button
+        type="submit"
+        variant="outline"
+        size="lg"
+        className="roomy:h-11 w-full md:h-10"
+        disabled={pending !== null}
+        aria-busy={pending === "google" || undefined}
+      >
+        {pending === "google" ? (
+          <Loader2 className="size-4 animate-spin" strokeWidth={1.75} aria-hidden="true" />
+        ) : (
+          <GoogleMark />
+        )}
+        <span aria-live="polite">
+          {pending === "google" ? "Opening Google…" : "Continue with Google"}
+        </span>
+      </Button>
+
+      {slow && pending === "google" ? <WakingLine /> : null}
+      {visibleError && visibleErrorSource === "google" ? (
+        <AuthErrorBanner message={visibleError} />
+      ) : null}
+    </form>
+  );
+
+  const emailForm = (
+    <form
+      onSubmit={onEmailSubmit}
+      className={
+        createAccount
+          ? "roomy:mt-6 roomy:gap-3.5 mt-4 grid gap-2.5"
+          : "roomy:gap-4 grid gap-3"
+      }
+    >
+      {createAccount ? (
+        <div className="roomy:gap-1.5 grid gap-1">
+          <Label htmlFor="auth-name" className="text-r5-fg text-[13px] font-medium">
+            Name
+          </Label>
+          <Input
+            id="auth-name"
+            name="name"
+            type="text"
+            autoComplete="name"
+            maxLength={80}
+            inputSize="lg"
+            className="roomy:h-11 md:h-10"
+            disabled={pending !== null}
+          />
+        </div>
+      ) : null}
+
+      <div className="roomy:gap-1.5 grid gap-1">
+        <Label htmlFor="auth-email" className="text-r5-fg text-[13px] font-medium">
+          Email
+        </Label>
+        <Input
+          id="auth-email"
+          name="email"
+          type="email"
+          autoComplete="email"
+          required
+          inputSize="lg"
+          className="roomy:h-11 md:h-10"
+          disabled={pending !== null}
+        />
+      </div>
+
+      <div className="roomy:gap-1.5 grid gap-1">
+        <div className="flex items-center justify-between gap-3">
+          <Label htmlFor="auth-password" className="text-r5-fg text-[13px] font-medium">
+            Password
+          </Label>
+          {createAccount ? (
+            <p id="auth-password-hint" className="text-r5-fg-muted text-[13px] leading-none">
+              At least 8 characters
+            </p>
+          ) : (
+            // The invisible edge makes a 44px touch target without a taller row.
+            <button
+              type="button"
+              aria-expanded={helpOpen}
+              aria-controls="auth-password-help"
+              onClick={() => setHelpOpen((open) => !open)}
+              className={`relative text-[13px] leading-5 after:absolute after:-inset-x-2 after:-top-4 after:-bottom-2 ${inlineLinkClass}`}
+            >
+              Forgot password?
+            </button>
+          )}
+        </div>
+        <Input
+          id="auth-password"
+          name="password"
+          type="password"
+          autoComplete={createAccount ? "new-password" : "current-password"}
+          aria-describedby={createAccount ? "auth-password-hint" : undefined}
+          required
+          minLength={8}
+          maxLength={128}
+          inputSize="lg"
+          className="roomy:h-11 md:h-10"
+          disabled={pending !== null}
+        />
+        {createAccount ? null : (
+          <p
+            id="auth-password-help"
+            hidden={!helpOpen}
+            className="text-r5-fg-muted mt-1 text-[13px] leading-[1.55]"
+          >
+            If you connected Google, choose Continue with Google above. There is no password
+            reset email yet. For other help,{" "}
+            {CONTACT_EMAIL ? (
+              <>
+                write to{" "}
+                <a href={`mailto:${CONTACT_EMAIL}`} className={`break-all ${inlineLinkClass}`}>
+                  {CONTACT_EMAIL}
+                </a>
+              </>
+            ) : (
+              <>
+                see the contact on the{" "}
+                <Link href="/report#how-to-contact-us" className={inlineLinkClass}>
+                  Report page
+                </Link>
+              </>
+            )}
+            .
+          </p>
+        )}
+      </div>
+
+      {createAccount ? (
+        <div className="flex items-start gap-3 pt-0.5">
+          <Checkbox
+            id="terms"
+            checked={agreed}
+            onCheckedChange={(value) => {
+              setAgreed(value === true);
+              if (value === true) {
+                setError(null);
+                setErrorSource(null);
+              }
+            }}
+            disabled={pending !== null}
+            className="mt-0.5"
+          />
+          <Label
+            htmlFor="terms"
+            className="text-r5-fg roomy:text-[14px] roomy:leading-[1.55] block cursor-pointer text-[13px] leading-[1.45] font-normal"
+          >
+            <ConsentText />
+          </Label>
+        </div>
+      ) : null}
+
+      <Button
+        type="submit"
+        variant="primary"
+        size="lg"
+        className="roomy:h-11 mt-1 w-full md:h-10"
+        disabled={pending !== null || (createAccount && !agreed)}
+        aria-busy={pending === "email" || undefined}
+      >
+        {pending === "email" ? (
+          <Loader2 className="size-4 animate-spin" strokeWidth={1.75} aria-hidden="true" />
+        ) : null}
+        <span aria-live="polite">
+          {createAccount
+            ? pending === "email"
+              ? "Creating account…"
+              : "Create account"
+            : pending === "email"
+              ? "Signing in…"
+              : "Sign in"}
+        </span>
+      </Button>
+
+      {slow && pending === "email" ? <WakingLine /> : null}
+      {visibleError && visibleErrorSource === "email" ? (
+        <AuthErrorBanner message={visibleError} />
+      ) : null}
+    </form>
+  );
+
   return (
     <div className="auth-formContent text-left">
       <h1 className="auth-title roomy:text-[28px] text-r5-fg mt-3 font-sans text-[24px] leading-[1.2] font-semibold tracking-[-0.025em] md:mt-0">
@@ -193,163 +385,13 @@ export function GoogleSignInForm({ createAccount = false }: { createAccount?: bo
         {createAccount ? "A home for your books and notes." : "Pick up where you left off."}
       </p>
 
-      <form onSubmit={onGoogleSubmit} className="roomy:mt-6 mt-4 grid gap-3.5">
-        {createAccount ? (
-          <div className="flex items-start gap-3">
-            <Checkbox
-              id="terms"
-              checked={agreed}
-              onCheckedChange={(value) => {
-                setAgreed(value === true);
-                if (value === true) {
-                  setError(null);
-                  setErrorSource(null);
-                }
-              }}
-              disabled={pending !== null}
-              className="mt-0.5"
-            />
-            <Label
-              htmlFor="terms"
-              className="text-r5-fg block cursor-pointer text-[14px] leading-[1.55] font-normal"
-            >
-              <ConsentText />
-            </Label>
-          </div>
-        ) : null}
-
-        <Button
-          type="submit"
-          variant={createAccount ? "primary" : "outline"}
-          size="lg"
-          className="roomy:h-11 w-full md:h-10"
-          disabled={pending !== null}
-          aria-busy={pending === "google" || undefined}
-        >
-          {pending === "google" ? (
-            <Loader2 className="size-4 animate-spin" strokeWidth={1.75} aria-hidden="true" />
-          ) : createAccount ? (
-            <span className="bg-r5-surface inline-flex size-6 items-center justify-center rounded-full">
-              <GoogleMark />
-            </span>
-          ) : (
-            <GoogleMark />
-          )}
-          <span aria-live="polite">
-            {pending === "google" ? "Opening Google…" : "Continue with Google"}
-          </span>
-        </Button>
-
-        {slow && pending === "google" ? <WakingLine /> : null}
-        {visibleError && visibleErrorSource === "google" ? (
-          <AuthErrorBanner message={visibleError} />
-        ) : null}
-      </form>
-
-      {createAccount ? (
-        <p className="text-r5-fg-muted mt-4 text-[13px] leading-[1.55]">
-          New accounts use Google. Readshelf never sees your Google password.
-        </p>
-      ) : (
-        <>
-          <div className="roomy:my-5 text-r5-fg-muted my-2.5 flex items-center gap-3 text-[13px]">
-            <span aria-hidden="true" className="bg-r5-border h-px flex-1" />
-            <span>or use your password</span>
-            <span aria-hidden="true" className="bg-r5-border h-px flex-1" />
-          </div>
-
-          <form onSubmit={onEmailSubmit} className="roomy:gap-4 grid gap-3">
-            <div className="roomy:gap-1.5 grid gap-1">
-              <Label htmlFor="auth-email" className="text-r5-fg text-[13px] font-medium">
-                Email
-              </Label>
-              <Input
-                id="auth-email"
-                name="email"
-                type="email"
-                autoComplete="email"
-                required
-                inputSize="lg"
-                className="roomy:h-11 md:h-10"
-                disabled={pending !== null}
-              />
-            </div>
-
-            <div className="roomy:gap-1.5 grid gap-1">
-              <div className="flex items-center justify-between gap-3">
-                <Label htmlFor="auth-password" className="text-r5-fg text-[13px] font-medium">
-                  Password
-                </Label>
-                {/* The invisible edge makes a 44px touch target without a taller row. */}
-                <button
-                  type="button"
-                  aria-expanded={helpOpen}
-                  aria-controls="auth-password-help"
-                  onClick={() => setHelpOpen((open) => !open)}
-                  className={`relative text-[13px] leading-5 after:absolute after:-inset-x-2 after:-top-4 after:-bottom-2 ${inlineLinkClass}`}
-                >
-                  Forgot password?
-                </button>
-              </div>
-              <Input
-                id="auth-password"
-                name="password"
-                type="password"
-                autoComplete="current-password"
-                required
-                minLength={8}
-                maxLength={128}
-                inputSize="lg"
-                className="roomy:h-11 md:h-10"
-                disabled={pending !== null}
-              />
-              <p
-                id="auth-password-help"
-                hidden={!helpOpen}
-                className="text-r5-fg-muted mt-1 text-[13px] leading-[1.55]"
-              >
-                If you connected Google, choose Continue with Google above. There is no password
-                reset email yet. For other help,{" "}
-                {CONTACT_EMAIL ? (
-                  <>
-                    write to{" "}
-                    <a href={`mailto:${CONTACT_EMAIL}`} className={`break-all ${inlineLinkClass}`}>
-                      {CONTACT_EMAIL}
-                    </a>
-                  </>
-                ) : (
-                  <>
-                    see the contact on the{" "}
-                    <Link href="/report#how-to-contact-us" className={inlineLinkClass}>
-                      Report page
-                    </Link>
-                  </>
-                )}
-                .
-              </p>
-            </div>
-
-            <Button
-              type="submit"
-              variant="primary"
-              size="lg"
-              className="roomy:h-11 mt-1 w-full md:h-10"
-              disabled={pending !== null}
-              aria-busy={pending === "email" || undefined}
-            >
-              {pending === "email" ? (
-                <Loader2 className="size-4 animate-spin" strokeWidth={1.75} aria-hidden="true" />
-              ) : null}
-              <span aria-live="polite">{pending === "email" ? "Signing in…" : "Sign in"}</span>
-            </Button>
-
-            {slow && pending === "email" ? <WakingLine /> : null}
-            {visibleError && visibleErrorSource === "email" ? (
-              <AuthErrorBanner message={visibleError} />
-            ) : null}
-          </form>
-        </>
-      )}
+      {createAccount ? emailForm : googleForm}
+      <div className="roomy:my-5 text-r5-fg-muted my-2.5 flex items-center gap-3 text-[13px]">
+        <span aria-hidden="true" className="bg-r5-border h-px flex-1" />
+        <span>{createAccount ? "or" : "or use your password"}</span>
+        <span aria-hidden="true" className="bg-r5-border h-px flex-1" />
+      </div>
+      {createAccount ? googleForm : emailForm}
 
       <div className="roomy:mt-6 roomy:border-t roomy:border-r5-border roomy:pt-5 mt-2 flex flex-wrap items-center justify-between gap-x-4 md:mt-4 md:gap-y-1.5">
         <p className="text-r5-fg-muted text-[14px]">
@@ -362,7 +404,9 @@ export function GoogleSignInForm({ createAccount = false }: { createAccount?: bo
           </Link>
         </p>
 
-        <div className="text-r5-fg-muted flex items-center gap-5 text-[13px]">
+        <div
+          className={`text-r5-fg-muted flex items-center gap-5 text-[13px] ${createAccount ? "max-md:hidden" : ""}`}
+        >
           <Link href="/terms" className={footerLinkClass}>
             Terms
           </Link>

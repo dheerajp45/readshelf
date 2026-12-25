@@ -12,7 +12,7 @@ All public ids: **UUID**. Soft deletes where sync needs tombstones.
 - From Better Auth tables (+ our profile fields if needed)
 - `email`, `emailVerified`, sessions; the **password hash lives in Better Auth's `Account` row** (provider `credential`), not on User
 - Better Auth also owns `Session` (one row per signed-in browser/device, unique `token`, `expiresAt`) and `Verification` (one-time email-confirm / password-reset tokens). Session and Account cascade on user delete
-- Soft verify gate: upload requires `emailVerified`
+- `emailVerified` is needed for a public page and webhooks, not for uploads (D117)
 - `tosAcceptedAt` (+ ToS version) — ToS acceptance (D011, D068)
 - `disabledAt` (+ reason) — repeat-infringer account disable (D068); set only by an owner script (D097); login refused while set
 - `showcaseEnabled` — default **false** (D095)

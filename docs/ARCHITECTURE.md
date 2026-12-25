@@ -45,7 +45,7 @@ High-level system shape from approved decisions (Phase 12 consolidation).
 └─────────────────────────┘
 ```
 
-**Authentication (D106, D117):** Better Auth. New accounts use Google; password sign-in works for accounts that have one. No SMTP. Owner handles support/abuse email manually. Setup and free-tier job/environment guidance: [DEPLOYMENT.md](DEPLOYMENT.md).
+**Authentication (D106, D117):** Better Auth. Google, or email and password. No SMTP. Owner handles support/abuse email manually. Setup and free-tier job/environment guidance: [DEPLOYMENT.md](DEPLOYMENT.md).
 
 **Moderation:** owner-only CLI scripts in `apps/api/scripts` (remove book, disable user) talk to the same Postgres + storage and write `ModerationAction` records — no admin UI in V1 (D097).
 

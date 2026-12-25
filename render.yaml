@@ -26,9 +26,9 @@ services:
         value: production
       - key: JOBS_ENABLED
         value: "true"
-      # Off for launch (D118)
+      # "false" switches webhooks off (D118). They also need WEBHOOK_ENCRYPTION_KEY below.
       - key: WEBHOOKS_ENABLED
-        value: "false"
+        value: "true"
       # One proxy in front of Express (Render's own edge).
       - key: TRUST_PROXY
         value: "1"

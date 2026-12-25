@@ -33,9 +33,8 @@ if (!env.BETTER_AUTH_SECRET || env.BETTER_AUTH_SECRET.length < 32) {
  * Better Auth (D039 / D106) mounted on Express at /api/auth/*.
  * The browser reaches it through the Next.js /api rewrite, so the session cookie is first-party (D080).
  *
- * New accounts are Google-only (D117): Google proves the email is theirs, so nobody can block
- * someone else's address. Password sign-in still works; Google users can set one in Settings and
- * password users can connect Google. Implicit email-based merges are disabled.
+ * Sign-in methods: email/password and Google (D106, D117). Google users can set a password in
+ * Settings; password users can connect Google. Implicit email-based merges are disabled.
  */
 export const auth = betterAuth({
   appName: "Readshelf",
@@ -58,7 +57,6 @@ export const auth = betterAuth({
 
   emailAndPassword: {
     enabled: true,
-    disableSignUp: true,
     minPasswordLength: MIN_PASSWORD_LENGTH,
     // No SMTP in this release (D103/D106). Password reset stays disabled.
   },
@@ -102,6 +100,12 @@ export const auth = betterAuth({
   onAPIError: { errorURL: `${env.WEB_ORIGIN}/sign-in` },
   hooks: {
     before: createAuthMiddleware(async (ctx) => {
+      if (ctx.path === "/sign-up/email") {
+        // Better Auth drops unknown body fields, so the web app sends this header instead.
+        requireTermsAcceptance(ctx.headers?.get("x-terms-accepted") === "true");
+        return;
+      }
+
       if (ctx.path === "/link-social") {
         if (ctx.headers?.get("origin") !== env.WEB_ORIGIN) {
           throw new APIError("FORBIDDEN", {
@@ -221,7 +225,7 @@ export const auth = betterAuth({
       create: {
         before: async (user) => {
           const state = await getOAuthState();
-          // OAuth signup must carry server-trusted terms acceptance.
+          // OAuth signup must carry server-trusted terms acceptance; email signup passed the check above.
           if (state) {
             requireTermsAcceptance(state?.serverContext?.termsAccepted);
           }
@@ -246,7 +250,7 @@ export const auth = betterAuth({
     account: {
       create: {
         after: async (account) => {
-          // Linking a verified Google identity to a password account unlocks uploads.
+          // Linking a verified Google identity to a password account confirms its email.
           if (account.providerId !== "google") {
             return;
           }

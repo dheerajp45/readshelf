@@ -77,7 +77,7 @@ Do not skip undecided phases. Do not implement systems that contradict DECISIONS
 
 - $0 / free-tier aware  
 - Copyright-safe private library  
-- Soft email verify before upload  
+- Confirmed email before a public page (D117)  
 - Deep app-offline deferred; paper log ≠ app offline  
 - Desktop = PWA only; Expo mobile later  
 

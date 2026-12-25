@@ -24,7 +24,7 @@ export function proxy(request: NextRequest) {
       headers.delete("x-forwarded-for");
       headers.delete("x-real-ip");
     }
-    const secret = process.env.PROXY_SHARED_SECRET;
+    const secret = process.env.PROXY_SHARED_SECRET?.trim();
     if (secret) {
       headers.set("x-readshelf-proxy-secret", secret);
       // Vercel sets this one from the real connection; clients can't.

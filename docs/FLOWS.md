@@ -31,7 +31,7 @@ move → memory + dirty → debounce → API upsert → Saved/Error
 
 1. User picks a PDF or EPUB in the browser.
 2. Client → API: “request upload” with filename, declared type, byte size.
-3. Server checks: logged-in user, verified email, type allowed, size ≤ max, user quota remaining (finalized books **plus** unexpired pending uploads — D088), ToS acknowledgement rules.
+3. Server checks: logged-in user, type allowed, size ≤ max, user quota remaining (finalized books **plus** unexpired pending uploads — D088), ToS acknowledgement rules.
 4. Server creates a planned **object key** (e.g. `users/{userId}/books/{uuid}.pdf`), saves a **PendingUpload** row (expires in ≈ 15 min), and returns a short-lived **presigned PUT URL** (+ any required headers; exact size signed where storage supports it).
 5. Browser **PUTs file bytes straight to object storage** (not through our Node server body).
 6. Client → API: “finalize upload” with object key.
@@ -186,7 +186,7 @@ Browser → Next.js (/api rewrite) → Express REST → Prisma/Postgres
 6. User/account/session rows live in Postgres; the browser receives an HTTP-only first-party session cookie.
 7. Logout clears the session. Password, reset and verification-email endpoints are disabled; no SMTP is used.
 
-**Upload gate (D041 Soft):** Express rejects upload/presign if `emailVerified !== true`, with clear error code/message.
+**Email gate (D117):** uploads need only a signed-in account. A public page and webhooks need `emailVerified`.
 
 **Disabled accounts (D097):** sign in is refused with `ACCOUNT_DISABLED`.
 

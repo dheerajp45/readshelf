@@ -16,7 +16,7 @@ export class ApiError extends Error {
   }
 }
 
-/** Uploads and the public shelf need a verified email. Connecting Google provides it (F7). */
+/** The public shelf and webhooks need a verified email. Connecting Google provides it (F7). */
 export const EMAIL_NOT_VERIFIED_MESSAGE =
   "Your email isn't confirmed yet. Open Settings, then Account, choose Connect Google, and try again.";
 

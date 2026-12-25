@@ -80,7 +80,7 @@ test.describe("public smoke", () => {
     await expect(page.getByRole("heading", { name: "Start your shelf" })).toBeVisible();
     const continueButton = page.getByRole("button", { name: "Continue with Google" });
     await expect(continueButton).toBeEnabled();
-    await expect(page.getByLabel("Email")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Create account" })).toBeDisabled();
     await continueButton.click();
     const dialog = page.getByRole("dialog");
     await expect(dialog).toBeVisible();
@@ -99,6 +99,7 @@ test.describe("public smoke", () => {
     await expect(dialog).toHaveCount(0);
     await expect(page).toHaveURL(/\/sign-up$/);
     await page.getByRole("checkbox").check();
+    await expect(page.getByRole("button", { name: "Create account" })).toBeEnabled();
     await expect(continueButton).toBeEnabled();
   });
 

@@ -8,7 +8,7 @@ Phase 9 overview. Decisions D063–D068 plus earlier file/auth/webhook rules; Ph
 
 1. Users only access their own data (isolation / anti-IDOR)
 2. Book files stay private (signed URLs, no public share)
-3. Auth and uploads resist basic abuse (rate limits, soft verify)
+3. Auth and uploads resist basic abuse (rate limits, storage limits)
 4. Webhooks can’t be used to attack internal networks (SSRF guards)
 5. Secrets never in git
 6. Operable copyright/abuse response path
@@ -18,7 +18,7 @@ Phase 9 overview. Decisions D063–D068 plus earlier file/auth/webhook rules; Ph
 | Area | Where |
 |---|---|
 | Private storage, no file share/dedupe/discovery | D011, Phase 3 |
-| Soft email verify before upload | D041 |
+| Confirmed email before a public page or webhooks | D117 |
 | Better Auth + HTTP-only cookies | D039, D042 |
 | UUID ids | D037 |
 | Idempotency on mutating APIs | D045 |
@@ -84,8 +84,8 @@ Exact legal wording = P007. Required operable steps:
 
 ## Sign-in (D103, D106, D117)
 
-- New accounts: Google authorization-code sign-in only, with a verified email and accepted terms. No inbox access.
-- Existing password accounts still work. Google users may set a password after a fresh sign-in. Hashes only; no reset emails.
+- New accounts: Google (authorization code, verified email, no inbox access) or email and password. Terms must be accepted.
+- Email accounts stay unconfirmed until Google is connected, so they can't publish a page or add webhooks. They can upload. Google users may set a password after a fresh sign-in. Hashes only; no reset emails.
 - Matching emails are never merged on their own: a signed-in user must choose Connect Google.
 - OAuth state/PKCE and same-origin start protect callbacks; deletion needs a fresh sign-in or the password.
 - Settings lists the real sessions, and ending one works at once (D122).
@@ -125,7 +125,7 @@ The API writes one JSON line per security event. In Render → Logs, search `"se
 - [x] Buttons disable in-flight; idempotency on mutates  
 - [x] Webhook URL validation (https, no private IPs — checked at send time, no redirects)  
 - [x] Webhook secrets encrypted at rest, encryption key only in env  
-- [x] No email sign-up, reset or verification-email endpoints (D117)  
+- [x] No reset or verification-email endpoints yet (D117)  
 - [x] Abandoned uploads cleaned up; oversized objects deleted at finalize (D088)  
 - [x] Delivery timeouts  
 - [x] Report/takedown path documented (`/report`, [LEGAL.md](LEGAL.md), SECURITY) — set `NEXT_PUBLIC_ABUSE_EMAIL` when you go public  

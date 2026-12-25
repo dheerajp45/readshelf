@@ -1,6 +1,6 @@
 # Webhooks
 
-Beginner-friendly spec. Decisions: D057–D062, D118. **Off by default**: set `WEBHOOKS_ENABLED=true` on the API to use them.
+Beginner-friendly spec. Decisions: D057–D062, D118. On by default; `WEBHOOKS_ENABLED=false` on the API switches them off. Production needs `WEBHOOK_ENCRYPTION_KEY`.
 
 ## What it is
 
