@@ -2,7 +2,7 @@
 
 A personal ebook library and PDF/EPUB reader (**Readshelf**) with reading activity tracking, multi-device sync, webhooks, an optional public showcase, and a PWA install shell.
 
-**Status:** Design complete (D001–D101). Coding milestones **1–7 approved**. Final pass: legal draft pages + security review (2026-12-08). Catalog and personal API keys are deferred. See [docs/PROGRESS.md](docs/PROGRESS.md).
+**Status:** Decisions D001–D122. Coding milestones **1–7 approved**. Final pass: legal draft pages + security review (2026-12-08). Catalog and personal API keys are deferred. See [docs/PROGRESS.md](docs/PROGRESS.md).
 
 ## Docs (source of truth)
 
@@ -32,7 +32,7 @@ Needs Node 24 (see `.nvmrc`), the Neon CLI (`npm i -g neon`) and a Neon project 
 5. `npm run db:deploy -w api` — creates the tables; `npm run storage:cors -w api` — lets the browser upload to the bucket
 6. `npm run dev` — API on http://localhost:4000, web on http://localhost:3000
 
-Google is the only sign-in method. Configure `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` before testing login; see [Google setup and free beta guidance](docs/DEPLOYMENT.md). No SMTP is required.
+New accounts use Google. Configure `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` before testing login; see [Google setup and free beta guidance](docs/DEPLOYMENT.md). No SMTP is required.
 
 Checks: `npm run typecheck`, `npm run lint`, `npm test`.
 

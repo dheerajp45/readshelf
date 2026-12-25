@@ -1,8 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
-import { useQueryClient } from "@tanstack/react-query";
 import { AlertCircle, BookOpen, Check, Info, RefreshCw } from "lucide-react";
 import { ActivityHeatmap } from "@/components/home/activity-heatmap";
 import {
@@ -18,9 +17,6 @@ import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError } from "@/lib/api";
 import {
-  activityBooksKey,
-  activityDayKey,
-  activitySummaryKey,
   useActivityBooks,
   useActivityDay,
   useActivitySummary,
@@ -78,7 +74,6 @@ function RetryButton({ onClick }: { onClick: () => void }) {
 }
 
 export function AnalyticsView() {
-  const queryClient = useQueryClient();
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const summary = useActivitySummary();
   const books = useActivityBooks();
@@ -86,20 +81,6 @@ export function AnalyticsView() {
 
   const activeDate = selectedDate ?? summary.data?.today.date ?? null;
   const day = useActivityDay(activeDate);
-
-  const refresh = useCallback(() => {
-    void queryClient.invalidateQueries({ queryKey: activitySummaryKey });
-    void queryClient.invalidateQueries({ queryKey: activityBooksKey });
-    if (activeDate) {
-      void queryClient.invalidateQueries({ queryKey: activityDayKey(activeDate) });
-    }
-  }, [queryClient, activeDate]);
-
-  useEffect(() => {
-    const onFocus = () => refresh();
-    window.addEventListener("focus", onFocus);
-    return () => window.removeEventListener("focus", onFocus);
-  }, [refresh]);
 
   const timezone = summary.data?.timezone;
   const pdfProgress = books.data?.pdfProgress;
@@ -441,7 +422,7 @@ export function AnalyticsView() {
                       <div className="min-w-0 grid gap-0.5">
                         <Link
                           href={`/read/${book.bookId}`}
-                          className="text-[15px] leading-snug font-medium text-r5-fg break-words hover:text-r5-accent hover:underline focus-visible:shadow-[0_0_0_3px_var(--color-r5-focus)] focus-visible:outline-none"
+                          className="-my-3 py-3 text-[15px] leading-snug font-medium text-r5-fg break-words hover:text-r5-accent hover:underline focus-visible:shadow-[0_0_0_3px_var(--color-r5-focus)] focus-visible:outline-none"
                         >
                           {book.title}
                         </Link>

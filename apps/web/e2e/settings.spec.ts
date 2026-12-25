@@ -10,20 +10,20 @@ const user = {
   updatedAt: "2026-12-01T00:00:00Z",
 };
 
-const devices = [
+const sessions = [
   {
-    id: "dev-current",
+    id: "session-current",
     label: "Chrome on Windows",
     lastSeenAt: "2026-12-10T10:00:00Z",
     createdAt: "2026-12-01T00:00:00Z",
-    revokedAt: null,
+    current: true,
   },
   {
-    id: "dev-other",
+    id: "session-other",
     label: "Safari on iPhone",
     lastSeenAt: "2026-12-09T20:00:00Z",
     createdAt: "2026-12-02T00:00:00Z",
-    revokedAt: null,
+    current: false,
   },
 ];
 
@@ -39,7 +39,12 @@ async function mockSettings(context: BrowserContext) {
   ]);
 
   const state = {
-    devices: structuredClone(devices),
+    sessions: structuredClone(sessions),
+    /** Answer for the session check: "ok", "down" (502) or "gone" (signed out) */
+    session: "ok" as "ok" | "down" | "gone",
+    signOutFails: false,
+    endSessionFails: false,
+    webhooksEnabled: true,
     readingPreferences: null as unknown,
     readingPuts: [] as Array<{ preferences: { epub?: { fontPct?: number; theme?: string } } }>,
     revoked: [] as Array<string>,
@@ -64,6 +69,7 @@ async function mockSettings(context: BrowserContext) {
         url: "https://example.com/hooks/readshelf",
         subscribedTypes: ["progress.updated", "highlight.created"],
         enabled: true,
+        disabledReason: null as string | null,
         createdAt: "2026-12-05T00:00:00Z",
       },
     ],
@@ -76,7 +82,20 @@ async function mockSettings(context: BrowserContext) {
     const respond = (body: unknown, status = 200) =>
       route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
 
+    if (path === "/api/auth/sign-out") {
+      if (state.signOutFails) {
+        return respond({}, 502);
+      }
+      state.session = "gone";
+      return respond({ success: true });
+    }
     if (path === "/api/auth/get-session") {
+      if (state.session === "down") {
+        return respond({}, 502);
+      }
+      if (state.session === "gone") {
+        return respond(null);
+      }
       return respond({
         user,
         session: {
@@ -121,16 +140,16 @@ async function mockSettings(context: BrowserContext) {
           : null,
       });
     }
-    if (path === "/api/v1/devices") {
-      if (method === "POST") {
-        return respond({ device: state.devices[0] });
-      }
-      return respond({ devices: state.devices });
+    if (path === "/api/v1/account/sessions") {
+      return respond({ sessions: state.sessions });
     }
-    if (path.startsWith("/api/v1/devices/") && method === "DELETE") {
+    if (path.startsWith("/api/v1/account/sessions/") && method === "DELETE") {
+      if (state.endSessionFails) {
+        return respond({ error: { code: "INTERNAL", message: "Try again in a moment." } }, 500);
+      }
       const id = path.split("/").at(-1)!;
       state.revoked.push(id);
-      state.devices = state.devices.filter((device) => device.id !== id);
+      state.sessions = state.sessions.filter((session) => session.id !== id);
       return route.fulfill({ status: 204 });
     }
     if (path === "/api/v1/showcase") {
@@ -140,7 +159,14 @@ async function mockSettings(context: BrowserContext) {
       return respond({ showcase: state.showcase, books: state.showcaseBooks });
     }
     if (path === "/api/v1/webhooks") {
-      return respond({ endpoints: state.endpoints });
+      return respond({
+        enabled: state.webhooksEnabled,
+        endpoints: state.webhooksEnabled ? state.endpoints : [],
+      });
+    }
+    if (path === "/api/v1/webhooks/hook-1" && method === "PATCH") {
+      Object.assign(state.endpoints[0], { enabled: true, disabledReason: null });
+      return respond({ endpoint: state.endpoints[0] });
     }
     return respond({ error: { code: "TEST_NOT_MOCKED", message: path } }, 404);
   });
@@ -212,7 +238,7 @@ test("Appearance persists the app theme", async ({ page, context }) => {
   expect(saved).toBe("dark");
 });
 
-test("Devices, integrations disclosure and deletion dialog stay functional", async ({
+test("Signed-in browsers, integrations disclosure and deletion dialog stay functional", async ({
   page,
   context,
 }) => {
@@ -220,9 +246,21 @@ test("Devices, integrations disclosure and deletion dialog stay functional", asy
   await page.goto("/settings");
   await expect(page.getByText("This browser", { exact: true })).toBeVisible({ timeout: 15_000 });
 
-  await page.getByRole("button", { name: "Sign out device" }).click();
-  await expect(page.getByText("Safari on iPhone", { exact: true })).toHaveCount(0);
-  expect(state.revoked).toContain("dev-other");
+  const section = page.locator("#settings-devices");
+  const signOutOther = section.getByRole("button", { name: /^Sign out Safari on iPhone/ });
+  await expect(section.getByRole("button")).toHaveCount(1);
+
+  state.endSessionFails = true;
+  await signOutOther.click();
+  await expect(section.getByRole("alert")).toContainText("Safari on iPhone is still signed in.");
+  await expect(signOutOther).toBeEnabled();
+
+  state.endSessionFails = false;
+  await signOutOther.click();
+  await expect(section.getByText("Safari on iPhone", { exact: true })).toHaveCount(0);
+  await expect(section.getByRole("status")).toContainText("Safari on iPhone was signed out.");
+  await expect(section.getByRole("status")).toBeFocused();
+  expect(state.revoked).toEqual(["session-other"]);
 
   const details = page.locator("details");
   await expect(details).not.toHaveAttribute("open", "");
@@ -279,10 +317,10 @@ test("Phone: index opens a section screen and back returns", async ({ page, cont
   await expect(index.getByRole("link", { name: /Reading/ })).toBeVisible();
   await search.fill("");
 
-  await index.getByRole("link", { name: /Devices/ }).click();
+  await index.getByRole("link", { name: /Signed-in browsers/ }).click();
   await expect(page).toHaveURL(/\/settings\/devices$/);
-  await expect(page).toHaveTitle(/Devices settings/);
-  const heading = page.getByRole("heading", { level: 1, name: "Devices", exact: true });
+  await expect(page).toHaveTitle(/^Signed-in browsers/);
+  const heading = page.getByRole("heading", { level: 1, name: "Signed-in browsers", exact: true });
   await expect(heading).toBeFocused();
   await expect(page.getByText("This browser", { exact: true })).toBeVisible();
   await expect(dock).toHaveCount(0);
@@ -339,10 +377,107 @@ test("Desktop: a section address opens the full page at that section", async ({
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto("/settings/devices");
   await expect(page).toHaveURL(/\/settings#settings-devices$/, { timeout: 15_000 });
-  await expect(page.getByRole("heading", { name: "Devices", exact: true })).toBeInViewport();
+  await expect(page.getByRole("heading", { name: "Signed-in browsers", exact: true })).toBeInViewport();
   await expect(page.getByRole("heading", { name: "Account", exact: true })).toBeAttached();
 
   await page.goto("/settings/danger?deleteAccount=1");
   await expect(page.getByRole("dialog", { name: "Delete your account?" })).toBeVisible();
   await expect(page).toHaveURL(/\/settings\?deleteAccount=1#settings-danger$/);
+});
+
+test("Webhooks show a short note while they are switched off", async ({ page, context }) => {
+  const state = await mockSettings(context);
+  state.webhooksEnabled = false;
+  await page.goto("/settings");
+  await page.getByText("Webhooks", { exact: true }).click({ timeout: 15_000 });
+  await expect(page.getByText("Webhooks aren't available yet.")).toBeVisible();
+  await expect(page.getByLabel("Endpoint URL", { exact: true })).toHaveCount(0);
+});
+
+test("A failed sign-out says so; a real one clears private data", async ({ page, context }) => {
+  const state = await mockSettings(context);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/settings");
+  await expect(page.getByText("reader@example.com").first()).toBeVisible({ timeout: 15_000 });
+  await page.evaluate(() => {
+    localStorage.setItem("readshelf:offline-timer", JSON.stringify({ bookId: "b", startedAt: 1 }));
+    localStorage.setItem("readshelf.syncCursor", "42");
+    localStorage.setItem("theme", "dark");
+  });
+  const signOut = async () => {
+    await page.getByRole("button", { name: "Account menu" }).click();
+    await page.getByRole("menuitem", { name: "Sign out" }).click();
+  };
+
+  state.signOutFails = true;
+  await signOut();
+  await expect(page.getByText("Couldn't sign you out")).toBeVisible();
+  await expect(page).toHaveURL(/\/settings$/);
+  expect(await page.evaluate(() => localStorage.getItem("readshelf.syncCursor"))).toBe("42");
+
+  state.signOutFails = false;
+  await signOut();
+  await expect(page).toHaveURL(/localhost:\d+\/$/);
+  const left = await page.evaluate(() => Object.keys(localStorage));
+  expect(left.filter((key) => /timer|cursor|owner/i.test(key))).toEqual([]);
+  expect(left).toContain("theme");
+});
+
+test("An outage keeps you signed in, retries by itself and recovers", async ({ page, context }) => {
+  const state = await mockSettings(context);
+  state.session = "down";
+  await page.goto("/settings");
+  await expect(page.getByRole("heading", { name: "Readshelf is waking up" })).toBeVisible({
+    timeout: 15_000,
+  });
+  await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
+  await expect(page).toHaveURL(/\/settings$/);
+
+  // No click: the page checks again on its own.
+  state.session = "ok";
+  await expect(page.getByRole("heading", { name: "Account", exact: true })).toBeVisible({
+    timeout: 15_000,
+  });
+  await expect(page).toHaveURL(/\/settings$/);
+});
+
+test("A session that ended goes to sign-in", async ({ page, context }) => {
+  const state = await mockSettings(context);
+  state.session = "gone";
+  await page.goto("/settings");
+  await expect(page).toHaveURL(/\/sign-in\?next=%2Fsettings$/, { timeout: 15_000 });
+});
+
+test("A failed Connect Google explains what went wrong", async ({ page, context }) => {
+  await mockSettings(context);
+  await context.route(/\/api\/v1\/account\/auth-methods$/, (route) =>
+    route.fulfill({
+      contentType: "application/json",
+      body: JSON.stringify({
+        hasPassword: true,
+        hasGoogle: false,
+        canSetPassword: false,
+        canChangePassword: true,
+        canConnectGoogle: true,
+      }),
+    }),
+  );
+  await page.goto("/settings/account?error=email_does_not_match");
+  await expect(
+    page.getByText("Connect the Google account that uses the same email as your Readshelf account."),
+  ).toBeVisible({ timeout: 15_000 });
+});
+
+test("A webhook the server switched off says why and can be turned on", async ({
+  page,
+  context,
+}) => {
+  const state = await mockSettings(context);
+  Object.assign(state.endpoints[0], { enabled: false, disabledReason: "Deliveries kept failing." });
+  await page.goto("/settings");
+  await page.getByText("Webhooks", { exact: true }).click({ timeout: 15_000 });
+  await expect(page.getByText(/Deliveries kept failing\./)).toBeVisible();
+  await page.getByRole("button", { name: "Turn on", exact: true }).click();
+  await expect(page.getByText(/Deliveries kept failing\./)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Send test" })).toBeEnabled();
 });

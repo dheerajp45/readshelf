@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
@@ -18,6 +18,7 @@ import {
   SectionSearchProvider,
   findSectionSearchInput,
 } from "@/components/app-shell/section-search";
+import { ServerOutage, WakingNotice } from "@/components/app-shell/server-status";
 import { Brand } from "@/components/brand";
 import { OfflineTimerBar } from "@/components/offline/offline-timer-bar";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -30,7 +31,11 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
-import { authClient, useSession } from "@/lib/auth-client";
+import { useSessionGate } from "@/hooks/use-session-gate";
+import { isLeaving, useSignOut } from "@/hooks/use-sign-out";
+import { ApiError } from "@/lib/api";
+import { useSession } from "@/lib/auth-client";
+import { claimBrowserData } from "@/lib/private-data";
 import { cn } from "@/lib/utils";
 
 const NAV = [
@@ -55,20 +60,73 @@ function getInitials(name: string) {
   return `${parts[0].charAt(0)}${parts.at(-1)!.charAt(0)}`.toUpperCase();
 }
 
+const subscribeNever = () => () => {};
+
 export function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
-  const { data: session, isPending } = useSession();
+  const queryClient = useQueryClient();
+  const { session, status, slow, outage, retrying, refetch } = useSessionGate();
+  const userId = session?.user.id;
+  // Pages read browser settings while rendering, so they start after hydration, not after the session.
+  const hydrated = useSyncExternalStore(
+    subscribeNever,
+    () => true,
+    () => false,
+  );
   const focusSearchPendingRef = useRef(false);
   // Sub-screens (a settings section on a phone) use a back bar instead of the dock.
   const subScreen = pathname.startsWith("/settings/");
 
   // The proxy only checks that a cookie exists; if the session is actually gone, go to sign-in.
+  // An outage is not a sign-out: it shows its own screen and retries (F5).
   useEffect(() => {
-    if (!isPending && !session) {
+    if (status === "signed-out" && !isLeaving()) {
+      queryClient.clear();
       router.replace(`/sign-in?next=${encodeURIComponent(pathname)}`);
     }
-  }, [isPending, session, router, pathname]);
+  }, [status, queryClient, router, pathname]);
+
+  // Another account may have used this browser, or signed in from another tab.
+  const loadedFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (!userId) {
+      return;
+    }
+    claimBrowserData(userId);
+    if (loadedFor.current && loadedFor.current !== userId) {
+      void queryClient.resetQueries();
+    }
+    loadedFor.current = userId;
+  }, [userId, queryClient]);
+
+  // Pages load beside the session check, so a 401 from any of them re-checks the session.
+  useEffect(() => {
+    if (status !== "signed-in") {
+      return;
+    }
+    return queryClient.getQueryCache().subscribe((event) => {
+      if (
+        event.type === "updated" &&
+        event.action.type === "error" &&
+        event.action.error instanceof ApiError &&
+        event.action.error.status === 401
+      ) {
+        void refetch();
+      }
+    });
+  }, [status, queryClient, refetch]);
+
+  // Going back to a page the browser kept in memory must not show a signed-out person's shelf.
+  useEffect(() => {
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) {
+        void refetch();
+      }
+    };
+    window.addEventListener("pageshow", onPageShow);
+    return () => window.removeEventListener("pageshow", onPageShow);
+  }, [refetch]);
 
   const focusSearch = useCallback(() => {
     const input = findSectionSearchInput();
@@ -79,7 +137,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   // Complete a deferred focus after Ctrl+K sent a phone-width page to the Library.
   useEffect(() => {
-    if (!focusSearchPendingRef.current || pathname !== "/library" || isPending || !session) {
+    if (!focusSearchPendingRef.current || pathname !== "/library" || !session) {
       return;
     }
     const frame = requestAnimationFrame(() => {
@@ -88,7 +146,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       }
     });
     return () => cancelAnimationFrame(frame);
-  }, [pathname, isPending, session, focusSearch]);
+  }, [pathname, session, focusSearch]);
 
   // Global Ctrl+K / Cmd+K: jump to the section search.
   useEffect(() => {
@@ -124,7 +182,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           )}
         >
           <div className="mx-auto w-full max-w-[1120px]">
-            {isPending || !session ? <ShellSkeleton /> : children}
+            {slow ? <WakingNotice className="mb-6" /> : null}
+            {!hydrated || status === "signed-out" ? (
+              <ShellSkeleton />
+            ) : outage ? (
+              <ServerOutage kind={outage} retrying={retrying} onRetry={() => void refetch()} />
+            ) : (
+              children
+            )}
           </div>
         </main>
 
@@ -223,15 +288,8 @@ function MobileDock({ pathname }: { pathname: string }) {
 }
 
 function UserMenu() {
-  const router = useRouter();
-  const queryClient = useQueryClient();
   const { data: session } = useSession();
-
-  async function handleSignOut() {
-    await authClient.signOut();
-    queryClient.clear();
-    router.replace("/");
-  }
+  const { signOut, pending } = useSignOut();
 
   if (!session) {
     return <Skeleton className="size-8 rounded-full" />;
@@ -282,12 +340,12 @@ function UserMenu() {
         </DropdownMenuItem>
         <DropdownMenuItem asChild>
           <Link href="/settings/devices">
-            <MonitorSmartphone strokeWidth={1.75} /> Your devices
+            <MonitorSmartphone strokeWidth={1.75} /> Signed-in browsers
           </Link>
         </DropdownMenuItem>
         <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={handleSignOut}>
-          <LogOut strokeWidth={1.75} /> Sign out
+        <DropdownMenuItem disabled={pending} onSelect={() => void signOut()}>
+          <LogOut strokeWidth={1.75} /> {pending ? "Signing out…" : "Sign out"}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

@@ -1,8 +1,9 @@
 import { APIError } from "better-auth/api";
 
-export const TOS_VERSION = "2026-12-08";
+export const TOS_VERSION = "2026-12-25";
 export const FRESH_SESSION_SECONDS = 5 * 60;
 export const MIN_PASSWORD_LENGTH = 8;
+export const MAX_NAME_LENGTH = 100;
 
 export function validateGoogleIdentity(provider: string | undefined, emailVerified: unknown) {
   if (provider !== "google" || emailVerified !== true) {
@@ -13,7 +14,7 @@ export function validateGoogleIdentity(provider: string | undefined, emailVerifi
   }
 }
 
-/** Only Google OAuth identities are gated; email/password signup is allowed unverified. */
+/** Google must have verified the address. Email sign-up itself is off (D117). */
 export function validateUserProvisioning(source: {
   method?: string;
   oauth?: { providerId?: string };

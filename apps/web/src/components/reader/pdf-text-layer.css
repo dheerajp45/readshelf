@@ -1,15 +1,48 @@
 /* Minimal PDF.js text-layer styles so selection works over the canvas (D025). */
+.pdf-stage {
+  /* Slots measure themselves against the stage (100cqw), scrollbar excluded. */
+  container-type: inline-size;
+  /* The reader keeps its own place when page sizes change. */
+  overflow-anchor: none;
+  outline: none;
+}
+
+/* Leave sideways drags to swipe-to-turn; vertical scroll and pinch stay native. */
+.pdf-stage[data-swipe] {
+  touch-action: pan-y pinch-zoom;
+}
+
 .pdf-page {
   --total-scale-factor: 1;
-  --scale-round-x: 1px;
-  --scale-round-y: 1px;
+  /* No whole-pixel rounding: the layer must match the page box exactly. */
+  --scale-round-x: 0.001px;
+  --scale-round-y: 0.001px;
   position: relative;
   box-shadow: 0 1px 2px rgb(0 0 0 / 0.06);
 }
 
+/* The box sets the shown size; the bitmap may be smaller (pdf-canvas.ts). */
 .pdf-page canvas {
   display: block;
+  width: 100%;
+  height: 100%;
   max-width: none;
+}
+
+.pdf-page-error {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 16px;
+  background: var(--color-r5-surface);
+  color: var(--color-r5-fg);
+  font-size: 14px;
+  text-align: center;
 }
 
 /* Fixed PDF pages keep their original colors and images; only frame them cleanly on dark desks. */
@@ -19,8 +52,7 @@
 
 .pdf-highlight-layer {
   position: absolute;
-  top: 0;
-  left: 0;
+  inset: 0;
   z-index: 0;
   pointer-events: none;
   overflow: hidden;
@@ -42,6 +74,19 @@
   transform-origin: 0 0;
   z-index: 1;
   caret-color: CanvasText;
+}
+
+/* Pages stored sideways: pdf.js sizes the layer unrotated and expects this turn. */
+.pdf-page .textLayer[data-main-rotation="90"] {
+  transform: rotate(90deg) translateY(-100%);
+}
+
+.pdf-page .textLayer[data-main-rotation="180"] {
+  transform: rotate(180deg) translate(-100%, -100%);
+}
+
+.pdf-page .textLayer[data-main-rotation="270"] {
+  transform: rotate(270deg) translateX(-100%);
 }
 
 .pdf-page .textLayer :is(span, br) {

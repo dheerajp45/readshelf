@@ -3,7 +3,7 @@
  */
 import type { Book, Rendition } from "epubjs";
 import type { EpubPosition } from "@/lib/progress";
-import { chapterLengthAt, findScrollableElement } from "@/components/reader/epub-char-offset";
+import { chapterLengthAt, chapterTextIndex, scaleOffset } from "@/components/reader/epub-char-offset";
 import { getManagerContainer, getRenditionContents } from "@/components/reader/epub-rendition";
 
 /** Flex layouts often report a tiny height for one frame — treat that as “not ready”. */
@@ -143,28 +143,16 @@ export async function waitForEpubLayout(opts?: {
   }
 }
 
-/**
- * scrolled-doc often paints at chapter top even after display(cfi).
- * Force the stage scroll from saved charOffset once layout has height.
- */
-export function applyEpubCharOffsetScroll(args: {
-  container: HTMLElement | null | undefined;
-  charOffset: number;
-  chapterLen: number;
-}): boolean {
-  const { container, charOffset, chapterLen } = args;
-  if (!container || chapterLen <= 0 || charOffset <= 0) {return false;}
-  const max = container.scrollHeight - container.clientHeight;
-  if (max <= 1) {return false;}
-  const ratio = Math.min(1, Math.max(0, charOffset / chapterLen));
-  container.scrollTop = ratio * max;
-  return true;
+/** Keep the restored line a little below the edge, so it stays the first line on screen. */
+const LINE_GAP = 4;
+
+function contentsOf(rendition: Rendition, spineIndex: number) {
+  return getRenditionContents(rendition).find((item) => item.sectionIndex === spineIndex);
 }
 
 /**
- * Put the reader back where it was: display the saved CFI (falling back to the
- * spine href, then the start), wait for layout, and force the scroll position
- * from the saved charOffset when scrolled-doc ignored the CFI.
+ * Put the reader back where it was. A CFI names the exact passage; without one, the character
+ * offset is looked up in the chapter's text. Returns the CFI that ended up on screen, if any.
  */
 export async function restoreEpubPosition(args: {
   rendition: Rendition;
@@ -174,10 +162,10 @@ export async function restoreEpubPosition(args: {
   resumeCfi: string | null;
   spineCharCounts: Array<number>;
   cancelled: () => boolean;
-}): Promise<void> {
+}): Promise<string | null> {
   const { rendition, book, host, initial, resumeCfi, spineCharCounts, cancelled } = args;
 
-  await displayEpubWithFallback({
+  const shown = await displayEpubWithFallback({
     display: (target) => rendition.display(target),
     hasContent: () => hostHasEpubContent(host),
     resolveSpineHref: (spineIndex) => book.spine.get(spineIndex)?.href ?? undefined,
@@ -185,45 +173,66 @@ export async function restoreEpubPosition(args: {
     spineIndex: initial?.spineIndex,
   });
 
-  if (cancelled()) {return;}
+  if (cancelled()) {return null;}
 
   // Do NOT resize here — that clears views before location sticks (epub.js #1384).
   if (!hostHasEpubContent(host)) {
     await rendition.display();
   }
-
-  // scrolled-doc often paints at chapter top even when display(cfi) "succeeded".
-  // Wait for iframe expand, re-apply CFI, then force scroll from charOffset.
   await waitForEpubLayout({ cancelled });
-  if (cancelled()) {return;}
+  if (cancelled() || shown === "start" || !initial) {return null;}
 
-  if (resumeCfi) {
-    try {
-      await rendition.display(resumeCfi);
-    } catch {
-      // keep whatever is on screen
+  const contents = contentsOf(rendition, initial.spineIndex);
+  const body = contents?.content ?? contents?.document?.body;
+  const chapterLen = chapterLengthAt(spineCharCounts, initial.spineIndex);
+  let cfi = shown === "cfi" ? resumeCfi : null;
+  if (!cfi && contents?.document && body && initial.charOffset > 0) {
+    const index = chapterTextIndex(body);
+    const point = index.pointAt(scaleOffset(initial.charOffset, chapterLen, index.total));
+    if (point) {
+      const range = contents.document.createRange();
+      range.setStart(point.node, point.offset);
+      range.setEnd(point.node, point.offset + 1);
+      cfi = contents.cfiFromRange?.(range) ?? null;
     }
-    await waitForEpubLayout({ cancelled, attempts: 3 });
   }
+  if (!cfi) {return null;}
 
-  if (!cancelled() && initial && typeof initial.charOffset === "number" && initial.charOffset > 0) {
-    const chapterLen = chapterLengthAt(spineCharCounts, initial.spineIndex);
-    for (let i = 0; i < 8 && !cancelled(); i++) {
-      const first = getRenditionContents(rendition)[0];
-      const inner = findScrollableElement(first?.document ?? first?.window?.document);
-      const applied =
-        applyEpubCharOffsetScroll({
-          container: inner,
-          charOffset: initial.charOffset,
-          chapterLen,
-        }) ||
-        applyEpubCharOffsetScroll({
-          container: getManagerContainer(rendition),
-          charOffset: initial.charOffset,
-          chapterLen,
-        });
-      if (applied) {break;}
-      await waitForEpubLayout({ cancelled, attempts: 1 });
+  try {
+    await rendition.display(cfi);
+  } catch {
+    // keep whatever is on screen
+  }
+  await scrollToCfi({ rendition, spineIndex: initial.spineIndex, cfi, cancelled });
+  // epub.js reports the move a few frames late; it must not replace the restored place.
+  await waitForEpubLayout({ cancelled, attempts: 3 });
+  return cfi;
+}
+
+/** Scroll mode only: fonts and pictures move the passage for a moment, so follow it. */
+async function scrollToCfi(args: {
+  rendition: Rendition;
+  spineIndex: number;
+  cfi: string;
+  cancelled: () => boolean;
+}): Promise<void> {
+  const { rendition, spineIndex, cfi, cancelled } = args;
+  let last = -1;
+  for (let i = 0; i < 6 && !cancelled(); i++) {
+    const container = getManagerContainer(rendition);
+    const range = contentsOf(rendition, spineIndex)?.range?.(cfi);
+    if (!container || !range || container.scrollHeight - container.clientHeight <= 1) {return;}
+    const { startContainer, startOffset } = range;
+    if (range.collapsed && startOffset < (startContainer.nodeValue?.length ?? 0)) {
+      range.setEnd(startContainer, startOffset + 1); // WebKit gives collapsed ranges no box
     }
+    const rect =
+      range.getClientRects()[0] ?? startContainer.parentElement?.getBoundingClientRect();
+    if (!rect) {return;}
+    const top = Math.max(0, Math.floor(rect.top) - LINE_GAP);
+    container.scrollTop = top;
+    if (Math.abs(top - last) <= 1) {return;}
+    last = top;
+    await waitForEpubLayout({ cancelled, attempts: 1 });
   }
 }

@@ -8,6 +8,7 @@ import type { EpubContentsLike } from "@/components/reader/epub-theme";
 export type EpubContents = EpubContentsLike & {
   window?: Window;
   content?: Element;
+  sectionIndex?: number;
   range?: (cfi: string, ignoreClass?: string) => Range;
   cfiFromRange?: (range: Range, ignoreClass?: string) => string;
 };
@@ -16,6 +17,11 @@ export type EpubManager = {
   container?: HTMLElement;
   scrollTop?: number;
 };
+
+/** The one place that views an epub.js object through our description of its internals. */
+export function internalsOf<T>(value: unknown): T {
+  return value as T;
+}
 
 /** Where a rendition's location reports start. */
 export type EpubLocation = {

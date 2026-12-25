@@ -10,6 +10,8 @@ import { ShowcaseCover } from "@/components/showcase/showcase-cover";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError, api } from "@/lib/api";
+import { useWaitedLong } from "@/hooks/use-waited-long";
+import { WakingNotice } from "@/components/app-shell/server-status";
 import { formatReadingMinutes } from "@/lib/format-reading-time";
 import { SELECTED_CONTROL } from "@/lib/selected-control";
 import { cn } from "@/lib/utils";
@@ -108,6 +110,8 @@ export function PublicShowcase({ username }: { username: string }) {
     staleTime: 0,
   });
 
+  const slow = useWaitedLong(query.isPending);
+
   const shareActivity = Boolean(query.data?.profile.shareReadingActivity);
   const activity = useQuery({
     queryKey: ["public-showcase-activity", username],
@@ -144,6 +148,7 @@ export function PublicShowcase({ username }: { username: string }) {
   if (query.isPending) {
     return (
       <div aria-busy="true" aria-label="Loading showcase">
+        {slow ? <WakingNotice className="mb-6" /> : null}
         <div className="flex items-center gap-4">
           <Skeleton className="size-12 rounded-full" />
           <div className="space-y-2">
@@ -295,7 +300,7 @@ export function PublicShowcase({ username }: { username: string }) {
             No books on this showcase yet.
           </h2>
           <p className="mt-1.5 text-[14px] text-r5-fg-muted">
-            Books added to @{profile.username}&apos;s library will appear here.
+            Books that @{profile.username} chooses to share will appear here.
           </p>
         </section>
       ) : shown.length === 0 ? (
@@ -378,12 +383,26 @@ export function PublicShowcase({ username }: { username: string }) {
             Reading activity
           </h2>
           <p className="mt-1 text-[14px] text-r5-fg-muted">
-            Dates and minutes only. Private books are grouped without titles.
+            Reading time by day. Books that aren&apos;t shared are grouped without titles.
           </p>
           {activity.isPending ? (
             <Skeleton className="mt-5 h-32 w-full max-w-xl" />
           ) : activity.isError ? (
-            <p className="mt-5 text-[14px] text-r5-fg-muted">Activity isn&apos;t available.</p>
+            <div className="mt-5 grid gap-2">
+              <p className="text-[14px] text-r5-fg-muted" role="alert">
+                Couldn&apos;t load reading activity.
+              </p>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="min-h-11 w-fit sm:min-h-8"
+                onClick={() => void activity.refetch()}
+              >
+                <RefreshCw strokeWidth={1.75} aria-hidden="true" />
+                Try again
+              </Button>
+            </div>
           ) : activity.data ? (
             <div className="mt-6 grid gap-8 lg:grid-cols-[minmax(0,1fr)_280px]">
               <div className="min-w-0">

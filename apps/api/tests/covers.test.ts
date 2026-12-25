@@ -61,6 +61,7 @@ vi.mock("../src/storage.js", () => ({
   putObject: storage.putObject,
   deleteObject: storage.deleteObject,
   presignUpload: vi.fn(),
+  copyObject: vi.fn(),
   presignDownload: vi.fn(async (key: string) => `https://storage.test/${key}`),
   headObjectSize: vi.fn(),
   getObjectBytes: vi.fn(),
@@ -110,7 +111,7 @@ vi.mock("../src/db.js", () => {
   return { prisma };
 });
 
-import { booksRouter } from "../src/routes/books.js";
+import { booksRouter } from "../src/routes/books/index.js";
 import { errorHandler } from "../src/errors.js";
 import { detectCoverImage } from "../src/services/extract/magic.js";
 import { deleteBook, sweepUserObjects } from "../src/services/books.js";
@@ -223,7 +224,7 @@ describe("PUT /books/:id/cover", () => {
       new RegExp(`^users/${ALICE}/books/${ALICE_BOOK}/cover-[0-9a-f-]{36}\\.jpg$`),
     );
     expect(saved.coverByteSize).toBe(JPEG.byteLength);
-    expect(storage.putObject).toHaveBeenCalledWith(saved.coverStorageKey, expect.any(Uint8Array), "image/jpeg");
+    expect(storage.putObject).toHaveBeenCalledWith(saved.coverStorageKey, expect.any(Uint8Array), "image/jpeg", expect.stringContaining("immutable"));
   });
 
   it("ignores the client's content type and rejects non-images", async () => {
@@ -361,7 +362,7 @@ describe("deleteBook vs. a concurrent cover save", () => {
     vi.mocked(prisma.$queryRaw).mockClear();
     vi.mocked(prisma.book.findFirst).mockClear();
 
-    expect(await deleteBook(ALICE, ALICE_BOOK)).toEqual({ title: "Middlemarch" });
+    expect(await deleteBook(ALICE, ALICE_BOOK)).toEqual({ title: "Middlemarch", filesDeleted: true });
     expect(book(ALICE_BOOK)).toBeUndefined();
     expect(storage.objects.size).toBe(0);
 

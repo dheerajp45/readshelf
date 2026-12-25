@@ -18,9 +18,21 @@ declare global {
  * Resolve the Better Auth session cookie → req.auth. 401 when not signed in.
  * Personal API keys (D098) are deferred post-V1 — browser session only for now.
  */
-export const requireSession: RequestHandler = async (req, _res, next) => {
+export const requireSession: RequestHandler = async (req, res, next) => {
+  // Nested routers each ask for a session; one check per request is enough.
+  if (req.auth) {
+    next();
+    return;
+  }
   try {
-    const session = await auth.api.getSession({ headers: fromNodeHeaders(req.headers) });
+    const { headers, response: session } = await auth.api.getSession({
+      headers: fromNodeHeaders(req.headers),
+      returnHeaders: true,
+    });
+    // Better Auth extends active sessions here; without the new cookie readers are signed out after 7 days.
+    for (const cookie of headers.getSetCookie()) {
+      res.append("set-cookie", cookie);
+    }
     if (!session) {
       throw new AppError(401, "UNAUTHENTICATED", "Please sign in.");
     }
@@ -47,7 +59,7 @@ export const requireVerifiedEmail: RequestHandler = (req, _res, next) => {
       new AppError(
         403,
         "EMAIL_NOT_VERIFIED",
-        "Verify your email with Google (sign in or connect Google in Settings) before uploading.",
+        "Connect Google in Settings to confirm your email, then try again.",
       ),
     );
     return;

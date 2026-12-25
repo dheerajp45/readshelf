@@ -23,6 +23,8 @@ export async function nextSyncVersion(tx: Tx, userId: string): Promise<number> {
 
 export type SyncPull = {
   cursor: number;
+  /** True when more changes are waiting: ask again with the new cursor. */
+  hasMore: boolean;
   progress: Array<{
     id: string;
     bookId: string;
@@ -73,15 +75,28 @@ export type SyncPull = {
   }>;
 };
 
-/** Rows with syncVersion > since for this user (incl. tombstones). */
+/** Rows per kind in one answer, so an old cursor can't ask for a whole library of notes at once. */
+export const SYNC_PAGE_SIZE = 500;
+
+/** Where a page ends: the last version that every kind of row has been sent up to. */
+export function syncPageCursor(
+  counter: number,
+  pages: Array<Array<{ syncVersion: number }>>,
+  pageSize = SYNC_PAGE_SIZE,
+): number {
+  const full = pages.filter((rows) => rows.length >= pageSize);
+  return Math.min(counter, ...full.map((rows) => rows.at(-1)!.syncVersion));
+}
+
+/** Rows with syncVersion > since for this user (incl. tombstones), oldest change first. */
 export async function pullSync(userId: string, since: number): Promise<SyncPull> {
   const user = await prisma.user.findUnique({
     where: { id: userId },
     select: { syncCounter: true },
   });
-  const cursor = user?.syncCounter ?? 0;
+  const counter = user?.syncCounter ?? 0;
 
-  const [progress, highlights, bookmarks, notes, settings] = await Promise.all([
+  const pages = await Promise.all([
     prisma.readingProgress.findMany({
       where: { userId, syncVersion: { gt: since } },
       select: {
@@ -96,28 +111,40 @@ export async function pullSync(userId: string, since: number): Promise<SyncPull>
         updatedAt: true,
       },
       orderBy: { syncVersion: "asc" },
+      take: SYNC_PAGE_SIZE,
     }),
     prisma.highlight.findMany({
       where: { userId, syncVersion: { gt: since } },
       orderBy: { syncVersion: "asc" },
+      take: SYNC_PAGE_SIZE,
     }),
     prisma.bookmark.findMany({
       where: { userId, syncVersion: { gt: since } },
       orderBy: { syncVersion: "asc" },
+      take: SYNC_PAGE_SIZE,
     }),
     prisma.note.findMany({
       where: { userId, syncVersion: { gt: since } },
       orderBy: { syncVersion: "asc" },
+      take: SYNC_PAGE_SIZE,
     }),
     prisma.readingSettings.findMany({
       where: { userId, syncVersion: { gt: since } },
       orderBy: { syncVersion: "asc" },
+      take: SYNC_PAGE_SIZE,
     }),
   ]);
 
+  const cursor = syncPageCursor(counter, pages);
+  const hasMore = cursor < counter && pages.some((rows) => rows.length >= SYNC_PAGE_SIZE);
+  const upTo = <T extends { syncVersion: number }>(rows: Array<T>) =>
+    hasMore ? rows.filter((row) => row.syncVersion <= cursor) : rows;
+  const [progress, highlights, bookmarks, notes, settings] = pages;
+
   return {
     cursor,
-    progress: progress.map((row) => ({
+    hasMore,
+    progress: upTo(progress).map((row) => ({
       id: row.id,
       bookId: row.bookId,
       currentPosition: row.currentPosition,
@@ -129,7 +156,7 @@ export async function pullSync(userId: string, since: number): Promise<SyncPull>
       syncVersion: row.syncVersion,
       updatedAt: row.updatedAt.toISOString(),
     })),
-    highlights: highlights.map((row) => ({
+    highlights: upTo(highlights).map((row) => ({
       id: row.id,
       bookId: row.bookId,
       position: row.position,
@@ -139,7 +166,7 @@ export async function pullSync(userId: string, since: number): Promise<SyncPull>
       updatedAt: row.updatedAt.toISOString(),
       deletedAt: row.deletedAt?.toISOString() ?? null,
     })),
-    bookmarks: bookmarks.map((row) => ({
+    bookmarks: upTo(bookmarks).map((row) => ({
       id: row.id,
       bookId: row.bookId,
       position: row.position,
@@ -148,7 +175,7 @@ export async function pullSync(userId: string, since: number): Promise<SyncPull>
       updatedAt: row.updatedAt.toISOString(),
       deletedAt: row.deletedAt?.toISOString() ?? null,
     })),
-    notes: notes.map((row) => ({
+    notes: upTo(notes).map((row) => ({
       id: row.id,
       bookId: row.bookId,
       body: row.body,
@@ -158,7 +185,7 @@ export async function pullSync(userId: string, since: number): Promise<SyncPull>
       updatedAt: row.updatedAt.toISOString(),
       deletedAt: row.deletedAt?.toISOString() ?? null,
     })),
-    settings: settings.map((row) => ({
+    settings: upTo(settings).map((row) => ({
       id: row.id,
       bookId: row.bookId,
       preferences: row.preferences,

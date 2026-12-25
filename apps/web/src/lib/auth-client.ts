@@ -41,14 +41,16 @@ export function authErrorMessage(
     case "signup_disabled":
     case "sign_up_disabled":
       return "No Readshelf account was found. Choose Create an account to get started.";
+    case "email_password_sign_up_disabled":
+      return "New accounts use Google. Choose Continue with Google.";
     case "access_denied":
       return "Google sign-in was cancelled. Try again when you're ready.";
     case "account_not_linked":
     case "account not linked":
-      return "This email already has a Readshelf account. Sign in with email and password, then connect Google in Settings.";
+      return "This email already has a Readshelf account with a password. Sign in with that password, then connect Google in Settings. If you didn't create the account, use the contact on the Report page.";
     case "user_already_exists":
     case "user_already_exists_use_another_email":
-      return "This email already has an account. Sign in instead — use Google if that's how you registered, then set a password in Settings.";
+      return "This email already has an account. Sign in instead.";
     case "invalid_email_or_password":
     case "invalid_password":
     case "invalid_email":
@@ -65,6 +67,7 @@ export function authErrorMessage(
       return "This account has been disabled.";
     case "account_mismatch":
       return "Choose the Google account you were already signed in with.";
+    case "email_not_verified":
     case "google_email_not_verified":
       return "Google hasn't verified this email address. Verify it with Google before signing in.";
     case "terms_required":
@@ -72,11 +75,17 @@ export function authErrorMessage(
     case "google_not_configured":
       return "Google sign-in is not available yet. Try again later.";
     case "email_does_not_match":
+    case "email_doesn't_match":
       return "Connect the Google account that uses the same email as your Readshelf account.";
     case "account_already_linked_to_different_user":
     case "social_account_already_linked":
       return "That Google account is already connected to a different Readshelf account.";
+    case "unable_to_link_account":
+      return "Google couldn't be connected. Try again.";
     default:
+      if ((error.status ?? 0) >= 500) {
+        return "The server is waking up or having trouble. Wait up to a minute, then try again.";
+      }
       // Better Auth sometimes surfaces our APIError message without a stable code.
       if (error.message?.trim()) {
         if (/this account has been disabled/i.test(error.message)) {

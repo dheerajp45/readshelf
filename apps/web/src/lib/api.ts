@@ -16,6 +16,10 @@ export class ApiError extends Error {
   }
 }
 
+/** Uploads and the public shelf need a verified email. Connecting Google provides it (F7). */
+export const EMAIL_NOT_VERIFIED_MESSAGE =
+  "Your email isn't confirmed yet. Open Settings, then Account, choose Connect Google, and try again.";
+
 type Options = Omit<RequestInit, "body"> & {
   body?: unknown;
   /** Required on annotation / offline-log / session mutations (D045). */
@@ -56,7 +60,9 @@ export async function api<T>(
     throw new ApiError(
       response.status,
       error?.code ?? `HTTP_${response.status}`,
-      error?.message ?? defaultMessage(response.status),
+      error?.code === "EMAIL_NOT_VERIFIED"
+        ? EMAIL_NOT_VERIFIED_MESSAGE
+        : (error?.message ?? defaultMessage(response.status)),
     );
   }
   return data as T;
@@ -65,6 +71,10 @@ export async function api<T>(
 function defaultMessage(status: number): string {
   if (status === 401) {return "Please sign in again.";}
   if (status === 429) {return "Too many requests. Wait a moment and try again.";}
+  // The rewrite answers with a gateway error while the free server is asleep
+  if (status >= 502 && status <= 504) {
+    return "The server is waking up. Wait up to a minute, then try again.";
+  }
   if (status >= 500) {return "Something went wrong on our side. Try again in a moment.";}
   return "That didn't work. Try again.";
 }
@@ -87,6 +97,8 @@ export type Book = {
   currentPosition?: unknown;
   progressUpdatedAt?: string | null;
   hasCover?: boolean;
+  /** Library list only: a signed link that stays the same for up to an hour, then changes. */
+  coverUrl?: string | null;
   spineCharCounts?: Array<number>;
   createdAt: string;
   updatedAt: string;
@@ -109,6 +121,15 @@ export type AuthMethods = {
   canSetPassword: boolean;
   canChangePassword: boolean;
   canConnectGoogle: boolean;
+};
+
+/** One signed-in browser (GET /account/sessions). */
+export type AccountSession = {
+  id: string;
+  label: string;
+  createdAt: string;
+  lastSeenAt: string;
+  current: boolean;
 };
 
 export type HighlightColor = "yellow" | "green" | "blue" | "pink";

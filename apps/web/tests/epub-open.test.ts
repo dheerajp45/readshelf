@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
 import {
-  applyEpubCharOffsetScroll,
   displayEpubWithFallback,
   hostHasEpubContent,
   isUsableReaderSize,
@@ -66,20 +65,5 @@ describe("displayEpubWithFallback", () => {
     });
     expect(path).toBe("start");
     expect(display.mock.calls.at(-1)).toEqual([]);
-  });
-});
-
-describe("applyEpubCharOffsetScroll", () => {
-  it("sets scrollTop from charOffset ratio", () => {
-    const el = document.createElement("div");
-    Object.defineProperties(el, {
-      scrollTop: { value: 0, writable: true, configurable: true },
-      scrollHeight: { value: 2000, configurable: true },
-      clientHeight: { value: 500, configurable: true },
-    });
-    expect(
-      applyEpubCharOffsetScroll({ container: el, charOffset: 500, chapterLen: 1000 }),
-    ).toBe(true);
-    expect(el.scrollTop).toBe(750);
   });
 });

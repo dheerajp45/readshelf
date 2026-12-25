@@ -12,6 +12,9 @@ export const activityDayKeyPrefix = ["activity-day"] as const;
 
 export const activityDayKey = (date: string) => ["activity-day", date] as const;
 
+/** Totals move slowly and are costly to work out. Saving progress or a log refreshes them at once. */
+const ACTIVITY_STALE_MS = 30_000;
+
 export type ActivitySummary = {
   timezone: string;
   today: { date: string; seconds: number };
@@ -64,7 +67,7 @@ export function useActivitySummary() {
   return useQuery({
     queryKey: activitySummaryKey,
     queryFn: () => api<ActivitySummary>("/activity/summary"),
-    staleTime: 0,
+    staleTime: ACTIVITY_STALE_MS,
   });
 }
 
@@ -72,7 +75,7 @@ export function useActivityBooks() {
   return useQuery({
     queryKey: activityBooksKey,
     queryFn: () => api<ActivityBooks>("/activity/books"),
-    staleTime: 0,
+    staleTime: ACTIVITY_STALE_MS,
   });
 }
 
@@ -81,11 +84,13 @@ export function useActivityDay(date: string | null) {
     queryKey: activityDayKey(date ?? ""),
     queryFn: () => api<ActivityDayDetail>(`/activity/days/${date}`),
     enabled: Boolean(date),
-    staleTime: 0,
+    staleTime: ACTIVITY_STALE_MS,
   });
 }
 
 export function invalidateActivityAfterProgress(queryClient: QueryClient) {
+  // The shelf shows progress and "last read" too
+  void queryClient.invalidateQueries({ queryKey: ["books"] });
   void queryClient.invalidateQueries({ queryKey: activitySummaryKey });
   void queryClient.invalidateQueries({ queryKey: activityDayKeyPrefix });
   void queryClient.invalidateQueries({ queryKey: activityBooksKey });

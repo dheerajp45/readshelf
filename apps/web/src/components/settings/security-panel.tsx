@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useSyncExternalStore } from "react";
+import { useSearchParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, CircleAlert, Loader2, Lock, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
@@ -137,8 +138,10 @@ export function SecurityPanel() {
         label="Google"
         description={
           data.hasGoogle
-            ? "Connected. You can sign in with Google or email and password once a password is set."
-            : "Optional. Connect the Google account that uses the same email as this Readshelf account."
+            ? data.hasPassword
+              ? "Connected. You can sign in with Google or your password."
+              : "Connected. You sign in with Google."
+            : "Connect the Google account with the same email to turn on uploads and to get in if you forget your password."
         }
       >
         {data.hasGoogle ? (
@@ -159,7 +162,7 @@ export function SecurityPanel() {
         description={
           data.hasPassword
             ? "Change the password used with your email address."
-            : "Add a password so you can sign in with email as well as Google. Sign in again first if you have been idle."
+            : "Optional. Lets you sign in with email as well as Google. For safety, sign out and in again first if you signed in more than 5 minutes ago."
         }
       >
         {data.hasPassword ? <ChangePasswordDialog /> : <SetPasswordDialog />}
@@ -170,7 +173,12 @@ export function SecurityPanel() {
 
 function ConnectGoogleButton() {
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  // Google sends a failed connection back here as ?error=. Account deletion shows its own.
+  const params = useSearchParams();
+  const returnedError = params.get("deleteAccount") ? null : params.get("error");
+  const [error, setError] = useState<string | null>(
+    returnedError ? authErrorMessage({ code: returnedError }) : null,
+  );
 
   async function connect() {
     if (pending) {
@@ -256,7 +264,6 @@ function SetPasswordDialog() {
         body: { newPassword, confirmPassword },
       });
       toast.success("Password set. You can sign in with email or Google.");
-      event.currentTarget.reset();
       void queryClient.invalidateQueries({ queryKey: queryKeys.authMethods });
       setOpen(false);
     } catch (error_) {
@@ -425,10 +432,9 @@ function ChangePasswordDialog() {
         return;
       }
       toast.success("Password updated.");
-      event.currentTarget.reset();
       setOpen(false);
     } catch {
-      setError("Couldn't change the password. Try again.");
+      setError("Couldn't reach the server, so the password may not have changed. Try again.");
     } finally {
       setPending(false);
     }
@@ -517,7 +523,7 @@ function ChangePasswordDialog() {
           <SheetContent side="bottom" showCloseButton={!pending}>
             <SheetHeader className="px-5 pt-2 pr-12 pb-1">
               <SheetTitle>Change password</SheetTitle>
-              <SheetDescription>Changing it signs out your other devices.</SheetDescription>
+              <SheetDescription>Changing it signs out your other browsers.</SheetDescription>
             </SheetHeader>
             <div className="px-5">{fields}</div>
             <SheetFooter className="gap-2.5 px-5 pt-4">
@@ -536,7 +542,7 @@ function ChangePasswordDialog() {
           <DialogContent size="sm" showCloseButton={!pending}>
             <DialogHeader>
               <DialogTitle>Change password</DialogTitle>
-              <DialogDescription>Changing it signs out your other devices.</DialogDescription>
+              <DialogDescription>Changing it signs out your other browsers.</DialogDescription>
             </DialogHeader>
             {fields}
             <DialogFooter>

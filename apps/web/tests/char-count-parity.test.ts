@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { countReaderChars } from "@/components/reader/epub-char-offset";
+import { ChapterTextIndex, countReaderChars } from "@/components/reader/epub-char-offset";
 import { countXhtmlChars, normalizeAndCount } from "../../api/src/services/extract/text";
 
 /**
@@ -25,5 +25,19 @@ describe("char-count rule parity (server ↔ browser)", () => {
     const xhtml =
       "<head><title>T</title></head><body><p>Hello <em>world</em> &amp; more</p></body>";
     expect(countXhtmlChars(xhtml)).toBe(countReaderChars("Hello world & more"));
+  });
+
+  it.each([
+    "<p>one</p><p>two</p>",
+    "<p>wo<em>rd</em>s and <b>bold</b>, then <br/>a break</p>",
+    "<h1> Title </h1>\n\n<p>\n text&#160;here &#x1F680; </p>",
+    "<p>before</p><script>var hidden = 1;</script><style>p{}</style><p>after</p>",
+    "<p>a<!-- note -->b</p>",
+    "<table><tr><td>1</td><td>2</td></tr></table>",
+    "<p></p>",
+  ])("counts the live chapter like the server counts %j", (body) => {
+    const xhtml = `<html><head><title>Not counted</title></head><body>${body}</body></html>`;
+    const page = new DOMParser().parseFromString(xhtml, "text/html");
+    expect(new ChapterTextIndex(page.body).total).toBe(countXhtmlChars(xhtml));
   });
 });

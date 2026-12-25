@@ -30,6 +30,10 @@ vi.mock("../src/db.js", () => {
   const prisma = {
     pendingUpload: { findMany: vi.fn(async () => []), deleteMany: vi.fn() },
     idempotencyRecord: { deleteMany: vi.fn(async () => ({ count: 0 })) },
+    activityEvent: { deleteMany: vi.fn(async () => ({ count: 0 })) },
+    session: { deleteMany: vi.fn(async () => ({ count: 0 })) },
+    verification: { deleteMany: vi.fn(async () => ({ count: 0 })) },
+    device: { deleteMany: vi.fn(async () => ({ count: 0 })) },
     pendingObjectDelete: {
       upsert: vi.fn(
         async ({ where, create, update }: { where: { storageKey: string }; create: Partial<QueueRow>; update: Partial<QueueRow> }) => {
@@ -55,10 +59,10 @@ vi.mock("../src/db.js", () => {
           .filter((r) => r.nextAttemptAt.getTime() <= where.nextAttemptAt.lte.getTime())
           .sort((a, b) => a.nextAttemptAt.getTime() - b.nextAttemptAt.getTime()),
       ),
-      delete: vi.fn(async ({ where }: { where: { id: string } }) => {
+      deleteMany: vi.fn(async ({ where }: { where: { id: string } }) => {
         queue.splice(queue.findIndex((r) => r.id === where.id), 1);
       }),
-      update: vi.fn(async ({ where, data }: { where: { id: string }; data: Partial<QueueRow> }) => {
+      updateMany: vi.fn(async ({ where, data }: { where: { id: string }; data: Partial<QueueRow> }) => {
         Object.assign(queue.find((r) => r.id === where.id)!, data);
       }),
     },

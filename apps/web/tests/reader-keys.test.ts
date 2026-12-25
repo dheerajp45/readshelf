@@ -69,4 +69,32 @@ describe("reader keyboard navigation", () => {
       shouldIgnoreReaderKey(new KeyboardEvent("keydown", { key: "ArrowDown", ctrlKey: true })),
     ).toBe(true);
   });
+
+  it("swaps Left and Right in right-to-left books, but not the page keys", () => {
+    expect(pageTurnFor("ArrowLeft", "rtl")).toBe(1);
+    expect(pageTurnFor("ArrowRight", "rtl")).toBe(-1);
+    expect(pageTurnFor("PageDown", "rtl")).toBe(1);
+    expect(pageTurnFor("PageUp", "rtl")).toBe(-1);
+  });
+
+  it("keeps arrows working while a button is focused, but not in tabs or side panels", () => {
+    document.body.innerHTML =
+      '<button id="next">Next page</button><button id="tab" role="tab">Pages</button><aside><button id="panel">Go</button></aside>';
+    const ignores = (id: string, key: string) => {
+      let ignored = false;
+      const target = document.getElementById(id)!;
+      const listener = (event: KeyboardEvent) => {
+        ignored = shouldIgnoreReaderKey(event);
+      };
+      target.addEventListener("keydown", listener, { once: true });
+      target.dispatchEvent(new KeyboardEvent("keydown", { key }));
+      return ignored;
+    };
+    expect(ignores("next", "ArrowRight")).toBe(false);
+    expect(ignores("next", " ")).toBe(true);
+    expect(ignores("next", "Enter")).toBe(true);
+    expect(ignores("tab", "ArrowRight")).toBe(true);
+    expect(ignores("panel", "ArrowDown")).toBe(true);
+    document.body.innerHTML = "";
+  });
 });

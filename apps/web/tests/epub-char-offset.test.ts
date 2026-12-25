@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  ChapterTextIndex,
   charOffsetFromContents,
   charOffsetWithinChapter,
   countReaderChars,
@@ -63,6 +64,28 @@ describe("charOffsetWithinChapter", () => {
     ).toBe(420);
   });
 
+  it("ignores scroll and page ratios when the CFI resolved (progress drift)", () => {
+    expect(
+      charOffsetWithinChapter({
+        chapterLen: 1000,
+        location: { index: 0, cfi: "x", displayed: { page: 7, total: 10 } },
+        scroll: { scrollTop: 570, scrollHeight: 1500, clientHeight: 500 },
+        fromCfi: 480,
+      }),
+    ).toBe(480);
+  });
+
+  it("reaches the chapter's end at the bottom of the scroll", () => {
+    expect(
+      charOffsetWithinChapter({
+        chapterLen: 1000,
+        location: { index: 0, cfi: "x" },
+        scroll: { scrollTop: 999, scrollHeight: 1500, clientHeight: 500 },
+        fromCfi: 800,
+      }),
+    ).toBe(1000);
+  });
+
   it("reports chapterLen at end when content fits one screen", () => {
     expect(
       charOffsetWithinChapter({
@@ -94,7 +117,7 @@ describe("charOffsetFromContents / countReaderChars", () => {
         range: () => range,
       },
       cfi: "fake",
-      chapterLen: 100,
+      chapterLen: 21, // "Hello world More text", the server's count
     });
     // "Hello world" → 11 chars after normalize
     expect(offset).toBe(11);
@@ -104,6 +127,23 @@ describe("charOffsetFromContents / countReaderChars", () => {
     expect(scrollRatioForCharOffset(50, 100)).toBe(0.5);
     expect(scrollRatioForCharOffset(-1, 100)).toBe(0);
     expect(scrollRatioForCharOffset(200, 100)).toBe(1);
+  });
+});
+
+describe("ChapterTextIndex", () => {
+  it("finds the same place again from its character offset", () => {
+    document.body.innerHTML = `<h1>One</h1>\n<p>Two <em>th</em>ree 🚀 four</p><p></p><p>five</p>`;
+    const index = new ChapterTextIndex(document.body);
+    expect(index.total).toBe("One Two th ree 🚀 four five".length - 1);
+    for (let target = 0; target < index.total; target++) {
+      const point = index.pointAt(target)!;
+      const back = index.offsetAt(point.node, point.offset);
+      // A space belongs to the word after it.
+      expect(target - back).toBeGreaterThanOrEqual(-1);
+      expect(target - back).toBeLessThanOrEqual(1);
+    }
+    expect(index.offsetAt(document.body, document.body.childNodes.length)).toBe(index.total);
+    expect(index.pointAt(10_000)?.node.data).toBe("five");
   });
 });
 

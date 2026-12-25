@@ -1,4 +1,5 @@
 import {
+  CopyObjectCommand,
   DeleteObjectCommand,
   GetObjectCommand,
   HeadObjectCommand,
@@ -65,9 +66,23 @@ export async function presignUpload(key: string, contentType: string, size: numb
 }
 
 /** Short-lived signed GET for reading a book (D085: client downloads the whole file once). */
-export async function presignDownload(key: string, expiresInSeconds = 600) {
+export async function presignDownload(key: string, expiresInSeconds = 600, signingDate?: Date) {
   const command = new GetObjectCommand({ Bucket: bucket(), Key: key });
-  return getSignedUrl(requireClient(), command, { expiresIn: expiresInSeconds });
+  return getSignedUrl(requireClient(), command, {
+    expiresIn: expiresInSeconds,
+    ...(signingDate && { signingDate }),
+  });
+}
+
+/** Copy inside the bucket; the file never passes through this server. */
+export async function copyObject(from: string, to: string): Promise<void> {
+  await requireClient().send(
+    new CopyObjectCommand({
+      Bucket: bucket(),
+      Key: to,
+      CopySource: `${bucket()}/${from.split("/").map(encodeURIComponent).join("/")}`,
+    }),
+  );
 }
 
 /** Returns the object's size in bytes, or null if it doesn't exist. */
@@ -98,8 +113,21 @@ function isNotFound(error: unknown): boolean {
   return e.name === "NotFound" || e.name === "NoSuchKey" || e.$metadata?.httpStatusCode === 404;
 }
 
-export async function putObject(key: string, bytes: Uint8Array, contentType: string): Promise<void> {
-  await requireClient().send(new PutObjectCommand({ Bucket: bucket(), Key: key, Body: bytes, ContentType: contentType }));
+export async function putObject(
+  key: string,
+  bytes: Uint8Array,
+  contentType: string,
+  cacheControl?: string,
+): Promise<void> {
+  await requireClient().send(
+    new PutObjectCommand({
+      Bucket: bucket(),
+      Key: key,
+      Body: bytes,
+      ContentType: contentType,
+      CacheControl: cacheControl,
+    }),
+  );
 }
 
 /** Every key under a prefix, page by page (S3 returns at most 1000 per call). */

@@ -36,13 +36,24 @@ export function scrollTargetFor(key: string, metrics: ScrollMetrics): number | n
   }
 }
 
-/** Page-turn direction for the paged modes, or 0 for other keys. */
-export function pageTurnFor(key: string): -1 | 0 | 1 {
-  if (key === "ArrowRight" || key === "PageDown") {
+export type PageDirection = "ltr" | "rtl";
+
+/**
+ * Page-turn direction for the paged modes (1 = next page), or 0 for other keys.
+ * Left and Right swap in right-to-left books; PageUp and PageDown don't.
+ */
+export function pageTurnFor(key: string, direction: PageDirection = "ltr"): -1 | 0 | 1 {
+  if (key === "PageDown") {
     return 1;
   }
-  if (key === "ArrowLeft" || key === "PageUp") {
+  if (key === "PageUp") {
     return -1;
+  }
+  if (key === "ArrowRight") {
+    return direction === "rtl" ? -1 : 1;
+  }
+  if (key === "ArrowLeft") {
+    return direction === "rtl" ? 1 : -1;
   }
   return 0;
 }
@@ -57,7 +68,14 @@ export function isTypingTarget(target: unknown): boolean {
   return tag === "INPUT" || tag === "TEXTAREA" || el.isContentEditable === true;
 }
 
-/** Native controls and open overlays own their keys, including Space and arrows. */
+/** These use the arrow keys themselves. */
+const ARROW_OWNERS =
+  'select, aside, [role="tab"], [role="menu"], [role="dialog"], [role="toolbar"], [role="slider"]';
+
+/**
+ * Native controls and open overlays own their keys. A focused button or link only owns Space and
+ * Enter, so arrows still turn pages right after clicking Next page.
+ */
 export function shouldIgnoreReaderKey(event: KeyboardEvent): boolean {
   if (
     event.defaultPrevented ||
@@ -69,11 +87,9 @@ export function shouldIgnoreReaderKey(event: KeyboardEvent): boolean {
     return true;
   }
   const target = event.target as Element | null;
+  const pressesControl = event.key === " " || event.key === "Enter";
   return (
-    Boolean(
-      target?.closest?.(
-        'button, a, select, [role="tab"], [role="menu"], [role="dialog"], [role="toolbar"]',
-      ),
-    ) || Boolean(document.querySelector('[role="dialog"], [role="menu"], [data-reader-overlay]'))
+    Boolean(target?.closest?.(pressesControl ? `button, a, ${ARROW_OWNERS}` : ARROW_OWNERS)) ||
+    Boolean(document.querySelector('[role="dialog"], [role="menu"], [data-reader-overlay]'))
   );
 }

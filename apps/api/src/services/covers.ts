@@ -2,9 +2,14 @@ import { randomUUID } from "node:crypto";
 import { prisma } from "../db.js";
 import type { Prisma } from "../generated/prisma/client.js";
 import { AppError } from "../errors.js";
-import { putObject } from "../storage.js";
+import { isStorageConfigured, presignDownload, putObject } from "../storage.js";
 import { deleteObjectOrQueue } from "./books.js";
-import { USER_QUOTA_BYTES, computeUsedBytes } from "./limits.js";
+import {
+  COVER_URL_MIN_LIFE_MS,
+  COVER_URL_WINDOW_MS,
+  USER_QUOTA_BYTES,
+  computeUsedBytes,
+} from "./limits.js";
 
 export type CoverImage = { bytes: Uint8Array; ext: string; mime: string };
 
@@ -19,6 +24,13 @@ const quotaExceeded = () =>
 /** A fresh random name per cover, so a replaced cover never serves stale cached bytes (D112). */
 export function coverStorageKey(userId: string, bookId: string, ext: string): string {
   return `users/${userId}/books/${bookId}/cover-${randomUUID()}.${ext}`;
+}
+
+/** Signed cover link that stays identical within the hour, so the browser's cached image is reused. */
+export async function coverUrl(storageKey: string | null, now = Date.now()): Promise<string | null> {
+  if (!storageKey || !isStorageConfigured()) {return null;}
+  const signedAt = new Date(Math.floor(now / COVER_URL_WINDOW_MS) * COVER_URL_WINDOW_MS);
+  return presignDownload(storageKey, (COVER_URL_WINDOW_MS + COVER_URL_MIN_LIFE_MS) / 1000, signedAt);
 }
 
 /** Library usage without this book's current cover (that one is about to be replaced). */
@@ -53,7 +65,8 @@ export async function saveCover(userId: string, bookId: string, image: CoverImag
   if (before + size > USER_QUOTA_BYTES) {throw quotaExceeded();}
 
   const key = coverStorageKey(userId, bookId, image.ext);
-  await putObject(key, image.bytes, image.mime);
+  // Every cover gets a new name, so browsers may keep it for good
+  await putObject(key, image.bytes, image.mime, "private, max-age=31536000, immutable");
 
   let previousKey: string | null;
   try {

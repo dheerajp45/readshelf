@@ -22,7 +22,7 @@ const SECTIONS = [
 const inlineLinkClass =
   "font-medium text-r5-accent underline decoration-r5-accent/40 underline-offset-4 transition-colors duration-150 hover:decoration-r5-accent focus-visible:rounded-r5-sm focus-visible:shadow-[0_0_0_3px_var(--color-r5-focus)] focus-visible:outline-none";
 
-/** Product terms from locked decisions (D011, D068, D094, D095). */
+/** Product terms from locked decisions (D011, D068, D094, D095, D109). */
 export default function TermsPage() {
   return (
     <LegalShell
@@ -33,7 +33,7 @@ export default function TermsPage() {
     >
       <LegalSection id="private-library" title="Your library is private">
         <p>
-          Files you upload are visible only to your account. There is no file sharing, no public
+          Files you upload can be opened only from your account. There is no file sharing, no public
           download links to your books, and no search across other people&apos;s uploads.
         </p>
       </LegalSection>
@@ -44,18 +44,19 @@ export default function TermsPage() {
         </p>
       </LegalSection>
       <LegalSection id="limits" title="Limits">
-        <p>PDF and EPUB only, up to 50 MB per file and 250 MB per account (product quotas).</p>
+        <p>PDF and EPUB only, up to 50 MB per file and 250 MB per account.</p>
       </LegalSection>
       <LegalSection id="public-showcase" title="Optional public showcase">
         <p>
           A public profile is off by default. If you turn it on and pick books, visitors can see
-          those titles, covers, and reading progress — not your files, highlights, or notes.
+          their titles, authors and reading progress. A separate switch, also off by default, shares
+          how long you read each day. Your files, highlights and notes are never shown.
         </p>
       </LegalSection>
       <LegalSection id="integrations" title="Integrations">
         <p>
-          You may register HTTPS webhooks to receive activity notifications on a URL you control.
-          You are responsible for that endpoint and for keeping any signing secret private.
+          When webhooks are available, you can send activity notifications to a web address you
+          control. You are responsible for that address and for keeping its signing secret private.
         </p>
       </LegalSection>
       <LegalSection id="complaints" title="Complaints and takedowns">
@@ -70,8 +71,12 @@ export default function TermsPage() {
       </LegalSection>
       <LegalSection id="deleting-account" title="Deleting your account">
         <p>
-          You can delete your account from Settings after signing in again with Google and
-          confirming the account. Your files and reading data are removed from the service.
+          You can delete your account in Settings. You confirm with your password or by signing in
+          with Google again, and by typing your email. Your files and reading data are removed. The{" "}
+          <Link className={inlineLinkClass} href="/privacy#retention-and-deletion">
+            privacy page
+          </Link>{" "}
+          explains the few records that are kept.
         </p>
       </LegalSection>
       <LegalSection id="acceptable-use" title="Acceptable use">

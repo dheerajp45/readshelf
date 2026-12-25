@@ -5,7 +5,9 @@ import { fromNodeHeaders } from "better-auth/node";
 import { auth } from "../auth.js";
 import { AppError } from "../errors.js";
 import { requireSession, currentUser } from "../middleware/session.js";
-import { sensitiveLimiter } from "../middleware/rate-limit.js";
+import { mutationLimiter, sensitiveLimiter } from "../middleware/rate-limit.js";
+import { browserLabel } from "../services/devices.js";
+import { logSecurity } from "../services/security-log.js";
 import { env } from "../env.js";
 import { MIN_PASSWORD_LENGTH, isFreshSession } from "../auth-policy.js";
 import { prisma } from "../db.js";
@@ -47,6 +49,44 @@ accountRouter.get("/auth-methods", async (req, res) => {
     canChangePassword: hasPassword,
     canConnectGoogle: !hasGoogle,
   });
+});
+
+// ---------- Signed-in browsers (D048): these are the real sessions, so ending one signs it out ----------
+
+accountRouter.get("/sessions", async (req, res) => {
+  const user = currentUser(req);
+  const sessions = await prisma.session.findMany({
+    where: { userId: user.id, expiresAt: { gt: new Date() } },
+    orderBy: { updatedAt: "desc" },
+    take: 100,
+    select: { id: true, userAgent: true, createdAt: true, updatedAt: true },
+  });
+  res.setHeader("Cache-Control", "private, no-store");
+  res.json({
+    sessions: sessions.map((session) => ({
+      id: session.id,
+      label: browserLabel(session.userAgent),
+      createdAt: session.createdAt,
+      lastSeenAt: session.updatedAt,
+      current: session.id === req.auth!.session.id,
+    })),
+  });
+});
+
+accountRouter.delete("/sessions/:id", mutationLimiter, async (req, res) => {
+  const user = currentUser(req);
+  const id = z.uuid().safeParse(req.params.id);
+  if (id.success && id.data === req.auth!.session.id) {
+    throw new AppError(400, "CURRENT_SESSION", "Use Sign out to leave this browser.");
+  }
+  const ended = id.success
+    ? await prisma.session.deleteMany({ where: { id: id.data, userId: user.id } })
+    : { count: 0 };
+  if (ended.count === 0) {
+    throw new AppError(404, "SESSION_NOT_FOUND", "That browser is already signed out.");
+  }
+  logSecurity("session_revoked", req);
+  res.status(204).end();
 });
 
 /**

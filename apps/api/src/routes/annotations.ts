@@ -2,10 +2,17 @@ import { Router } from "express";
 import { z } from "zod";
 import { prisma } from "../db.js";
 import { AppError } from "../errors.js";
+import { Prisma } from "../generated/prisma/client.js";
 import { idempotencyKeyOf, withIdempotency } from "../middleware/idempotency.js";
 import { mutationLimiter } from "../middleware/rate-limit.js";
 import { currentUser, requireSession } from "../middleware/session.js";
 import { recordEvent } from "../services/events.js";
+import {
+  MAX_BOOKMARKS_PER_BOOK,
+  MAX_HIGHLIGHTS_PER_BOOK,
+  MAX_NOTES_PER_BOOK,
+  limitReached,
+} from "../services/limits.js";
 import { nextSyncVersion } from "../services/sync.js";
 
 export const annotationsRouter = Router();
@@ -91,7 +98,11 @@ bookAnnotationsRouter.post("/highlights", mutationLimiter, withIdempotency, asyn
     .parse(req.body);
 
   const highlight = await prisma.$transaction(async (tx) => {
+    // Also locks the user row, so the count below can't be raced
     const syncVersion = await nextSyncVersion(tx, user.id);
+    if ((await tx.highlight.count({ where: { userId: user.id, bookId, deletedAt: null } })) >= MAX_HIGHLIGHTS_PER_BOOK) {
+      throw limitReached("This book has too many highlights. Delete some old ones first.");
+    }
     const row = await tx.highlight.create({
       data: {
         userId: user.id,
@@ -142,7 +153,11 @@ bookAnnotationsRouter.post("/bookmarks", mutationLimiter, withIdempotency, async
     .parse(req.body);
 
   const bookmark = await prisma.$transaction(async (tx) => {
+    // Also locks the user row, so the count below can't be raced
     const syncVersion = await nextSyncVersion(tx, user.id);
+    if ((await tx.bookmark.count({ where: { userId: user.id, bookId, deletedAt: null } })) >= MAX_BOOKMARKS_PER_BOOK) {
+      throw limitReached("This book has too many bookmarks. Delete some old ones first.");
+    }
     const row = await tx.bookmark.create({
       data: {
         userId: user.id,
@@ -204,7 +219,11 @@ bookAnnotationsRouter.post("/notes", mutationLimiter, withIdempotency, async (re
   }
 
   const note = await prisma.$transaction(async (tx) => {
+    // Also locks the user row, so the count below can't be raced
     const syncVersion = await nextSyncVersion(tx, user.id);
+    if ((await tx.note.count({ where: { userId: user.id, bookId, deletedAt: null } })) >= MAX_NOTES_PER_BOOK) {
+      throw limitReached("This book has too many notes. Delete some old ones first.");
+    }
     const row = await tx.note.create({
       data: {
         userId: user.id,
@@ -281,9 +300,11 @@ annotationsRouter.delete("/highlights/:id", mutationLimiter, withIdempotency, as
 
   await prisma.$transaction(async (tx) => {
     const syncVersion = await nextSyncVersion(tx, user.id);
+    await eraseSavedAnswers(tx, user.id, "highlight", id);
+    // Other devices only need to know it's gone; the text itself is erased now
     await tx.highlight.update({
       where: { id },
-      data: { deletedAt: new Date(), syncVersion },
+      data: { deletedAt: new Date(), syncVersion, textSnapshot: "" },
     });
     await recordEvent(
       {
@@ -349,9 +370,11 @@ annotationsRouter.delete("/bookmarks/:id", mutationLimiter, withIdempotency, asy
 
   await prisma.$transaction(async (tx) => {
     const syncVersion = await nextSyncVersion(tx, user.id);
+    await eraseSavedAnswers(tx, user.id, "bookmark", id);
+    // Other devices only need to know it's gone; the text itself is erased now
     await tx.bookmark.update({
       where: { id },
-      data: { deletedAt: new Date(), syncVersion },
+      data: { deletedAt: new Date(), syncVersion, label: null },
     });
     await recordEvent(
       {
@@ -415,9 +438,11 @@ annotationsRouter.delete("/notes/:id", mutationLimiter, withIdempotency, async (
 
   await prisma.$transaction(async (tx) => {
     const syncVersion = await nextSyncVersion(tx, user.id);
+    await eraseSavedAnswers(tx, user.id, "note", id);
+    // Other devices only need to know it's gone; the text itself is erased now
     await tx.note.update({
       where: { id },
-      data: { deletedAt: new Date(), syncVersion },
+      data: { deletedAt: new Date(), syncVersion, body: "", position: Prisma.DbNull },
     });
     await recordEvent(
       {
@@ -434,6 +459,19 @@ annotationsRouter.delete("/notes/:id", mutationLimiter, withIdempotency, async (
 
   res.json({ deleted: true });
 });
+
+/** Saved answers for retries hold a copy of the text (up to 7 days): keep only the id there. */
+async function eraseSavedAnswers(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  kind: "highlight" | "bookmark" | "note",
+  id: string,
+): Promise<void> {
+  await tx.idempotencyRecord.updateMany({
+    where: { userId, responseBody: { path: [kind, "id"], equals: id } },
+    data: { responseBody: { [kind]: { id }, deleted: true } },
+  });
+}
 
 function param(req: { params: Record<string, unknown> }, name: string): string | undefined {
   const value = req.params[name];

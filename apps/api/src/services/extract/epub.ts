@@ -1,15 +1,18 @@
 /* eslint-disable no-console -- cover failures must be logged without failing uploads */
 import { XMLParser } from "fast-xml-parser";
-import { unzipSync } from "fflate";
+import { MAX_COVER_BYTES, MAX_COVER_UNPACK_RATIO } from "./cover-limits.js";
 import { ExtractError } from "./errors.js";
-import { MAX_COVER_BYTES, MAX_COVER_UNPACK_RATIO } from "../limits.js";
-import { countXhtmlChars } from "./text.js";
+import { detectCoverImage } from "./magic.js";
+import { countXhtmlBytes } from "./text.js";
+import { ZipReader } from "./zip.js";
 
 /**
  * Server-side EPUB inspection at finalize (D034, D035, D084):
  *   - refuse DRM-locked books
  *   - read title/author
  *   - count text characters per spine item (chapter, in reading order) → honest % on every device
+ *
+ * Runs in the worker (run.ts). Only the files needed are unpacked, one chapter at a time.
  */
 export type EpubInfo = {
   title: string | null;
@@ -19,8 +22,10 @@ export type EpubInfo = {
   cover: { bytes: Uint8Array; ext: string; mime: string } | null;
 };
 
-const MAX_UNCOMPRESSED_BYTES = 300 * 1024 * 1024; // zip-bomb guard
-const MAX_ENTRIES = 10_000;
+const MAX_CHAPTER_BYTES = 10 * 1024 * 1024;
+const MAX_PACKAGE_BYTES = 4 * 1024 * 1024; // container, encryption and package files
+const MAX_ITEMS = 10_000; // manifest and spine, each
+const MAX_XML_TAGS = 50_000; // per package file; every tag costs memory once parsed
 
 /** Font obfuscation uses encryption.xml too, but it is not DRM — the text stays readable. */
 const FONT_OBFUSCATION_ALGORITHMS = new Set([
@@ -32,26 +37,29 @@ const xml = new XMLParser({
   ignoreAttributes: false,
   attributeNamePrefix: "",
   removeNSPrefix: true,
+  parseTagValue: false, // keep a title like "1984" as text
+  maxNestedTags: 50,
+  processEntities: { enabled: true, maxEntityCount: 20, maxEntitySize: 1000, maxExpandedLength: 100_000 },
   isArray: (name) => ["item", "itemref", "rootfile", "EncryptedData", "creator", "title"].includes(name),
 });
 
 export function extractEpub(bytes: Uint8Array): EpubInfo {
-  const { files, packedSizes } = unzipSafely(bytes);
+  const zip = new ZipReader(bytes);
   const readText = (path: string): string | null => {
-    const entry = files[path];
+    const entry = zip.read(path, MAX_PACKAGE_BYTES);
     return entry ? new TextDecoder("utf-8").decode(entry) : null;
   };
 
   // 1. Where is the package (OPF) file?
   const containerXml = readText("META-INF/container.xml");
   if (!containerXml) {throw new ExtractError("FILE_UNREADABLE", "This EPUB is missing META-INF/container.xml.");}
-  const container = xml.parse(containerXml);
+  const container = parseXml(containerXml);
   const rootfiles: Array<{ "full-path"?: string }> = container?.container?.rootfiles?.rootfile ?? [];
   const opfPath = rootfiles.find((r) => r["full-path"])?.["full-path"];
   if (!opfPath) {throw new ExtractError("FILE_UNREADABLE", "This EPUB doesn't say where its contents are.");}
 
   // 2. DRM check (D035)
-  if (files["META-INF/rights.xml"]) {
+  if (zip.has("META-INF/rights.xml")) {
     throw new ExtractError("FILE_ENCRYPTED", "This EPUB is DRM-protected, so it can't be read here.");
   }
   const encryptionXml = readText("META-INF/encryption.xml");
@@ -62,29 +70,37 @@ export function extractEpub(bytes: Uint8Array): EpubInfo {
   // 3. Package file: metadata, manifest, spine
   const opfXml = readText(opfPath);
   if (!opfXml) {throw new ExtractError("FILE_UNREADABLE", "This EPUB's package file is missing.");}
-  const pkg = xml.parse(opfXml)?.package;
+  const pkg = parseXml(opfXml)?.package;
   if (!pkg) {throw new ExtractError("FILE_UNREADABLE", "This EPUB's package file can't be read.");}
 
   const title = firstText(pkg.metadata?.title);
   const author = firstText(pkg.metadata?.creator);
 
   const baseDir = opfPath.includes("/") ? opfPath.slice(0, opfPath.lastIndexOf("/") + 1) : "";
+  const items = (pkg.manifest?.item ?? []) as Array<{ id?: string; href?: string; properties?: string }>;
+  const spine = (pkg.spine?.itemref ?? []) as Array<{ idref?: string }>;
+  if (items.length > MAX_ITEMS || spine.length > MAX_ITEMS) {
+    throw new ExtractError("FILE_TOO_COMPLEX", "This EPUB lists too many files.");
+  }
+  if (spine.length === 0) {throw new ExtractError("FILE_UNREADABLE", "This EPUB has no chapters.");}
   const manifest = new Map<string, string>();
-  for (const item of (pkg.manifest?.item ?? []) as Array<{ id?: string; href?: string }>) {
+  for (const item of items) {
     if (item.id && item.href) {manifest.set(item.id, resolvePath(baseDir, item.href));}
   }
 
-  const spine = (pkg.spine?.itemref ?? []) as Array<{ idref?: string }>;
-  if (spine.length === 0) {throw new ExtractError("FILE_UNREADABLE", "This EPUB has no chapters.");}
-
   // 4. Count characters per spine item (D084)
+  const countByPath = new Map<string, number>(); // the spine may list one file many times
   const spineCharCounts = spine.map((ref) => {
     const path = ref.idref ? manifest.get(ref.idref) : undefined;
-    const content = path ? readText(path) : null;
-    if (content === null) {
-      throw new ExtractError("FILE_UNREADABLE", "A chapter listed in this EPUB is missing.");
+    const known = path === undefined ? undefined : countByPath.get(path);
+    if (known !== undefined) {return known;}
+    const content = path ? zip.read(path, MAX_CHAPTER_BYTES) : null;
+    if (path === undefined || content === null) {
+      throw new ExtractError("FILE_UNREADABLE", "This EPUB is incomplete: a chapter it lists is missing from the file.");
     }
-    return countXhtmlChars(content);
+    const count = countXhtmlBytes(content);
+    countByPath.set(path, count);
+    return count;
   });
 
   const totalChars = spineCharCounts.reduce((sum, n) => sum + n, 0);
@@ -94,50 +110,43 @@ export function extractEpub(bytes: Uint8Array): EpubInfo {
 
   let cover: EpubInfo["cover"] = null;
   try {
-    const items = (pkg.manifest?.item ?? []) as Array<{ id?: string; href?: string; properties?: string }>;
     const rawMeta = pkg.metadata?.meta;
     const metas = Array.isArray(rawMeta) ? rawMeta : rawMeta ? [rawMeta] : [];
     const coverId = metas.find((meta: { name?: string }) => meta.name === "cover")?.content;
     const item = items.find((entry) => String(entry.properties ?? "").split(/\s+/).includes("cover-image")) ?? items.find((entry) => entry.id === coverId && coverId);
     const coverPath = item?.href ? resolvePath(baseDir, item.href) : "";
-    const data = files[coverPath];
-    if (data && data.length <= MAX_COVER_BYTES && data.length <= (packedSizes.get(coverPath) ?? 0) * MAX_COVER_UNPACK_RATIO) {
-      const b = data;
-      const type = b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff ? ["jpg", "image/jpeg"] :
-        b.length >= 8 && [137,80,78,71,13,10,26,10].every((v, i) => b[i] === v) ? ["png", "image/png"] :
-        new TextDecoder().decode(b.slice(0, 6)).match(/^GIF8[79]a$/) ? ["gif", "image/gif"] :
-        new TextDecoder().decode(b.slice(0, 4)) === "RIFF" && new TextDecoder().decode(b.slice(8, 12)) === "WEBP" ? ["webp", "image/webp"] : null;
-      if (type) {cover = { bytes: data, ext: type[0]!, mime: type[1]! };}
-    }
-  } catch (error) { console.warn("[epub] cover extraction failed", error); }
+    const limit = Math.min(MAX_COVER_BYTES, zip.packedSize(coverPath) * MAX_COVER_UNPACK_RATIO);
+    const data = limit > 0 ? zip.read(coverPath, limit) : null;
+    const type = data ? coverType(data) : null;
+    if (data && type) {cover = { bytes: new Uint8Array(data), ...type };} // a copy: `data` may be a view of the whole file
+  } catch (error) {
+    // Too big or damaged covers are simply left out
+    if (!(error instanceof ExtractError)) {console.warn("[epub] cover extraction failed", error);}
+  }
   return { title, author, spineCharCounts, totalChars, cover };
 }
 
-function unzipSafely(bytes: Uint8Array): { files: Record<string, Uint8Array>; packedSizes: Map<string, number> } {
-  const packedSizes = new Map<string, number>();
-  let totalSize = 0;
-  let entries = 0;
+// oxlint-disable-next-line typescript/no-explicit-any -- untyped XML: every field is checked where it is read
+function parseXml(text: string): any {
+  let tags = 0;
+  for (let at = text.indexOf("<"); at !== -1; at = text.indexOf("<", at + 1)) {
+    if (++tags > MAX_XML_TAGS) {throw new ExtractError("FILE_TOO_COMPLEX", "This EPUB's package files are too complex.");}
+  }
   try {
-    const files = unzipSync(bytes, {
-      filter: (file) => {
-        packedSizes.set(file.name, file.size);
-        entries++;
-        totalSize += file.originalSize;
-        if (entries > MAX_ENTRIES || totalSize > MAX_UNCOMPRESSED_BYTES) {
-          throw new ExtractError("FILE_TOO_COMPLEX", "This EPUB is too large once unpacked.");
-        }
-        return true;
-      },
-    });
-    return { files, packedSizes };
-  } catch (error) {
-    if (error instanceof ExtractError) {throw error;}
-    throw new ExtractError("FILE_UNREADABLE", "This EPUB file is damaged and can't be opened.");
+    // oxlint-disable-next-line typescript/no-unsafe-return
+    return xml.parse(text);
+  } catch {
+    throw new ExtractError("FILE_UNREADABLE", "This EPUB's package files can't be read.");
   }
 }
 
+function coverType(bytes: Uint8Array): { ext: string; mime: string } | null {
+  const isGif = /^GIF8[79]a$/.test(new TextDecoder("latin1").decode(bytes.subarray(0, 6)));
+  return isGif ? { ext: "gif", mime: "image/gif" } : detectCoverImage(bytes);
+}
+
 function hasRealEncryption(encryptionXml: string): boolean {
-  const parsed = xml.parse(encryptionXml);
+  const parsed = parseXml(encryptionXml);
   const items: Array<{ EncryptionMethod?: { Algorithm?: string } }> = parsed?.encryption?.EncryptedData ?? [];
   return items.some((item) => {
     const algorithm = item.EncryptionMethod?.Algorithm;

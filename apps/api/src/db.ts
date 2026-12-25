@@ -15,6 +15,14 @@ const connectionString = env.DATABASE_URL.replace(
   "$1sslmode=verify-full",
 );
 
-const adapter = new PrismaPg({ connectionString });
+/** Fail clearly instead of hanging when the database is asleep or a query runs away. */
+const adapter = new PrismaPg({
+  connectionString,
+  max: 10,
+  idleTimeoutMillis: 30_000,
+  connectionTimeoutMillis: 15_000,
+  query_timeout: 30_000,
+  keepAlive: true,
+});
 
 export const prisma = new PrismaClient({ adapter });

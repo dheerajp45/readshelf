@@ -9,6 +9,9 @@ export const THEME_STYLE_ID = "readshelf-book-theme";
 /** Marks elements whose ink we rewrote for dark/sepia (restored in light). */
 export const RS_INK_ATTR = "data-rs-ink";
 
+/** Marks tables wider than the page. */
+export const WIDE_ATTR = "data-rs-wide";
+
 const BASE_LINE_HEIGHT = 1.65;
 
 export const FONT_STACKS: Record<EpubFontFace, string | null> = {
@@ -23,12 +26,15 @@ export const FONT_STACKS: Record<EpubFontFace, string | null> = {
  */
 export const THEME_STYLES: Record<
   EpubBookTheme,
-  { host: string; desk: string; bg: string; fg: string }
+  { host: string; desk: string; bg: string; fg: string; link: string }
 > = {
-  light: { host: "bg-[#f6f6f3]", desk: "#f6f6f3", bg: "#ffffff", fg: "#1c1c1e" },
-  sepia: { host: "bg-[#ece2ce]", desk: "#ece2ce", bg: "#f5ecd9", fg: "#3b2f22" },
-  dark: { host: "bg-[#0b0b0d]", desk: "#0b0b0d", bg: "#16161a", fg: "#d9d9de" },
+  light: { host: "bg-[#f6f6f3]", desk: "#f6f6f3", bg: "#ffffff", fg: "#1c1c1e", link: "#1d4ed8" },
+  sepia: { host: "bg-[#ece2ce]", desk: "#ece2ce", bg: "#f5ecd9", fg: "#3b2f22", link: "#1e40af" },
+  dark: { host: "bg-[#0b0b0d]", desk: "#0b0b0d", bg: "#16161a", fg: "#d9d9de", link: "#93b4ff" },
 };
+
+/** WCAG AA for body text. */
+const MIN_CONTRAST = 4.5;
 
 /** Gutter + page width per margin choice. Narrow margins hold more characters per line. */
 export const MARGIN_METRICS: Record<EpubMargin, { pageWidth: number; gutter: number }> = {
@@ -42,11 +48,11 @@ export type Rgb = { r: number; g: number; b: number; a: number };
 /**
  * Theme CSS that keeps publisher layout (colors, panels, images).
  * Light = publisher ink on our paper. Dark/sepia flip the paper + neutral ink;
- * accent colors are preserved by retintNeutralInk() (not blanket-whitened).
+ * accent colors are kept by retintInk() unless they would be hard to read.
  */
 export function themeCss(settings: EpubDisplaySettings): string {
   const { theme, fontFace, lineHeightPct, letterSpacing, align, margin, layout } = settings;
-  const { bg, fg, desk } = THEME_STYLES[theme];
+  const { bg, fg, desk, link } = THEME_STYLES[theme];
   const stack = FONT_STACKS[fontFace];
   const fontRule = stack ? `font-family: ${stack} !important;` : "";
   const lineHeight = (BASE_LINE_HEIGHT * (lineHeightPct / 100)).toFixed(3);
@@ -113,6 +119,34 @@ export function themeCss(settings: EpubDisplaySettings): string {
       max-width: 100% !important;
       height: auto !important;
     }
+    body div, body section, body article, body aside, body figure, body blockquote {
+      max-width: 100% !important;
+    }
+    /* Long code lines wrap; indentation stays. */
+    pre, pre code, pre samp, pre kbd, pre span {
+      white-space: pre-wrap !important;
+      overflow-wrap: anywhere !important;
+    }
+    /* Whole words set a table's width. One that still doesn't fit scrolls sideways by itself. */
+    body td, body th, body td *, body th * {
+      overflow-wrap: break-word !important;
+    }
+    [${WIDE_ATTR}="scroll"] {
+      display: block !important;
+      overflow-x: auto !important;
+      overflow-y: hidden !important;
+    }
+    [${WIDE_ATTR}="squeeze"] td, [${WIDE_ATTR}="squeeze"] th,
+    [${WIDE_ATTR}="squeeze"] td *, [${WIDE_ATTR}="squeeze"] th * {
+      overflow-wrap: anywhere !important;
+    }
+    /* No weight, so any book style for links wins. */
+    :where(a[data-rs-link], a[href]) {
+      color: ${link};
+      text-decoration: underline;
+      cursor: pointer;
+    }
+    ${layout === "pages" ? "html { touch-action: pan-y pinch-zoom; }" : ""}
     ${inkRule}
   `;
 }
@@ -139,73 +173,185 @@ export function isNeutralInk(rgb: Rgb): boolean {
   return sat < 0.18;
 }
 
+/** WCAG relative luminance, 0 to 1. */
 export function relativeLuminance(rgb: Rgb): number {
-  return (0.2126 * rgb.r + 0.7152 * rgb.g + 0.0722 * rgb.b) / 255;
+  const channel = (value: number) => {
+    const v = value / 255;
+    return value <= 10 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * channel(rgb.r) + 0.7152 * channel(rgb.g) + 0.0722 * channel(rgb.b);
 }
 
-export function restoreNeutralInk(doc: Document) {
+export function contrastRatio(a: Rgb, b: Rgb): number {
+  const [light, dark] = [relativeLuminance(a), relativeLuminance(b)].sort((x, y) => y - x);
+  return ((light ?? 0) + 0.05) / ((dark ?? 0) + 0.05);
+}
+
+function hexToRgb(hex: string): Rgb {
+  const value = Number.parseInt(hex.slice(1), 16);
+  return { r: value >> 16, g: (value >> 8) & 255, b: value & 255, a: 1 };
+}
+
+function over(top: Rgb, base: Rgb): Rgb {
+  const mix = (x: number, y: number) => x * top.a + y * (1 - top.a);
+  return { r: mix(top.r, base.r), g: mix(top.g, base.g), b: mix(top.b, base.b), a: 1 };
+}
+
+let colorCanvas: CanvasRenderingContext2D | null | undefined;
+
+/** Computed colors are usually rgb(); oklch(), color() and lab() go through a canvas. */
+function readColor(value: string): Rgb | null {
+  const plain = parseCssColor(value);
+  if (plain || !value || value === "transparent") {
+    return plain;
+  }
+  if (colorCanvas === undefined) {
+    const canvas = document.createElement("canvas");
+    canvas.width = 1;
+    canvas.height = 1;
+    colorCanvas = canvas.getContext?.("2d", { willReadFrequently: true }) ?? null;
+  }
+  if (!colorCanvas) {
+    return null;
+  }
+  colorCanvas.clearRect(0, 0, 1, 1);
+  colorCanvas.fillStyle = "#000";
+  colorCanvas.fillStyle = value;
+  colorCanvas.fillRect(0, 0, 1, 1);
+  const [r = 0, g = 0, b = 0, a = 0] = colorCanvas.getImageData(0, 0, 1, 1).data;
+  return { r, g, b, a: a / 255 };
+}
+
+const toCss = (rgb: Rgb) =>
+  `rgb(${Math.round(rgb.r)}, ${Math.round(rgb.g)}, ${Math.round(rgb.b)})`;
+
+/** Ink that reads on `bg`: the same hue where possible, the page ink for blacks and grays. */
+export function readableInk(ink: Rgb, bg: Rgb, pageInk: string): string | null {
+  if (contrastRatio(over(ink, bg), bg) >= MIN_CONTRAST) {
+    return null;
+  }
+  if (isNeutralInk(ink)) {
+    for (const candidate of [pageInk, "#1c1c1e", "#ffffff", "#000000"]) {
+      if (contrastRatio(hexToRgb(candidate), bg) >= MIN_CONTRAST) {
+        return candidate;
+      }
+    }
+  }
+  const white = hexToRgb("#ffffff");
+  const black = hexToRgb("#000000");
+  const goal = contrastRatio(white, bg) >= contrastRatio(black, bg) ? white : black;
+  for (let step = 0.1; step < 1; step += 0.1) {
+    // Rounded first: the browser paints the rounded color.
+    const css = toCss(over({ ...goal, a: step }, { ...ink, a: 1 }));
+    const mixed = parseCssColor(css);
+    if (mixed && contrastRatio(mixed, bg) >= MIN_CONTRAST) {
+      return css;
+    }
+  }
+  return toCss(goal);
+}
+
+type SavedStyle = { property: string; value: string; priority: string };
+const originalStyles = new WeakMap<Element, Array<SavedStyle>>();
+
+function overrideStyle(element: HTMLElement, property: string, value: string) {
+  const saved = originalStyles.get(element) ?? [];
+  saved.push({
+    property,
+    value: element.style.getPropertyValue(property),
+    priority: element.style.getPropertyPriority(property),
+  });
+  originalStyles.set(element, saved);
+  element.style.setProperty(property, value, "important");
+  element.setAttribute(RS_INK_ATTR, "1");
+}
+
+export function restoreInk(doc: Document) {
   for (const node of doc.querySelectorAll(`[${RS_INK_ATTR}]`)) {
-    if (!("style" in node)) {
-      continue;
-    }
     const element = node as HTMLElement;
-    const original = originalInk.get(node);
-    if (original?.value) {
-      element.style.setProperty("color", original.value, original.priority);
-    } else {
-      element.style.removeProperty("color");
+    for (const { property, value, priority } of originalStyles.get(node) ?? []) {
+      if (value) {
+        element.style.setProperty(property, value, priority);
+      } else {
+        element.style.removeProperty(property);
+      }
     }
-    originalInk.delete(node);
+    originalStyles.delete(node);
     node.removeAttribute(RS_INK_ATTR);
   }
 }
 
-const originalInk = new WeakMap<Element, { value: string; priority: string }>();
+const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
 
 /**
- * Dark/sepia: rewrite only gray/black publisher ink so it stays readable.
- * Leave blues, reds, and other accent colors alone.
+ * Night/sepia: every piece of text must read against what is really behind it, whether that is
+ * our paper or the book's own pale table, code block or tip box.
  */
-export function retintNeutralInk(doc: Document, fg: string) {
-  restoreNeutralInk(doc);
+export function retintInk(doc: Document, pageInk: string, paper: string) {
+  restoreInk(doc);
   const view = doc.defaultView;
   const root = doc.body;
   if (!view || !root) {
     return;
   }
+  const backgrounds = new Map<Element, Rgb>([[root, hexToRgb(paper)]]);
+  const changes: Array<{ element: HTMLElement; property: string; value: string }> = [];
 
+  // Read everything before writing: one layout pass, and no reads of half-changed colors.
   for (const node of root.querySelectorAll("*")) {
-    if (!("style" in node)) {
+    if (node.namespaceURI === SVG_NAMESPACE || !("style" in node)) {
       continue;
     }
     const element = node as HTMLElement;
-    const tag = node.tagName;
-    if (tag === "IMG" || tag === "SVG" || tag === "VIDEO" || tag === "CANVAS" || tag === "SOURCE") {
-      continue;
-    }
     const computed = view.getComputedStyle(node);
-    const rgb = parseCssColor(computed.color);
-    if (!rgb || rgb.a < 0.05) {
-      continue;
+    const behind = (node.parentElement && backgrounds.get(node.parentElement)) || hexToRgb(paper);
+    const own = readColor(computed.backgroundColor);
+    const background = own && own.a > 0 ? over(own, behind) : behind;
+    backgrounds.set(node, background);
+
+    // Text over a picture can't be measured, so the picture behind text is left out.
+    if (
+      computed.backgroundImage &&
+      computed.backgroundImage !== "none" &&
+      node.textContent?.trim()
+    ) {
+      changes.push({ element, property: "background-image", value: "none" });
     }
-    if (!isNeutralInk(rgb)) {
-      continue;
+    const hasText =
+      node.tagName === "LI" ||
+      Array.from(node.childNodes).some((child) => child.nodeType === 3 && child.nodeValue?.trim());
+    const ink = hasText ? readColor(computed.color) : null;
+    const readable = ink && ink.a >= 0.05 ? readableInk(ink, background, pageInk) : null;
+    if (readable) {
+      changes.push({ element, property: "color", value: readable });
     }
-    if (relativeLuminance(rgb) >= 0.55) {
-      continue;
-    }
-    originalInk.set(node, {
-      value: element.style.getPropertyValue("color"),
-      priority: element.style.getPropertyPriority("color"),
-    });
-    element.style.setProperty("color", fg, "important");
-    node.setAttribute(RS_INK_ATTR, "1");
+  }
+  for (const { element, property, value } of changes) {
+    overrideStyle(element, property, value);
+  }
+}
+
+/** Tables that don't fit scroll sideways. In Pages mode a tall one must break, so it squeezes. */
+export function fitWideTables(doc: Document, layout: EpubDisplaySettings["layout"]) {
+  const tables = Array.from(doc.querySelectorAll<HTMLElement>("body table"));
+  for (const table of tables) {
+    table.removeAttribute(WIDE_ATTR);
+  }
+  const wide = tables.filter((table) => {
+    const parent = table.parentElement;
+    return parent && !parent.closest("table") && table.scrollWidth > parent.clientWidth + 1;
+  });
+  const pageHeight = doc.documentElement.clientHeight;
+  const tall = new Set(
+    layout === "pages" ? wide.filter((table) => table.offsetHeight > pageHeight * 0.8) : [],
+  );
+  for (const table of wide) {
+    table.setAttribute(WIDE_ATTR, tall.has(table) ? "squeeze" : "scroll");
   }
 }
 
 export type EpubContentsLike = {
   document?: Document | null;
-  addStylesheetCss?: (css: string, key: string) => Promise<unknown> | void;
 };
 
 /** An iframe has its own font registry. Reuse the app's self-hosted font faces. */
@@ -236,28 +382,25 @@ export function readerFontCss(source: Document): string {
 }
 
 export function paintThemeIntoContents(contents: EpubContentsLike, settings: EpubDisplaySettings) {
-  const css = themeCss(settings);
   const doc = contents.document;
-  if (doc) {
-    let style = doc.getElementById(THEME_STYLE_ID) as HTMLStyleElement | null;
-    if (!style) {
-      style = doc.createElement("style");
-      style.id = THEME_STYLE_ID;
-      (doc.head ?? doc.documentElement).append(style);
-    }
-    style.textContent = css;
-    if (settings.theme === "light") {
-      restoreNeutralInk(doc);
-    } else {
-      retintNeutralInk(doc, THEME_STYLES[settings.theme].fg);
-    }
+  if (!doc) {
+    return;
   }
-  const addStylesheet = async () => {
-    await contents.addStylesheetCss?.(css, THEME_STYLE_ID);
-  };
-  void addStylesheet().catch(() => {
-    // contents may already be torn down (mode switch / unmount)
-  });
+  let style = doc.getElementById(THEME_STYLE_ID) as HTMLStyleElement | null;
+  if (!style) {
+    style = doc.createElement("style");
+    style.id = THEME_STYLE_ID;
+  }
+  style.textContent = themeCss(settings);
+  // Last in the head, so it follows every book style.
+  (doc.head ?? doc.documentElement).append(style);
+  const { fg, bg } = THEME_STYLES[settings.theme];
+  if (settings.theme === "light") {
+    restoreInk(doc);
+  } else {
+    retintInk(doc, fg, bg);
+  }
+  fitWideTables(doc, settings.layout);
 }
 
 /**

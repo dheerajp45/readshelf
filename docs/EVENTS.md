@@ -12,7 +12,7 @@ Reading activity event types for V1. Payloads are sketched; exact JSON fields fr
 
 | Event type | When |
 |---|---|
-| `progress.updated` | Meaningful progress save (Save / flush / offline log), not every page tick |
+| `progress.updated` | Meaningful progress save (Save button / offline log; auto-saves emit nothing), not every page tick |
 | `highlight.created` | New highlight |
 | `highlight.updated` | Highlight color changed (D027). Text snapshot is fixed at creation (D018); a note linked to a highlight is a separate Note (D038) and emits `note.*` events |
 | `highlight.deleted` | Highlight removed |
@@ -24,7 +24,7 @@ Reading activity event types for V1. Payloads are sketched; exact JSON fields fr
 | `note.deleted` | Note removed |
 | `offline_log.created` | Manual offline reading log saved (always — even when the log did not move `currentPosition`, D091) |
 | `session.started` | Reader opened / session begins |
-| `session.ended` | Reader left or idle timeout |
+| `session.ended` | Reader left, or no check-in for 150 seconds |
 
 ## Common envelope (sketch)
 

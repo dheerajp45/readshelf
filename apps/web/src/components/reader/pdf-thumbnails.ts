@@ -5,6 +5,7 @@
  */
 
 import type { PDFDocumentProxy } from "pdfjs-dist";
+import { releaseCanvas } from "./pdf-canvas";
 
 export const THUMB_COLUMNS = 3;
 /** Rendered images kept in memory per open document. */
@@ -137,10 +138,17 @@ export function thumbnailScrollTopFor({
   return Math.min(max, Math.max(0, row * rowHeight - (viewportHeight - rowHeight) / 2));
 }
 
-/** pdf.js viewport scale for a thumbnail of a page `pageWidth` points wide. */
-export function thumbnailScale(pageWidth: number, devicePixelRatio: number): number {
+/**
+ * pdf.js viewport scale for a thumbnail of a page `pageWidth` points wide. Tiles are at most
+ * twice as tall as wide, so very tall pages are scaled by height instead.
+ */
+export function thumbnailScale(
+  pageWidth: number,
+  devicePixelRatio: number,
+  pageHeight = 0,
+): number {
   const ratio = Math.min(THUMB_MAX_PIXEL_RATIO, Math.max(1, devicePixelRatio || 1));
-  return (THUMB_RENDER_WIDTH * ratio) / Math.max(1, pageWidth);
+  return (THUMB_RENDER_WIDTH * ratio) / Math.max(1, pageWidth, pageHeight / 2);
 }
 
 /** Next grid page for a key (roving focus), or null when the key isn't a grid key. */
@@ -324,15 +332,16 @@ export async function renderThumbnail(
   signal: AbortSignal,
 ): Promise<string | null> {
   const page = await pdf.getPage(pageNumber);
+  let canvas: HTMLCanvasElement | null = null;
   try {
     if (signal.aborted) {
       return null;
     }
     const base = page.getViewport({ scale: 1 });
     const viewport = page.getViewport({
-      scale: thumbnailScale(base.width, window.devicePixelRatio),
+      scale: thumbnailScale(base.width, window.devicePixelRatio, base.height),
     });
-    const canvas = document.createElement("canvas");
+    canvas = document.createElement("canvas");
     canvas.width = Math.max(1, Math.floor(viewport.width));
     canvas.height = Math.max(1, Math.floor(viewport.height));
     const context = canvas.getContext("2d", { alpha: false });
@@ -350,13 +359,15 @@ export async function renderThumbnail(
     if (signal.aborted) {
       return null;
     }
+    const painted = canvas;
     const blob = await new Promise<Blob | null>((resolve) => {
-      canvas.toBlob(resolve, "image/webp", 0.85);
+      painted.toBlob(resolve, "image/webp", 0.85);
     });
-    canvas.width = 0;
-    canvas.height = 0;
     return blob && !signal.aborted ? URL.createObjectURL(blob) : null;
   } finally {
+    if (canvas) {
+      releaseCanvas(canvas);
+    }
     // pdf.js keeps the operator list and decoded images until told otherwise. It refuses
     // (and retries later) while another render of this page, e.g. the reader's, is running.
     page.cleanup();

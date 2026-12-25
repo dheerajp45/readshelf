@@ -73,4 +73,30 @@ describe("device registration", () => {
 
     expect(created).toBe(2);
   });
+
+  it("takes a new id once when the stored one was revoked", async () => {
+    localStorage.setItem("readshelf.deviceId", "33333333-3333-4333-8333-333333333333");
+    const bodies: Array<{ id?: string }> = [];
+    const refused = { error: { code: "DEVICE_REVOKED", message: "Revoked." } };
+    let alwaysRefuse = false;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init: RequestInit) => {
+        const body = JSON.parse(String(init.body)) as { id?: string };
+        bodies.push(body);
+        return body.id || alwaysRefuse
+          ? Response.json(refused, { status: 403 })
+          : Response.json({ device: { id: "44444444-4444-4444-8444-444444444444" } });
+      }),
+    );
+
+    await ensureDeviceRegistered();
+    expect(bodies).toHaveLength(2);
+    expect(bodies[1].id).toBeUndefined();
+    expect(localStorage.getItem("readshelf.deviceId")).toBe("44444444-4444-4444-8444-444444444444");
+
+    alwaysRefuse = true;
+    await expect(ensureDeviceRegistered()).rejects.toMatchObject({ code: "DEVICE_REVOKED" });
+    expect(bodies).toHaveLength(4);
+  });
 });

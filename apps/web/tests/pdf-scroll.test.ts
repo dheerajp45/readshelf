@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { PDF_SCROLL_WINDOW } from "@/components/reader/pdf-scroll";
 
@@ -24,7 +25,7 @@ describe("PDF_SCROLL_WINDOW", () => {
     const nearViewport = new Set([1, 2, 3]);
     const shouldMount = (n: number) =>
       (n >= from && n <= page + PDF_SCROLL_WINDOW) ||
-      [...nearViewport].some((v) => Math.abs(v - n) <= 2);
+      nearViewport.has(n);
     expect(shouldMount(1)).toBe(true);
     expect(shouldMount(9)).toBe(true);
   });

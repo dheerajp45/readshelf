@@ -1,7 +1,24 @@
+import { AppError } from "../errors.js";
+
 /** Max cover image size, extracted or uploaded (D112). */
 export const MAX_COVER_BYTES = 2 * 1024 * 1024;
 /** Real images barely compress; a high ratio means padding that would dodge the storage quota. */
 export const MAX_COVER_UNPACK_RATIO = 4;
+/** Covers are fetched with links that stay the same for an hour, so browsers can reuse their copy. */
+export const COVER_URL_WINDOW_MS = 60 * 60 * 1000;
+export const COVER_URL_MIN_LIFE_MS = 60 * 60 * 1000;
+
+/** Far above real use; they stop a script from filling the shared database (D121). */
+export const MAX_BOOKS_PER_USER = 1000;
+export const MAX_HIGHLIGHTS_PER_BOOK = 5000;
+export const MAX_NOTES_PER_BOOK = 5000;
+export const MAX_BOOKMARKS_PER_BOOK = 1000;
+export const MAX_LOGS_PER_BOOK = 2000;
+
+export function limitReached(message: string): AppError {
+  return new AppError(409, "LIMIT_REACHED", message);
+}
+
 /** Upload limits (D031). Kept in one place so UI messages and checks agree. */
 export const MAX_FILE_BYTES = 50 * 1024 * 1024; // 50 MB per file
 export const USER_QUOTA_BYTES = 250 * 1024 * 1024; // 250 MB per user

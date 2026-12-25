@@ -114,6 +114,8 @@ model Book {
   user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
   format    BookFormat
   storageKey String    @unique
+  /// Upload this book came from, so a repeated finalize returns the same book (D120)
+  uploadId  String?    @unique @db.Uuid
   byteSize  Int
   mimeType  String
   title     String
@@ -192,8 +194,6 @@ model ReadingProgress {
   updatedAt        DateTime @updatedAt
 
   @@unique([userId, bookId])
-  @@index([userId])
-  @@index([bookId])
   @@index([userId, syncVersion])
 }
 
@@ -296,7 +296,6 @@ model Highlight {
 
   notes Note[]
 
-  @@index([userId])
   @@index([bookId])
   @@index([userId, syncVersion])
 }
@@ -314,7 +313,6 @@ model Bookmark {
   updatedAt   DateTime  @updatedAt
   deletedAt   DateTime?
 
-  @@index([userId])
   @@index([bookId])
   @@index([userId, syncVersion])
 }
@@ -335,7 +333,6 @@ model Note {
   updatedAt   DateTime  @updatedAt
   deletedAt   DateTime?
 
-  @@index([userId])
   @@index([bookId])
   @@index([highlightId])
   @@index([userId, syncVersion])
@@ -360,7 +357,6 @@ model ReadingSession {
   clientSessionKey String?  @db.Uuid
 
   @@unique([userId, clientSessionKey])
-  @@index([userId])
   @@index([bookId])
   @@index([userId, startedAt])
   @@index([userId, endedAt])
@@ -383,7 +379,6 @@ model OfflineLog {
   previousFurthest Json?
   createdAt DateTime @default(now())
 
-  @@index([userId])
   @@index([bookId])
   @@index([userId, loggedAt])
 }
@@ -407,7 +402,8 @@ model ActivityEvent {
 
   @@index([userId, createdAt])
   @@index([bookId])
-  @@index([type])
+  /// Retention job deletes by age
+  @@index([createdAt])
 }
 
 // ---------- Milestone 5: webhooks + public API keys (D057–D066, D081, D089, D098) ----------
@@ -433,6 +429,12 @@ model WebhookEndpoint {
   secretEncrypted          String
   /// Optional second secret during rotation (D061)
   secondarySecretEncrypted String?
+  /// The old secret stops signing after this time (D118)
+  secondarySecretExpiresAt DateTime?
+  /// Failed deliveries in a row; reset by a success. The endpoint is switched off when it keeps failing
+  consecutiveFailures      Int       @default(0)
+  /// Shown to the owner when we switched the endpoint off
+  disabledReason           String?
   subscribedTypes          String[]
   enabled                  Boolean  @default(true)
   createdAt                DateTime @default(now())
@@ -479,6 +481,7 @@ model WebhookDeliveryLog {
 
   @@index([endpointId, createdAt])
   @@index([outboxId])
+  @@index([createdAt])
 }
 
 /// Personal API key — SHA-256 hash only; full key shown once (D098).
@@ -510,6 +513,7 @@ model IdempotencyRecord {
   user               User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   key                String
   requestFingerprint String
+  /// 0 while the first request is still running
   responseStatus     Int
   responseBody       Json
   createdAt          DateTime @default(now())

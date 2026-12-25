@@ -441,7 +441,7 @@ export function NotesHighlightsShowcase() {
                   aria-selected={active}
                   onClick={() => setTab(id)}
                   className={[
-                    "inline-flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-[7px] px-2 text-[13px] font-medium transition-colors duration-150 focus-visible:shadow-[0_0_0_3px_var(--color-r5-focus)] focus-visible:outline-none sm:min-h-8",
+                    "inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-[7px] px-2 text-[13px] font-medium transition-colors duration-150 focus-visible:shadow-[0_0_0_3px_var(--color-r5-focus)] focus-visible:outline-none sm:min-h-8",
                     active ? SELECTED_CONTROL : "text-r5-fg-muted hover:text-r5-fg",
                   ].join(" ")}
                 >
@@ -486,7 +486,13 @@ export function NotesHighlightsShowcase() {
                   <div className="border-r5-border mt-3 border-t pt-3">
                     {/* Pull the ghost buttons left so their labels align with the note text. */}
                     <div className="-ml-3 flex flex-wrap items-center gap-1.5">
-                      <Button type="button" variant="ghost" size="sm" onClick={handleJump}>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="min-h-11 sm:min-h-8"
+                        onClick={handleJump}
+                      >
                         Go to passage
                       </Button>
                       <span
@@ -553,6 +559,7 @@ export function CrossDeviceShowcase() {
             type="button"
             variant="outline"
             size="sm"
+            className="min-h-11 sm:min-h-8"
             onClick={() => setJumped((prev) => !prev)}
           >
             {jumped ? "Back to p. 194" : "Jump there"}
@@ -731,7 +738,7 @@ export function PrivateShelfShowcase() {
               onClick={() => toggleBook(book.id)}
               style={delay(850 + i * 130)}
               className={[
-                "lm-switch relative inline-flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition-colors duration-150 focus-visible:shadow-[0_0_0_3px_var(--color-r5-focus)] focus-visible:outline-none",
+                "lm-switch relative inline-flex after:absolute after:-inset-x-1 after:-inset-y-3 h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition-colors duration-150 focus-visible:shadow-[0_0_0_3px_var(--color-r5-focus)] focus-visible:outline-none",
                 book.visible ? "bg-r5-accent" : "bg-r5-border-strong",
               ].join(" ")}
             >

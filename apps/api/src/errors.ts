@@ -48,6 +48,15 @@ export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
     }
   }
 
+  // Anything Express or its parsers call a client mistake: bad URL encoding, charset, compression
+  if (typeof err === "object" && err !== null && "status" in err) {
+    const status = Number(err.status);
+    if (status >= 400 && status < 500) {
+      res.status(status).json({ error: { code: "BAD_REQUEST", message: "That request isn't valid." } });
+      return;
+    }
+  }
+
   console.error(`[error] ${req.method} ${req.originalUrl}`, err);
   res.status(500).json({ error: { code: "INTERNAL_ERROR", message: "Something went wrong on our side." } });
 };

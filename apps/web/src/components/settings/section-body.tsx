@@ -1,15 +1,16 @@
 "use client";
 
-import { ChevronDown, Trash2, Webhook } from "lucide-react";
+import { ChevronDown, RefreshCw, Trash2, Webhook } from "lucide-react";
 import { AccountPanel } from "@/components/settings/account-panel";
 import { AnalyticsPanel } from "@/components/settings/analytics-panel";
 import { AppearancePanel } from "@/components/settings/appearance-panel";
 import { DeleteAccountDialog } from "@/components/settings/delete-account-dialog";
-import { DevicesPanel } from "@/components/settings/devices-panel";
 import { IntegrationsPanel } from "@/components/settings/integrations-panel";
 import { ReadingPanel } from "@/components/settings/reading-panel";
 import type { SettingsSlug } from "@/components/settings/sections";
+import { SessionsPanel } from "@/components/settings/sessions-panel";
 import { SettingsPanel, SettingsRow } from "@/components/settings/settings-ui";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useMe } from "@/lib/queries";
 
@@ -19,13 +20,24 @@ function DangerZone() {
     <SettingsPanel>
       <SettingsRow
         label="Delete account"
-        description="Permanently deletes your account, uploaded books, reading progress, highlights, bookmarks, notes, devices, and webhooks."
+        description="Permanently deletes your account, uploaded books, reading progress, highlights, bookmarks, notes, and webhooks."
       >
         {me.data ? (
           <DeleteAccountDialog
             email={me.data.user.email}
             triggerIcon={<Trash2 className="size-3.5" strokeWidth={1.75} aria-hidden="true" />}
           />
+        ) : me.isError ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="min-h-11 w-full sm:min-h-8 sm:w-auto"
+            onClick={() => void me.refetch()}
+          >
+            <RefreshCw strokeWidth={1.75} aria-hidden="true" />
+            Couldn&apos;t load. Try again
+          </Button>
         ) : (
           <Skeleton className="h-9 w-36" />
         )}
@@ -48,7 +60,7 @@ export function SectionBody({ slug }: { slug: SettingsSlug }) {
     case "devices":
       return (
         <>
-          <DevicesPanel />
+          <SessionsPanel />
           <p className="mt-3 text-[13px] leading-[1.55] text-r5-fg-muted">
             <span className="font-medium text-r5-fg">Install Readshelf:</span> in Chrome or Edge,
             choose <span className="text-r5-fg">Install app</span> or{" "}

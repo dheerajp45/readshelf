@@ -44,7 +44,14 @@ const fixtureBooks: Array<Book> = titles.map((title, index) => ({
 
 async function mockLibrary(
   context: BrowserContext,
-  options: { empty?: boolean; full?: boolean; error?: boolean; loading?: boolean } = {},
+  options: {
+    empty?: boolean;
+    full?: boolean;
+    error?: boolean;
+    loading?: boolean;
+    books?: Array<Book>;
+    unverified?: boolean;
+  } = {},
 ) {
   await context.addCookies([
     {
@@ -56,11 +63,14 @@ async function mockLibrary(
     },
   ]);
   const state = {
-    books: options.empty ? [] : structuredClone(fixtureBooks),
+    books: options.empty ? [] : structuredClone(options.books ?? fixtureBooks),
     error: options.error ?? false,
     loading: options.loading ?? false,
     deleted: [] as Array<string>,
     downloads: 0,
+    coverLinks: 0,
+    bookLists: 0,
+    released: [] as Array<string>,
   };
   await context.route(/\/api\//, async (route) => {
     const path = new URL(route.request().url()).pathname;
@@ -80,7 +90,7 @@ async function mockLibrary(
     }
     if (path === "/api/v1/me") {
       return respond({
-        user,
+        user: { ...user, emailVerified: !options.unverified },
         library: {
           bookCount: state.books.length,
           usedBytes: options.full ? 250_000_000 : state.books.length * 8_000_000,
@@ -100,11 +110,20 @@ async function mockLibrary(
           503,
         );
       }
+      state.bookLists++;
       return respond({ books: state.books });
     }
     if (path.endsWith("/file-url")) {
       state.downloads++;
-      return respond({ url: "http://localhost:3000/test-download.pdf" });
+      return respond({ url: "/test-download.pdf" });
+    }
+    if (path.endsWith("/cover-url")) {
+      state.coverLinks++;
+      return respond({ url: "/test-cover/fresh.png?sig=new", expiresAt: "2099-01-01T00:00:00Z" });
+    }
+    if (path.startsWith("/api/v1/books/uploads/")) {
+      state.released.push(path.split("/").at(-1)!);
+      return route.fulfill({ status: 204 });
     }
     if (path.startsWith("/api/v1/books/book-")) {
       const id = path.split("/").at(-1)!;
@@ -270,7 +289,7 @@ test("Upload validation, pending lock, success and failure", async ({
       contentType: "application/json",
       body: JSON.stringify({
         uploadId: "upload-1",
-        uploadUrl: "http://localhost:3000/test-storage",
+        uploadUrl: "/test-storage",
         method: "PUT",
         headers: {},
       }),
@@ -340,6 +359,7 @@ test("Upload validation, pending lock, success and failure", async ({
   await dialog.getByRole("checkbox").check();
   await dialog.getByRole("button", { name: "Upload", exact: true }).click();
   await expect(dialog.getByRole("alert")).toHaveText("Upload failed. Try again.");
+  await expect(dialog.getByRole("button", { name: "Try again: book.pdf" })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
@@ -355,7 +375,7 @@ test("Account menu has shortcuts and leaves the theme to the top-bar icon", asyn
   await expect(menu.getByRole("menuitem")).toHaveText([
     "Account settings",
     "Reading settings",
-    "Your devices",
+    "Signed-in browsers",
     "Sign out",
   ]);
   await expect(menu.getByRole("menuitemradio")).toHaveCount(0);
@@ -408,4 +428,246 @@ test("One section search: shortcut, URL, Escape, hand-off from Home and saved so
   await search.fill("calvino");
   await expect(books).toHaveCount(1);
   await expect(page).toHaveURL(/\/library\?q=calvino$/);
+});
+
+const PDF_FILE = { name: "book.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-test") };
+
+test("A failed upload continues, a cancelled one gives its space back, leaving asks first", async ({
+  page,
+  context,
+}) => {
+  const state = await mockLibrary(context, { empty: true });
+  let requests = 0;
+  await context.route("**/api/v1/books/upload-request", (route) =>
+    route.fulfill({
+      json: { uploadId: `upload-${++requests}`, uploadUrl: "/test-storage", method: "PUT", headers: {} },
+    }),
+  );
+  let storage: "fail" | "hang" | "ok" = "fail";
+  await context.route("**/test-storage", (route) =>
+    storage === "hang" ? undefined : route.fulfill({ status: storage === "ok" ? 200 : 500 }),
+  );
+  await context.route("**/api/v1/books/finalize", (route) => {
+    state.books.push(fixtureBooks[0]);
+    return route.fulfill({ json: { book: fixtureBooks[0] } });
+  });
+  await page.goto("/library");
+  await page.getByRole("button", { name: "Upload book", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await page.getByLabel("Choose books to upload").setInputFiles(PDF_FILE);
+  await dialog.getByRole("checkbox").check();
+  await dialog.getByRole("button", { name: "Upload", exact: true }).click();
+  await expect(dialog.getByRole("alert")).toHaveText("Storage didn't accept the file. Try again.");
+
+  storage = "hang";
+  const tryAgain = dialog.getByRole("button", { name: "Try again: book.pdf" });
+  await tryAgain.click();
+  await expect(dialog.getByRole("progressbar")).toBeVisible();
+  expect(requests).toBe(1);
+
+  const question = page.waitForEvent("dialog");
+  void page.reload().catch(() => {}); // stopped by "Stay on this page"
+  expect((await question).type()).toBe("beforeunload");
+  await (await question).dismiss();
+
+  await dialog.getByRole("button", { name: "Cancel upload", exact: true }).click();
+  await expect(dialog.getByText("Cancelled. Nothing was added.")).toBeVisible();
+  await expect.poll(() => state.released).toEqual(["upload-1"]);
+
+  storage = "ok";
+  await tryAgain.click();
+  await expect(dialog.getByText("Added to your library")).toBeVisible();
+  expect(requests).toBe(2);
+});
+
+test("An account that can't upload yet is sent to Connect Google", async ({ page, context }) => {
+  await mockLibrary(context, { unverified: true });
+  await page.goto("/library");
+  await expect(page.getByRole("link", { name: "connect Google in Settings" })).toHaveAttribute(
+    "href",
+    "/settings/account",
+  );
+  await expect(page.getByRole("button", { name: "Upload book", exact: true })).toBeDisabled();
+});
+
+const PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+  "base64",
+);
+const manyBooks = (count: number): Array<Book> =>
+  Array.from({ length: count }, (_, index) => ({
+    ...fixtureBooks[0],
+    id: `book-${index}`,
+    title: `Book ${String(index).padStart(3, "0")}`,
+    hasCover: true,
+    coverUrl: `/test-cover/${index}.png?sig=1`,
+    progressUpdatedAt: new Date(Date.UTC(2026, 11, 20) - index * 60_000).toISOString(),
+  }));
+
+test("A big shelf: every book arrives, one menu, keyboard, search and scroll place", async ({
+  page,
+  context,
+}) => {
+  await mockLibrary(context, { books: manyBooks(200) });
+  await context.route("**/test-cover/**", (route) =>
+    route.fulfill({ body: PNG, contentType: "image/png" }),
+  );
+  await page.goto("/library");
+  const books = page.getByRole("list", { name: "Books", exact: true }).locator(":scope > li");
+  await expect(books).toHaveCount(200, { timeout: 20_000 });
+
+  const button = page.getByRole("button", { name: "Options for Book 003" });
+  await button.focus();
+  const buttonBox = await button.boundingBox(); // hidden from roles while the menu is open
+  await page.keyboard.press("Enter");
+  const menu = page.getByRole("menu");
+  await expect(menu.getByRole("menuitem", { name: "Read", exact: true })).toBeFocused();
+  const menuBox = await menu.boundingBox();
+  // Rounded: the open animation may still be a fraction of a pixel away
+  expect(Math.abs(menuBox!.x + menuBox!.width - buttonBox!.x - buttonBox!.width)).toBeLessThan(4);
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+  await expect(button).toBeFocused();
+
+  const search = page.getByRole("searchbox");
+  await search.fill("book 199");
+  await expect(books).toHaveCount(1);
+  await search.fill("");
+  await expect(books).toHaveCount(200, { timeout: 20_000 });
+
+  await page.getByRole("link", { name: "Read Book 150" }).scrollIntoViewIfNeeded();
+  const before = await page.evaluate(() => scrollY);
+  expect(before).toBeGreaterThan(1000);
+  await page.getByRole("link", { name: "Read Book 150" }).click();
+  await expect(page).toHaveURL(/\/read\/book-150$/, { timeout: 20_000 });
+  await page.goBack();
+  await expect(books).toHaveCount(200, { timeout: 20_000 });
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(before - 50);
+});
+
+test("Covers: links come with the list, load lazily, survive focus and renew once", async ({
+  page,
+  context,
+}) => {
+  const state = await mockLibrary(context, { books: manyBooks(200) });
+  const images: Array<string> = [];
+  await context.route("**/test-cover/**", (route) => {
+    const url = new URL(route.request().url());
+    images.push(url.pathname);
+    const expired = url.pathname.endsWith("/1.png");
+    return expired
+      ? route.fulfill({ status: 403 })
+      : route.fulfill({ body: PNG, contentType: "image/png" });
+  });
+  await page.clock.install();
+  await page.goto("/library");
+  const covers = page.locator(".r5-cover-img.opacity-100");
+  await expect(covers.first()).toBeVisible();
+  await expect.poll(() => images.includes("/test-cover/fresh.png")).toBe(true);
+  expect(state.coverLinks).toBe(1);
+  await page.waitForTimeout(300);
+  const loaded = images.length;
+  expect(loaded).toBeLessThan(120);
+  await expect(covers.first()).toHaveAttribute("width", "240");
+
+  // An hour later the list has new signatures for the same pictures.
+  for (const book of state.books) {
+    book.coverUrl = book.coverUrl!.replace("sig=1", "sig=2");
+  }
+  await page.clock.fastForward(5 * 60_000);
+  const lists = state.bookLists;
+  await page.evaluate(() => {
+    document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
+    window.dispatchEvent(new Event("focus"));
+  });
+  await expect.poll(() => state.bookLists).toBe(lists + 1);
+  await page.waitForTimeout(500);
+  expect(state.bookLists).toBe(lists + 1);
+  expect(images.filter((path) => path === "/test-cover/0.png")).toHaveLength(1);
+  expect(state.coverLinks).toBe(1);
+});
+
+for (const theme of ["light", "dark"] as const) {
+  test(`Focus rings are at least 3:1 and touch areas 44px in ${theme}`, async ({ page, context }) => {
+    await mockLibrary(context);
+    await page.addInitScript((value) => localStorage.setItem("theme", value), theme);
+    await page.setViewportSize({ width: 375, height: 800 });
+    await page.goto("/library");
+    await expect(page.getByRole("link", { name: `Read ${titles[0]}` })).toBeVisible();
+    const ratios = await page.evaluate(() => {
+      const read = (name: string, scope: Element = document.documentElement) => {
+        const probe = document.createElement("i");
+        probe.style.color = `var(${name})`;
+        scope.append(probe);
+        const [r, g, b, a = 1] = getComputedStyle(probe).color.match(/[\d.]+/g)!.map(Number);
+        probe.remove();
+        const lum = [r, g, b]
+          .map((v) => v / 255)
+          .map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+        return { alpha: a, lum: 0.2126 * lum[0] + 0.7152 * lum[1] + 0.0722 * lum[2] };
+      };
+      const ratio = (a: number, b: number) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+      const nav = document.querySelector(".bg-r5-nav-bg")!;
+      const ring = read("--color-r5-focus");
+      return [
+        ring.alpha === 1 ? 21 : 0,
+        ...["bg", "surface", "raised", "muted"].map((name) =>
+          ratio(ring.lum, read(`--color-r5-${name}`).lum),
+        ),
+        ratio(read("--color-r5-focus", nav).lum, read("--color-r5-nav-bg", nav).lum),
+      ];
+    });
+    for (const ratio of ratios) {
+      expect(ratio).toBeGreaterThanOrEqual(3);
+    }
+
+    await page.getByRole("button", { name: "Upload book", exact: true }).click();
+    const dialog = page.getByRole("dialog");
+    await page.getByLabel("Choose books to upload").setInputFiles(PDF_FILE);
+    const box = await dialog.getByRole("checkbox").boundingBox();
+    expect([box!.width, box!.height]).toEqual([20, 20]);
+    for (const target of [
+      dialog.getByRole("checkbox"),
+      dialog.getByRole("button", { name: "Close" }),
+      dialog.getByRole("button", { name: "Remove book.pdf" }),
+    ]) {
+      // The touch area can be an invisible ::after around a smaller control.
+      const size = await target.evaluate((element) => {
+        const own = element.getBoundingClientRect();
+        const after = getComputedStyle(element, "::after");
+        return after.content === "none"
+          ? [own.width, own.height]
+          : [
+              Math.max(own.width, Number.parseFloat(after.width) || 0),
+              Math.max(own.height, Number.parseFloat(after.height) || 0),
+            ];
+      });
+      expect(Math.min(...size)).toBeGreaterThanOrEqual(44);
+    }
+  });
+}
+
+test("Removing a cover asks first, then shows the typographic cover", async ({ page, context }) => {
+  const state = await mockLibrary(context, { books: manyBooks(1) });
+  await context.route("**/test-cover/**", (route) =>
+    route.fulfill({ body: PNG, contentType: "image/png" }),
+  );
+  const removed: Array<string> = [];
+  await context.route("**/api/v1/books/book-0/cover", (route) => {
+    removed.push(route.request().method());
+    Object.assign(state.books[0], { hasCover: false, coverUrl: null });
+    return route.fulfill({ status: 204 });
+  });
+  await page.goto("/library");
+  await page.getByRole("button", { name: "Options for Book 000" }).click();
+  await page.getByRole("menuitem", { name: "Edit details" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Remove cover", exact: true }).click();
+  await dialog.getByRole("button", { name: "Keep it" }).click();
+  expect(removed).toEqual([]);
+  await dialog.getByRole("button", { name: "Remove cover", exact: true }).click();
+  await dialog.getByRole("button", { name: "Remove", exact: true }).click();
+  await expect(dialog.getByRole("button", { name: "Upload cover" })).toBeVisible();
+  await expect(page.locator(".r5-cover-img")).toHaveCount(0);
+  expect(removed).toEqual(["DELETE"]);
 });

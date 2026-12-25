@@ -9,7 +9,8 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
-import { api } from "@/lib/api";
+import { ApiError, api } from "@/lib/api";
+import { copyText } from "@/lib/copy-text";
 import { formatDate } from "@/lib/format";
 
 const EVENT_TYPES = [
@@ -35,18 +36,22 @@ type WebhookEndpoint = {
   url: string;
   subscribedTypes: Array<string>;
   enabled: boolean;
+  /** Why the server switched it off by itself */
+  disabledReason?: string | null;
   createdAt: string;
   secret?: string;
 };
 
 const hooksQueryKey = ["webhooks"] as const;
 
+type WebhookList = { enabled?: boolean; endpoints: Array<WebhookEndpoint> };
+
 /** Webhooks only in V1 — personal API keys deferred (D098). */
 export function IntegrationsPanel() {
   const queryClient = useQueryClient();
   const list = useQuery({
     queryKey: hooksQueryKey,
-    queryFn: async () => (await api<{ endpoints: Array<WebhookEndpoint> }>("/webhooks")).endpoints,
+    queryFn: () => api<WebhookList>("/webhooks"),
   });
   const [url, setUrl] = useState("");
   const [types, setTypes] = useState<Array<string>>(DEFAULT_EVENTS);
@@ -92,6 +97,22 @@ export function IntegrationsPanel() {
     }
   }
 
+  async function turnOn(id: string) {
+    if (busyId) {
+      return;
+    }
+    setBusyId(id);
+    setActionError(null);
+    try {
+      await api(`/webhooks/${id}`, { method: "PATCH", body: { enabled: true } });
+      await queryClient.invalidateQueries({ queryKey: hooksQueryKey });
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : "Couldn't turn the webhook on.");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   async function sendTest(id: string) {
     if (busyId) {
       return;
@@ -124,6 +145,47 @@ export function IntegrationsPanel() {
     setFormStatus(null);
   }
 
+  if (list.isPending) {
+    return (
+      <div className="px-4 py-4 sm:px-5" aria-busy="true" aria-label="Loading webhooks">
+        <Skeleton className="h-14 w-full" />
+      </div>
+    );
+  }
+
+  const switchedOff = [list.error, create.error].some(
+    (error) => error instanceof ApiError && error.code === "WEBHOOKS_OFF",
+  );
+  if (switchedOff || list.data?.enabled === false) {
+    return (
+      <p className="px-4 py-5 text-[14px] leading-[1.55] text-r5-fg-muted sm:px-5">
+        Webhooks aren&apos;t available yet.
+      </p>
+    );
+  }
+
+  if (!list.data) {
+    return (
+      <div className="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+        <p role="alert" className="text-[13px] text-r5-danger">
+          Couldn&apos;t load webhooks. {list.error?.message}
+        </p>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="min-h-11 shrink-0 sm:min-h-8"
+          onClick={() => void list.refetch()}
+        >
+          <RefreshCw strokeWidth={1.75} aria-hidden="true" />
+          Try again
+        </Button>
+      </div>
+    );
+  }
+
+  const { endpoints } = list.data;
+
   return (
     <div>
       {revealedSecret ? (
@@ -136,7 +198,7 @@ export function IntegrationsPanel() {
             It won&apos;t be shown again. Store it with your endpoint.
           </p>
           <div className="mt-3 flex flex-wrap items-center gap-2">
-            <code className="min-w-0 flex-1 truncate rounded-r5-md border border-r5-border-strong bg-r5-surface px-3 py-2 font-mono text-[12.5px] text-r5-fg">
+            <code className="min-w-0 flex-1 break-all rounded-r5-md border border-r5-border-strong bg-r5-surface px-3 py-2 font-mono text-[12.5px] text-r5-fg">
               {revealedSecret}
             </code>
             <Button
@@ -145,8 +207,11 @@ export function IntegrationsPanel() {
               size="md"
               className="min-h-11 sm:min-h-9"
               onClick={() => {
-                void navigator.clipboard.writeText(revealedSecret);
-                toast.success("Copied");
+                void copyText(revealedSecret).then((copied) =>
+                  copied
+                    ? toast.success("Copied")
+                    : toast.error("Couldn't copy. Select the secret and copy it."),
+                );
               }}
             >
               <Copy className="size-4" strokeWidth={1.75} aria-hidden="true" />
@@ -206,7 +271,7 @@ export function IntegrationsPanel() {
             {EVENT_TYPES.map((type) => (
               <label
                 key={type}
-                className="flex min-h-9 cursor-pointer items-center gap-2.5 rounded-r5-sm px-1.5 text-[13px] hover:bg-r5-muted/60"
+                className="flex min-h-11 cursor-pointer sm:min-h-9 items-center gap-2.5 rounded-r5-sm px-1.5 text-[13px] hover:bg-r5-muted/60"
               >
                 <Checkbox
                   checked={types.includes(type)}
@@ -277,36 +342,14 @@ export function IntegrationsPanel() {
         </div>
       ) : null}
 
-      {list.isPending ? (
-        <div className="px-4 py-4 sm:px-5" aria-busy="true" aria-label="Loading webhooks">
-          <Skeleton className="h-14 w-full" />
-        </div>
-      ) : null}
-      {list.isError ? (
-        <div className="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-          <p role="alert" className="text-[13px] text-r5-danger">
-            {list.error instanceof Error ? list.error.message : "Couldn't load webhooks."}
-          </p>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="min-h-11 shrink-0 sm:min-h-8"
-            onClick={() => void list.refetch()}
-          >
-            <RefreshCw strokeWidth={1.75} aria-hidden="true" />
-            Try again
-          </Button>
-        </div>
-      ) : null}
-      {list.data && list.data.length === 0 ? (
+      {endpoints.length === 0 ? (
         <p className="px-4 py-4 text-[13px] text-r5-fg-muted sm:px-5">
           No webhook endpoints configured yet.
         </p>
       ) : null}
-      {list.data && list.data.length > 0 ? (
+      {endpoints.length > 0 ? (
         <ul className="divide-y divide-r5-border">
-          {list.data.map((endpoint) => (
+          {endpoints.map((endpoint) => (
             <li
               key={endpoint.id}
               className="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5"
@@ -328,8 +371,25 @@ export function IntegrationsPanel() {
                   event{endpoint.subscribedTypes.length === 1 ? "" : "s"} · added{" "}
                   {formatDate(endpoint.createdAt)}
                 </p>
+                {!endpoint.enabled && endpoint.disabledReason ? (
+                  <p className="mt-1 pl-4 text-[13px] text-r5-danger">
+                    {endpoint.disabledReason} Check your endpoint, then turn it on again.
+                  </p>
+                ) : null}
               </div>
               <div className="flex shrink-0 flex-wrap gap-2">
+                {endpoint.enabled ? null : (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="min-h-11 sm:min-h-8"
+                    disabled={busyId !== null}
+                    onClick={() => void turnOn(endpoint.id)}
+                  >
+                    Turn on
+                  </Button>
+                )}
                 <Button
                   type="button"
                   variant="outline"

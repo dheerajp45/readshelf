@@ -27,7 +27,9 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { api, ApiError } from "@/lib/api";
-import { authClient, authErrorMessage } from "@/lib/auth-client";
+import { markLeaving } from "@/hooks/use-sign-out";
+import { authClient, authErrorMessage, useSession } from "@/lib/auth-client";
+import { clearPrivateBrowserDataOnLeave } from "@/lib/private-data";
 
 const MOBILE_QUERY = "(max-width: 767px)";
 
@@ -59,6 +61,7 @@ export function DeleteAccountDialog({
   const params = useSearchParams();
   const returnedFromGoogle = params.get("deleteAccount") === "1";
   const queryClient = useQueryClient();
+  const { refetch: refetchSession } = useSession();
   const methods = useAuthMethods();
   const hasPassword = methods.data?.hasPassword === true;
   const [open, setOpen] = useState(returnedFromGoogle);
@@ -118,7 +121,10 @@ export function DeleteAccountDialog({
           ...(usePasswordPath ? { password } : {}),
         },
       });
+      markLeaving();
       queryClient.clear();
+      clearPrivateBrowserDataOnLeave();
+      void refetchSession();
       toast.success("Your account and all its books were deleted.");
       router.replace("/");
       router.refresh();
@@ -189,7 +195,7 @@ export function DeleteAccountDialog({
   );
 
   const descriptionText =
-    "This permanently deletes your Readshelf account, every uploaded book file, your reading progress, device sessions, webhooks, highlights, bookmarks, and notes. You will be signed out on all devices. This cannot be undone.";
+    "This permanently deletes your Readshelf account, every uploaded book file, your reading progress, highlights, bookmarks, notes, and webhooks. You will be signed out in every browser. This cannot be undone.";
 
   return (
     <>

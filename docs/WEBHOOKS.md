@@ -1,6 +1,6 @@
 # Webhooks
 
-Beginner-friendly spec. Decisions: D057–D062.
+Beginner-friendly spec. Decisions: D057–D062, D118. **Off by default**: set `WEBHOOKS_ENABLED=true` on the API to use them.
 
 ## What it is
 
@@ -14,7 +14,7 @@ Their personal app / helper receives it. Our UI still uses normal REST.
 1. Add endpoint URL (`https://…` only)
 2. Choose event types to subscribe (from EVENTS.md)
 3. We show a **secret** once (bearer + HMAC key material as we define at implement); we store it **encrypted**, never hashed, because we need it to sign every delivery (D081)
-4. Optional: rotate secret (dual-secret window)
+4. Optional: change the secret. For 24 hours each delivery is signed with both
 
 ## Security checklist
 
@@ -25,7 +25,7 @@ Their personal app / helper receives it. Our UI still uses normal REST.
 | HMAC-SHA256 | Body fingerprint with secret |
 | Timestamp | Reject old replayed requests |
 | Event `id` | Their app can ignore duplicates on our retries |
-| SSRF guard (D066, D090) | Reject localhost / private IP targets — resolved IP checked at **send time**; redirects not followed |
+| SSRF guard (D066, D090) | Port 443 only. The host is looked up once at **send time**, every address must be public, and we connect only to those; redirects not followed |
 | Delivery timeout (D066) | Don’t hang workers on slow URLs |
 | Max endpoints / user (D066) | Free-tier abuse control |
 | Send test (D066) | Debug from Integrations UI |
@@ -34,8 +34,9 @@ Their personal app / helper receives it. Our UI still uses normal REST.
 - `Authorization: Bearer <secret>`
 - `X-Readshelf-Timestamp` — Unix seconds; receivers should reject if skew &gt; **5 minutes**
 - `X-Readshelf-Signature` — `sha256=` + HMAC-SHA256 hex of `` `${timestamp}.${rawBody}` ``
+- `X-Readshelf-Signature-Previous` — same format, made with the old secret, only for 24 hours after a change
 - `X-Readshelf-Delivery-Id` / `X-Readshelf-Event-Id`
-- Limits (P018): max **5** endpoints/user, **8** delivery attempts, **8s** timeout, test-send **10 / 15 min**
+- Limits (P018): max **5** endpoints/user, **10** delivery attempts over about 24 hours, **8s** timeout, test-send **10 / 15 min**
 
 ## Delivery flow
 
@@ -46,6 +47,7 @@ Their personal app / helper receives it. Our UI still uses normal REST.
 4. Success → mark delivered; log attempt
 5. Failure → retry with exponential backoff; log attempt
 6. Max attempts → mark failed; user can see in delivery history
+7. 10 failures in a row over a day → the address is switched off and shows why
 ```
 
 **Where the worker runs (D089):** inside the Express process in V1. Free hosts that sleep when idle pause the worker too — deliveries wait until the server wakes, but nothing is lost because the outbox keeps every pending delivery. Final vendor = P016 at deploy.

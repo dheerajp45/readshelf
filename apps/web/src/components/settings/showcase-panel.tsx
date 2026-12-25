@@ -14,6 +14,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
+import { copyText } from "@/lib/copy-text";
 import { cn } from "@/lib/utils";
 
 type ShowcaseBook = {
@@ -98,7 +99,7 @@ export function ShowcasePanel() {
     onError: (err) => {
       setStatus({
         kind: "error",
-        message: err instanceof Error ? err.message : "Couldn't update the public shelf.",
+        message: err instanceof Error ? err.message : "Couldn't update the public shelf. Try again.",
       });
     },
   });
@@ -258,7 +259,7 @@ export function ShowcasePanel() {
             autoComplete="off"
             spellCheck={false}
             inputSize="md"
-            className="h-11 flex-1 sm:h-9"
+            className="h-11 w-full sm:h-9 sm:flex-1"
           />
           <Button
             type="button"
@@ -292,8 +293,13 @@ export function ShowcasePanel() {
               size="md"
               className="min-h-11 sm:min-h-9"
               onClick={() => {
-                void navigator.clipboard.writeText(link);
-                setStatus({ kind: "saved", message: "Link copied" });
+                void copyText(link).then((copied) =>
+                  setStatus(
+                    copied
+                      ? { kind: "saved", message: "Link copied" }
+                      : { kind: "error", message: "Couldn't copy. Select the link and copy it." },
+                  ),
+                );
               }}
             >
               <Copy className="size-4" strokeWidth={1.75} aria-hidden="true" />
@@ -318,7 +324,7 @@ export function ShowcasePanel() {
         label="Books on the public shelf"
         description={
           showcase.enabled
-            ? "Tick a book to show its cover and reading progress publicly."
+            ? "Tick a book to show its title, author and reading progress publicly."
             : "Turn the public shelf on to choose books."
         }
       >
@@ -375,7 +381,7 @@ export function ShowcasePanel() {
                 <span className="text-r5-success">{status.message}</span>
               ) : status?.kind === "error" ? (
                 <span className="text-r5-danger" role="alert">
-                  {status.message} Your changes were not saved.
+                  {status.message}
                 </span>
               ) : (
                 <span className="text-r5-fg-muted">

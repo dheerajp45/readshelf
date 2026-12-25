@@ -29,55 +29,75 @@ export function normalizeTimeZone(value: string | null | undefined): string {
   return "UTC";
 }
 
+/** Building a formatter is ~100x slower than using one, and totals need thousands of dates. */
+const dateFormatters = new Map<string, Intl.DateTimeFormat>();
+const MAX_CACHED_ZONES = 200;
+
+function dateFormatter(timeZone: string): Intl.DateTimeFormat {
+  let formatter = dateFormatters.get(timeZone);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat("en-CA", {
+      timeZone: normalizeTimeZone(timeZone),
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    });
+    if (dateFormatters.size >= MAX_CACHED_ZONES) {
+      dateFormatters.clear();
+    }
+    dateFormatters.set(timeZone, formatter);
+  }
+  return formatter;
+}
+
 /** Calendar date `YYYY-MM-DD` for an instant in the given timezone. */
 export function calendarDateInZone(instant: Date, timeZone: string): string {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: normalizeTimeZone(timeZone),
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(instant);
+  const parts = dateFormatter(timeZone).formatToParts(instant);
   const year = parts.find((p) => p.type === "year")?.value;
   const month = parts.find((p) => p.type === "month")?.value;
   const day = parts.find((p) => p.type === "day")?.value;
   if (!year || !month || !day) {
     return instant.toISOString().slice(0, 10);
   }
-  return `${year}-${month}-${day}`;
+  return `${year.padStart(4, "0")}-${month}-${day}`;
 }
 
+const midnights = new Map<string, number>();
+const MAX_CACHED_MIDNIGHTS = 20_000;
+
 /**
- * UTC instant for local midnight of `YYYY-MM-DD` in `timeZone`.
- * Binary-searches a day window so DST transitions stay correct.
+ * UTC instant for local midnight of `YYYY-MM-DD` in `timeZone`: the first second whose local date
+ * is that day. Binary search over a 3-day window, so DST changes stay correct and the work is fixed.
  */
 export function zonedMidnightUtc(dateStr: string, timeZone: string): Date {
-  const zone = normalizeTimeZone(timeZone);
-  // Rough UTC guess: treat the YMD as UTC noon, then walk.
-  const { y, m, d } = parseYmd(dateStr);
-  const guess = Date.UTC(y, m - 1, d, 12, 0, 0);
-  // Refine: find the UTC ms where the zoned calendar date flips to dateStr.
-  let lo = guess - 36 * 60 * 60 * 1000;
-  let hi = guess + 36 * 60 * 60 * 1000;
-  while (hi - lo > 1000) {
-    const mid = Math.floor((lo + hi) / 2);
-    const midDate = calendarDateInZone(new Date(mid), zone);
-    if (midDate < dateStr) {
-      lo = mid;
+  const key = `${timeZone}|${dateStr}`;
+  const cached = midnights.get(key);
+  if (cached !== undefined) {
+    return new Date(cached);
+  }
+  const noon = Math.floor(utcTime(parseYmd(dateStr), 12) / 1000);
+  let before = noon - 36 * 60 * 60;
+  let onOrAfter = noon + 36 * 60 * 60;
+  while (onOrAfter - before > 1) {
+    const middle = Math.floor((before + onOrAfter) / 2);
+    if (calendarDateInZone(new Date(middle * 1000), timeZone) < dateStr) {
+      before = middle;
     } else {
-      hi = mid;
+      onOrAfter = middle;
     }
   }
-  // hi is first ms whose calendar date is >= dateStr; snap to second.
-  const start = Math.ceil(hi / 1000) * 1000;
-  // Walk back if we overshot into the previous calendar day.
-  let ms = start;
-  while (calendarDateInZone(new Date(ms), zone) > dateStr) {
-    ms -= 1000;
+  if (midnights.size >= MAX_CACHED_MIDNIGHTS) {
+    midnights.clear();
   }
-  while (calendarDateInZone(new Date(ms - 1000), zone) === dateStr) {
-    ms -= 1000;
-  }
-  return new Date(ms);
+  midnights.set(key, onOrAfter * 1000);
+  return new Date(onOrAfter * 1000);
+}
+
+/** Date.UTC reads years 0-99 as 1900-1999, so set the year on its own. */
+function utcTime({ y, m, d }: { y: number; m: number; d: number }, hour = 0): number {
+  const date = new Date(Date.UTC(2000, 0, 1, hour));
+  date.setUTCFullYear(y, m - 1, d);
+  return date.getTime();
 }
 
 /** Exclusive end = next calendar day's midnight in zone. */
@@ -88,21 +108,26 @@ export function zonedDayBounds(dateStr: string, timeZone: string): { start: Date
   return { start, end };
 }
 
-/** True only for a real Gregorian calendar date written as YYYY-MM-DD. */
+/** Nobody reads outside these years; the limits also keep date maths well-defined. */
+const MIN_YEAR = 1900;
+const MAX_YEAR = 2200;
+
+/** True only for a real calendar date written as YYYY-MM-DD, in a sensible year. */
 export function isValidCalendarDate(value: string): boolean {
   if (!DATE_RE.test(value)) {
     return false;
   }
   const [y, m, d] = value.split("-").map(Number) as [number, number, number];
-  const date = new Date(Date.UTC(2000, 0, 1));
-  date.setUTCFullYear(y, m - 1, d);
+  if (y < MIN_YEAR || y > MAX_YEAR) {
+    return false;
+  }
+  const date = new Date(utcTime({ y, m, d }));
   return date.getUTCFullYear() === y && date.getUTCMonth() === m - 1 && date.getUTCDate() === d;
 }
 
 export function addCalendarDays(dateStr: string, days: number): string {
   const { y, m, d } = parseYmd(dateStr);
-  const utc = new Date(Date.UTC(y, m - 1, d + days));
-  return utc.toISOString().slice(0, 10);
+  return new Date(utcTime({ y, m, d: d + days })).toISOString().slice(0, 10);
 }
 
 /** Monday–Sunday week containing `dateStr` (ISO-like: Monday start). */

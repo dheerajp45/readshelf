@@ -3,12 +3,16 @@ import type { EpubDisplaySettings } from "@/components/reader/epub-types";
 import {
   RS_INK_ATTR,
   THEME_STYLES,
+  WIDE_ATTR,
+  contrastRatio,
+  fitWideTables,
   isNeutralInk,
   paintThemeIntoContents,
   parseCssColor,
+  readableInk,
   relativeLuminance,
-  restoreNeutralInk,
-  retintNeutralInk,
+  restoreInk,
+  retintInk,
   safeDestroyEpubBook,
   themeCss,
 } from "@/components/reader/epub-theme";
@@ -77,53 +81,95 @@ describe("ink classification", () => {
   });
 });
 
-describe("retintNeutralInk", () => {
-  it("recolors black ink but leaves blue accents", () => {
-    document.body.innerHTML = `
-      <p id="body-ink" style="color: rgb(0, 0, 0)">Black</p>
-      <span id="accent" style="color: rgb(30, 90, 200)">Blue</span>
-    `;
-    const fg = THEME_STYLES.dark.fg;
-    retintNeutralInk(document, fg);
+describe("readableInk", () => {
+  const rgb = (value: string) => parseCssColor(value)!;
+  const { bg, fg } = THEME_STYLES.dark;
+  const night = rgb("rgb(22, 22, 26)");
 
-    const bodyInk = document.getElementById("body-ink")!;
-    const accent = document.getElementById("accent")!;
-    expect(bodyInk.getAttribute(RS_INK_ATTR)).toBe("1");
-    expect(bodyInk.style.getPropertyValue("color")).toBe(fg);
-    expect(accent.getAttribute(RS_INK_ATTR)).toBeNull();
-    expect(accent.style.getPropertyValue("color")).toBe("rgb(30, 90, 200)");
+  it("leaves ink that already reads", () => {
+    expect(bg).toBe("#16161a");
+    expect(readableInk(rgb("rgb(150, 180, 255)"), night, fg)).toBeNull();
+  });
+
+  it("uses page ink for black text on the page and dark ink on a pale box", () => {
+    expect(readableInk(rgb("rgb(0, 0, 0)"), night, fg)).toBe(fg);
+    expect(readableInk(rgb("rgb(217, 217, 222)"), rgb("rgb(255, 248, 220)"), fg)).toBe("#1c1c1e");
+  });
+
+  it.each([
+    ["rgb(0, 0, 238)", "rgb(22, 22, 26)"],
+    ["rgb(200, 40, 40)", "rgb(245, 236, 217)"],
+    ["rgb(120, 200, 120)", "rgb(232, 238, 247)"],
+    ["rgb(128, 120, 60)", "rgb(128, 128, 128)"],
+  ])("brings %s on %s to 4.5:1", (ink, paper) => {
+    const fixed = readableInk(rgb(ink), rgb(paper), fg);
+    const used = fixed?.startsWith("#") ? "rgb(28, 28, 30)" : (fixed ?? ink);
+    expect(contrastRatio(rgb(used), rgb(paper))).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
+describe("retintInk", () => {
+  const { fg, bg } = THEME_STYLES.dark;
+
+  it("reads the background behind each piece of text", () => {
+    document.body.innerHTML = `
+      <p id="page" style="color: rgb(0, 0, 0)">Black</p>
+      <div style="background-color: rgb(255, 248, 220)"><p id="tip" style="color: rgb(51, 51, 51)">Tip</p></div>
+      <a id="link" style="color: rgb(0, 0, 238)">Link</a>
+    `;
+    retintInk(document, fg, bg);
+    const color = (id: string) => document.getElementById(id)!.style.getPropertyValue("color");
+    expect(color("page")).toBe(fg);
+    expect(color("tip")).toBe("rgb(51, 51, 51)");
+    expect(document.getElementById("tip")!.getAttribute(RS_INK_ATTR)).toBeNull();
+    expect(contrastRatio(parseCssColor(color("link"))!, parseCssColor("rgb(22, 22, 26)")!)).toBeGreaterThanOrEqual(4.5);
   });
 
   it("restore clears rewrites for light/original mode", () => {
-    document.body.innerHTML = `<p id="body-ink" style="color: rgb(0, 0, 0)">Black</p>`;
-    retintNeutralInk(document, THEME_STYLES.dark.fg);
-    restoreNeutralInk(document);
-    const el = document.getElementById("body-ink")!;
+    document.body.innerHTML = `<p id="ink" style="color: rgb(0, 0, 0)">Black</p>`;
+    retintInk(document, fg, bg);
+    restoreInk(document);
+    const el = document.getElementById("ink")!;
     expect(el.getAttribute(RS_INK_ATTR)).toBeNull();
     expect(el.style.getPropertyValue("color")).toBe("rgb(0, 0, 0)");
   });
 });
 
+describe("fitWideTables", () => {
+  it("scrolls a wide table, and squeezes a tall one in Pages mode", () => {
+    document.body.innerHTML = `<div id="box"><table id="t"><tr><td>1</td></tr></table></div>`;
+    const table = document.getElementById("t")!;
+    const size = (el: Element, name: string, value: number) =>
+      Object.defineProperty(el, name, { value, configurable: true });
+    size(document.getElementById("box")!, "clientWidth", 300);
+    size(table, "scrollWidth", 900);
+    size(table, "offsetHeight", 2000);
+    size(document.documentElement, "clientHeight", 700);
+    fitWideTables(document, "scroll");
+    expect(table.getAttribute(WIDE_ATTR)).toBe("scroll");
+    fitWideTables(document, "pages");
+    expect(table.getAttribute(WIDE_ATTR)).toBe("squeeze");
+    size(table, "scrollWidth", 300);
+    fitWideTables(document, "pages");
+    expect(table.getAttribute(WIDE_ATTR)).toBeNull();
+  });
+});
+
 describe("paintThemeIntoContents", () => {
-  it("does not throw when contents has no document / broken addStylesheetCss", () => {
-    expect(() =>
-      paintThemeIntoContents(
-        {
-          document: null,
-          addStylesheetCss: () => {
-            throw new Error("contents gone");
-          },
-        },
-        baseSettings,
-      ),
-    ).not.toThrow();
+  it("does not throw when the chapter is gone", () => {
+    expect(() => paintThemeIntoContents({ document: null }, baseSettings)).not.toThrow();
   });
 
-  it("injects style into document for light without retinting accents", () => {
+  it("keeps one style, last in the head, and leaves light ink alone", () => {
     document.head.innerHTML = "";
     document.body.innerHTML = `<span id="accent" style="color: rgb(200, 40, 40)">Red</span>`;
+    for (const theme of ["dark", "light", "dark", "light"] as const) {
+      paintThemeIntoContents({ document }, { ...baseSettings, theme });
+      document.head.append(document.createElement("style"));
+    }
     paintThemeIntoContents({ document }, { ...baseSettings, theme: "light" });
-    expect(document.getElementById("readshelf-book-theme")).toBeTruthy();
+    expect(document.querySelectorAll("#readshelf-book-theme")).toHaveLength(1);
+    expect(document.head.lastElementChild?.id).toBe("readshelf-book-theme");
     expect(document.getElementById("accent")!.getAttribute(RS_INK_ATTR)).toBeNull();
   });
 });

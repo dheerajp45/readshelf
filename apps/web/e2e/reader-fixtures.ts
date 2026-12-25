@@ -1,6 +1,9 @@
 import JSZip from "jszip";
 import type { BrowserContext } from "@playwright/test";
 
+/** Same port as playwright.config.ts. */
+export const APP_URL = `http://localhost:${process.env.E2E_PORT ?? 3000}`;
+
 // Original test text and real file formats. Only the account/storage/API boundary is mocked.
 export async function epubFixture() {
   const zip = new JSZip();
@@ -83,6 +86,7 @@ export async function mockReader(context: BrowserContext, format: "epub" | "pdf"
       furthestPosition: start,
       percentComplete: format === "pdf" ? 66.7 : 0,
       updatedAt: "2026-12-10T00:00:00Z",
+      syncVersion: 1,
     },
     notes: [] as Array<Record<string, unknown>>,
     highlights: [] as Array<Record<string, unknown>>,
@@ -95,6 +99,13 @@ export async function mockReader(context: BrowserContext, format: "epub" | "pdf"
     ] as Array<Record<string, unknown>>,
     failNotes: false,
     failProgress: false,
+    /** Every API call answers 401. */
+    signedOut: false,
+    /** The file request never gets a reply. */
+    stallFile: false,
+    /** Progress row that GET /sync reports to a reader with an older cursor. */
+    syncRow: null as (Record<string, unknown> & { syncVersion: number }) | null,
+    deletes: [] as Array<string>,
   };
   const rank = (position: Position) =>
     "page" in position ? position.page : position.spineIndex * 100_000 + position.charOffset;
@@ -102,16 +113,18 @@ export async function mockReader(context: BrowserContext, format: "epub" | "pdf"
     {
       name: "better-auth.session_token",
       value: "reader-fixture",
-      url: "http://localhost:3000/",
+      url: `${APP_URL}/`,
       httpOnly: true,
       sameSite: "Lax",
     },
   ]);
   await context.route("**/reader-fixture-book", (route) =>
-    route.fulfill({
-      body: bytes,
-      contentType: format === "pdf" ? "application/pdf" : "application/epub+zip",
-    }),
+    state.stallFile
+      ? undefined
+      : route.fulfill({
+          body: bytes,
+          contentType: format === "pdf" ? "application/pdf" : "application/epub+zip",
+        }),
   );
   await context.route(/\/api\//, async (route) => {
     const request = route.request();
@@ -124,9 +137,12 @@ export async function mockReader(context: BrowserContext, format: "epub" | "pdf"
         { error: { code: "TEST_RETRY", message: "Connection interrupted. Try again." } },
         503,
       );
+    if (state.signedOut) {
+      return respond({ error: { code: "UNAUTHENTICATED", message: "Please sign in." } }, 401);
+    }
     if (path.endsWith("/file-url")) {
       return respond({
-        url: "http://localhost:3000/reader-fixture-book",
+        url: `${APP_URL}/reader-fixture-book`,
         format,
         byteSize: bytes.length,
       });
@@ -199,6 +215,7 @@ export async function mockReader(context: BrowserContext, format: "epub" | "pdf"
       if (path.startsWith(`/api/v1/${kind}/`)) {
         const id = path.split("/").at(-1);
         if (method === "DELETE") {
+          state.deletes.push(path);
           state[kind] = state[kind].filter((item) => item.id !== id);
           return route.fulfill({ status: 204 });
         }
@@ -213,7 +230,10 @@ export async function mockReader(context: BrowserContext, format: "epub" | "pdf"
       return respond({ device: { id: "reader-device", label: "Test browser" }, devices: [] });
     }
     if (path === "/api/v1/sync") {
-      return respond({ cursor: 0, progress: [], highlights: [], bookmarks: [], notes: [] });
+      const since = Number(new URL(request.url()).searchParams.get("since"));
+      const cursor = state.syncRow?.syncVersion ?? 1;
+      const progress = state.syncRow && since < cursor ? [state.syncRow] : [];
+      return respond({ cursor, progress, highlights: [], bookmarks: [], notes: [] });
     }
     if (path.includes("/sessions")) {
       return respond({ session: { id: "reader-session" } });

@@ -12,21 +12,29 @@ Auth (D042; D098 deferred):
 
 Transport: browser calls **`/api/*` on the web app's own origin**; Next.js rewrites forward to Express (D080). Next.js SSR calls Express directly with the user's cookie.
 
-Mutating requests: **Idempotency-Key** header (D045), stored in IdempotencyRecord (D087).
+**Idempotency-Key** header (D045, D087, D122): required for creating, editing and deleting highlights, notes and bookmarks, for `POST offline-log`, and for reading sessions. Same key + same body returns the first successful answer. While the first request runs, copies get 409 `IDEMPOTENCY_IN_PROGRESS`. Failures are never replayed: retry with the same key.
+
+In production every request must come through the web app (403 `DIRECT_ACCESS`, D119). Changes from another origin get 403 `INVALID_ORIGIN`. 409 `LIMIT_REACHED` = a limit from D121.
 
 All REST paths below sit under **`/v1`** (public URL `<web origin>/api/v1/…`).
 
 ## Auth (Better Auth mounted on Express)
 
 - Sign up / sign in / sign out / session
-- Google-only `POST /api/auth/sign-in/social` → `GET /api/auth/callback/google` (D103). Explicit registration and terms acceptance; password and verification-email endpoints disabled.
+- New accounts: Google only, `POST /api/auth/sign-in/social` → `GET /api/auth/callback/google`, with terms accepted (D117). `POST /api/auth/sign-up/email` is refused
+- Existing password accounts: `POST /api/auth/sign-in/email`, `/change-password`. `/link-social` connects Google (D106). No reset or verification emails
 - Sign in refused for disabled accounts (`ACCOUNT_DISABLED`, D097)
 
 ## Account
 
 | Method | Path | Notes |
 |---|---|---|
-| DELETE | `/account` | **Session only.** Body `{ "confirmEmail": "user@example.com" }`; same-origin request and session younger than five minutes required (`REAUTH_REQUIRED` otherwise). Fresh Google flow is bound to the original account. Deletes files/retries failures, cascades user data and revokes sessions (D103). After the User row is gone, a second pass deletes everything left under `users/<userId>/` (catches uploads that were in flight, D112). Direct public Better Auth delete endpoint is disabled. |
+| GET | `/me` | Name, email, `emailVerified`, library size and limits |
+| GET | `/account/auth-methods` | Which sign-in methods this account has and can add |
+| POST | `/account/password` | First password for a Google account; needs a session younger than five minutes |
+| GET | `/account/sessions` | Signed-in browsers: `{ id, label, createdAt, lastSeenAt, current }` (D122) |
+| DELETE | `/account/sessions/:id` | Signs that browser out. 400 `CURRENT_SESSION` for this one |
+| DELETE | `/account` | **Session only.** Body `{ "confirmEmail": "user@example.com", "password"?: "…" }`; same-origin request, plus the password or a session younger than five minutes (`REAUTH_REQUIRED` otherwise). Fresh Google flow is bound to the original account. Deletes files/retries failures, cascades user data and revokes sessions (D103). After the User row is gone, a second pass deletes everything left under `users/<userId>/` (catches uploads that were in flight, D112). Direct public Better Auth delete endpoint is disabled. |
 
 ## API keys (D098) — **deferred post-V1**
 
@@ -37,17 +45,19 @@ Not mounted. Design: `GET/POST/DELETE /api-keys` (session only) when/if keys shi
 | Method | Path | Notes |
 |---|---|---|
 | GET | `/devices` | List |
+| POST | `/devices` | Register or refresh this browser; the newest 50 are kept |
 | PATCH | `/devices/:id` | Rename |
-| DELETE | `/devices/:id` | Revoke |
+| DELETE | `/devices/:id` | Forget the name used in sync messages. Does **not** sign out: use `/account/sessions` |
 
 ## Books
 
 | Method | Path | Notes |
 |---|---|---|
-| GET | `/books` | Library: `hasCover` boolean; furthest `percentComplete`, saved `currentPosition`, and `progressUpdatedAt` (null without progress) |
+| GET | `/books` | Library: `hasCover`, `coverUrl` (signed link that stays the same for an hour and works for at least one more; null without a cover); furthest `percentComplete`, saved `currentPosition`, and `progressUpdatedAt` (null without progress) |
 | GET | `/books/:id` | Metadata including `hasCover` boolean |
 | POST | `/books/upload-request` | Requires verified email; quota check (books + their covers + pending, D112); creates PendingUpload; returns presigned PUT (D088) |
-| POST | `/books/finalize` | Verify pending upload + object size, extract totals, create row (D088). An extracted EPUB cover is stored like an uploaded one (counts toward quota; skipped, not an error, if it would go over). Response `book` includes `hasCover` |
+| POST | `/books/finalize` | Copy the upload to a new private key, check the copy, extract totals, create the book (D088, D120). Safe to repeat: 200 with the same book. 503 `UPLOAD_BUSY` = try again shortly with the same `uploadId`. An extracted EPUB cover is stored like an uploaded one (counts toward quota; skipped, not an error, if it would go over). Response `book` includes `hasCover` |
+| DELETE | `/books/uploads/:uploadId` | Cancel an unfinished upload and free its space. 204, also when unknown |
 | PATCH | `/books/:id` | Edit title/author |
 | DELETE | `/books/:id` | Cascade + delete storage object |
 | GET | `/books/:id/cover-url` | Owner-only short-lived `{ url, expiresAt }`; 404 `NO_COVER` if absent |
@@ -66,7 +76,7 @@ Not mounted. Design: `GET/POST/DELETE /api-keys` (session only) when/if keys shi
 | PATCH | `/books/:id/offline-logs/:logId` | Any of `page` / `percent` / `paperPage`+`paperPages`, `minutes`, `note`, `date`. A changed place undoes the old one first. Returns `{ progress }`; unknown log → 404 `LOG_NOT_FOUND` (D114) |
 | DELETE | `/books/:id/offline-logs/:logId` | Restores the place from before the log if nothing moved it since. Returns `{ progress }` (null = not started) (D114) |
 | POST | `/books/:id/sessions` | start (optional `clientSessionKey` UUID for retry-safe idempotency — D109) |
-| POST | `/books/:id/sessions/:sessionId/checkpoint` | body `{ sequence }` (monotonic); credits server time; gap &gt; 90s closes at last confirmed (D109) |
+| POST | `/books/:id/sessions/:sessionId/checkpoint` | body `{ sequence }` (monotonic); credits server time; gap &gt; 150s closes at last confirmed (D109) |
 | POST | `/books/:id/sessions/:sessionId/end` | end; idempotent if already ended; credits within gap window (D109) |
 
 ## Activity (D109)
@@ -101,7 +111,7 @@ Public (no auth; `Cache-Control: no-store`):
 
 | Method | Path | Notes |
 |---|---|---|
-| GET | `/sync?since=N` | `N` = user's change counter (D082); returns synced rows (incl. tombstones) with `syncVersion > N` + new cursor |
+| GET | `/sync?since=N` | `N` = user's change counter (D082); returns synced rows with `syncVersion > N`, the new `cursor` and `hasMore`. At most 500 rows of each kind: while `hasMore`, ask again with the new cursor. Deleted rows come without their text (D121) |
 
 ## Settings
 
@@ -112,11 +122,14 @@ Public (no auth; `Cache-Control: no-store`):
 
 ## Webhooks (Integrations) — session only in V1 (D098)
 
+Off by default (D118): `GET /webhooks` returns `enabled: false`, everything else 403 `WEBHOOKS_OFF`.
+
 | Method | Path | Notes |
 |---|---|---|
-| GET/POST | `/webhooks` | List/create (max per user; HTTPS only; secret shown once, stored encrypted — D081) |
+| GET | `/webhooks/event-types` | Event names |
+| GET/POST | `/webhooks` | `{ enabled, endpoints }` / create (max per user; HTTPS only; secret shown once, stored encrypted — D081) |
 | PATCH/DELETE | `/webhooks/:id` | |
-| POST | `/webhooks/:id/rotate-secret` | Dual-secret window |
+| POST | `/webhooks/:id/rotate-secret` | Both secrets sign for 24 hours |
 | POST | `/webhooks/:id/test` | Rate limited |
 | GET | `/webhooks/:id/deliveries` | Delivery log |
 
@@ -144,4 +157,4 @@ Deferred — not mounted in M6.
 
 | Method | Path | Notes |
 |---|---|---|
-| GET | `/health` | Liveness |
+| GET | `/health` | Liveness. The only route the host may call directly |

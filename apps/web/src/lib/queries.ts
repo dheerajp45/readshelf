@@ -1,14 +1,12 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api } from '@/lib/api';
+import { api, ApiError } from '@/lib/api';
 import type { Book, Me } from '@/lib/api';
 import {
   activityBooksKey,
   invalidateActivityAfterBookDelete,
 } from '@/lib/activity-queries';
-import { ensureDeviceRegistered } from '@/lib/device';
-import type { Device } from '@/lib/device';
 
 export const queryKeys = {
   me: ["me"] as const,
@@ -18,6 +16,19 @@ export const queryKeys = {
   coverUrl: (id: string) => ["book-cover-url", id] as const,
 };
 
+/** Retry a lost connection or a server error twice. Never a 4xx: asking again changes nothing. */
+export function shouldRetryQuery(failureCount: number, error: unknown): boolean {
+  if (failureCount >= 2 || !(error instanceof ApiError)) {
+    return false;
+  }
+  return error.status === 0 || error.status >= 500;
+}
+
+/** 0.8-1.2 s, then 1.6-2.4 s. The spread keeps many browsers from retrying in step. */
+export function queryRetryDelay(attempt: number): number {
+  return Math.min(1000 * 2 ** attempt, 10_000) * (0.8 + Math.random() * 0.4);
+}
+
 export function useMe() {
   return useQuery({ queryKey: queryKeys.me, queryFn: () => api<Me>("/me") });
 }
@@ -26,17 +37,6 @@ export function useBooks() {
   return useQuery({
     queryKey: queryKeys.books,
     queryFn: async () => (await api<{ books: Array<Book> }>("/books")).books,
-  });
-}
-
-export function useDevices() {
-  return useQuery({
-    queryKey: queryKeys.devices,
-    queryFn: async (): Promise<Array<Device>> => {
-      await ensureDeviceRegistered();
-      const { devices } = await api<{ devices: Array<Device> }>("/devices");
-      return devices;
-    },
   });
 }
 
@@ -76,10 +76,10 @@ export function useSetBookCover() {
     },
     onSuccess: ({ id, hasCover }) => {
       queryClient.setQueryData<Array<Book>>(queryKeys.books, (books) =>
-        books?.map((b) => (b.id === id ? { ...b, hasCover } : b)),
+        // The old link points at the old picture; the refetch below brings the new one
+        books?.map((b) => (b.id === id ? { ...b, hasCover, coverUrl: null } : b)),
       );
-      // New key = new signed URL; reset the cached one so every mounted BookCover refetches
-      void queryClient.resetQueries({ queryKey: queryKeys.coverUrl(id) });
+      queryClient.removeQueries({ queryKey: queryKeys.coverUrl(id) });
       void queryClient.invalidateQueries({ queryKey: queryKeys.books });
       void queryClient.invalidateQueries({ queryKey: queryKeys.me });
       void queryClient.invalidateQueries({ queryKey: activityBooksKey });
@@ -107,4 +107,9 @@ export async function getDownloadUrl(id: string): Promise<string> {
 
 export async function getCoverUrl(id: string): Promise<{ url: string; expiresAt: string }> {
   return api<{ url: string; expiresAt: string }>(`/books/${id}/cover-url`);
+}
+
+/** Same stored picture? Only the signature after "?" changes when a link is renewed. */
+export function isSameCover(a: string, b: string): boolean {
+  return a.split("?")[0] === b.split("?")[0];
 }

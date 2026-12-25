@@ -9,6 +9,9 @@ export type ProgressPayload = {
   furthestPosition: ProgressPosition;
   percentComplete: number;
   updatedAt: string;
+  /** Sent by the API; optional because older cached rows don't carry them. */
+  lastDeviceId?: string | null;
+  syncVersion?: number;
 };
 
 export const PROGRESS_DEBOUNCE_MS = 3000;
@@ -150,4 +153,23 @@ export function isPositionBehind(candidate: ProgressPosition, current: ProgressP
     return candidate.charOffset < current.charOffset;
   }
   return false;
+}
+
+/** Same reading place. The CFI is only a hint, so it never makes two places differ. */
+export function samePlace(
+  a: ProgressPosition | null | undefined,
+  b: ProgressPosition | null | undefined,
+): boolean {
+  if (!a || !b) {
+    return false;
+  }
+  if (isPdfPosition(a) || isPdfPosition(b)) {
+    return isPdfPosition(a) && isPdfPosition(b) && a.page === b.page;
+  }
+  return a.spineIndex === b.spineIndex && a.charOffset === b.charOffset;
+}
+
+/** The place furthest into the book (same format only). */
+export function furtherPlace(a: ProgressPosition | null, b: ProgressPosition): ProgressPosition {
+  return a && !isPositionBehind(a, b) ? a : b;
 }

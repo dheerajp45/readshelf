@@ -18,7 +18,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if (!section) {
     return {};
   }
-  return { title: section.slug === "danger" ? section.label : `${section.label} settings` };
+  const standalone = section.slug === "danger" || section.slug === "devices";
+  return { title: standalone ? section.label : `${section.label} settings` };
 }
 
 export default async function SettingsSectionPage({ params }: Props) {

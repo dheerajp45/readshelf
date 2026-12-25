@@ -1,13 +1,15 @@
 "use client";
 
 import { useEffect } from "react";
-import { api } from "@/lib/api";
+import { readerApi } from "@/components/reader/reader-api";
 import { newIdempotencyKey } from "@/lib/idempotency";
 
 /** Visible check-in cadence (D109). */
 const CHECKPOINT_MS = 60_000;
 /** Retry a failed start while the tab stays visible. */
 const START_RETRY_MS = 5000;
+/** Retry a missed check-in soon: the server closes a session after a 150 s gap. */
+const CHECKPOINT_RETRY_MS = 10_000;
 
 type SessionState = {
   id: string;
@@ -32,7 +34,7 @@ function newClientSessionKey(): string {
 
 /**
  * Start tracking only when the reader is ready and the tab is visible.
- * Check in every 60s; stop on hide / leave with a final keepalive attempt (D109).
+ * Check in every 60s, sooner after a miss; stop on hide / leave with a final keepalive attempt (D109).
  * Failures never block reading.
  */
 export function useReadingSession(bookId: string, ready: boolean) {
@@ -49,14 +51,15 @@ export function useReadingSession(bookId: string, ready: boolean) {
     };
     /** Avoid control-flow narrowing of `bag.state` across awaits. */
     const readState = (): SessionState | null => bag.state;
-    let checkpointTimer: ReturnType<typeof setInterval> | null = null;
+    let checkpointTimer: ReturnType<typeof setTimeout> | null = null;
     let startRetryTimer: ReturnType<typeof setTimeout> | null = null;
     let generation = 0;
-    let checkpointPending = false;
+    /** Same key while the same check-in is retried. */
+    let checkpointKey = { sessionId: "", sequence: 0, key: "" };
 
     const clearCheckpointTimer = () => {
       if (checkpointTimer) {
-        clearInterval(checkpointTimer);
+        clearTimeout(checkpointTimer);
         checkpointTimer = null;
       }
     };
@@ -81,7 +84,7 @@ export function useReadingSession(bookId: string, ready: boolean) {
 
     const endById = async (id: string, keepalive: boolean) => {
       try {
-        await api(`/books/${bookId}/sessions/${id}/end`, {
+        await readerApi(`/books/${bookId}/sessions/${id}/end`, {
           method: "POST",
           body: {},
           idempotencyKey: newIdempotencyKey(),
@@ -106,11 +109,9 @@ export function useReadingSession(bookId: string, ready: boolean) {
       await endById(current.id, keepalive);
     };
 
-    const armCheckpointTimer = () => {
+    const armCheckpointTimer = (delay = CHECKPOINT_MS) => {
       clearCheckpointTimer();
-      checkpointTimer = setInterval(() => {
-        void checkpoint();
-      }, CHECKPOINT_MS);
+      checkpointTimer = setTimeout(() => void checkpoint(), delay);
     };
 
     const start = async () => {
@@ -125,7 +126,7 @@ export function useReadingSession(bookId: string, ready: boolean) {
       const keyForThisAttempt = bag.clientSessionKey;
       const attemptGeneration = generation;
       try {
-        const { session } = await api<{
+        const { session } = await readerApi<{
           session: { id: string; checkpointSeq?: number };
         }>(`/books/${bookId}/sessions`, {
           method: "POST",
@@ -167,25 +168,22 @@ export function useReadingSession(bookId: string, ready: boolean) {
 
     const checkpoint = async () => {
       const current = readState();
-      if (
-        !current ||
-        checkpointPending ||
-        bag.cancelled ||
-        document.visibilityState !== "visible"
-      ) {
+      if (!current || bag.cancelled || document.visibilityState !== "visible") {
         return;
       }
-      checkpointPending = true;
       const nextSeq = current.sequence + 1;
       const sessionId = current.id;
+      if (checkpointKey.sessionId !== sessionId || checkpointKey.sequence !== nextSeq) {
+        checkpointKey = { sessionId, sequence: nextSeq, key: newIdempotencyKey() };
+      }
       try {
-        const result = await api<{
+        const result = await readerApi<{
           session: { id: string; checkpointSeq: number; endedAt: string | null };
           closedForGap?: boolean;
         }>(`/books/${bookId}/sessions/${sessionId}/checkpoint`, {
           method: "POST",
           body: { sequence: nextSeq },
-          idempotencyKey: newIdempotencyKey(),
+          idempotencyKey: checkpointKey.key,
         });
         if (bag.cancelled) {
           return;
@@ -206,10 +204,11 @@ export function useReadingSession(bookId: string, ready: boolean) {
           ...latest,
           sequence: Math.max(latest.sequence, result.session.checkpointSeq),
         };
+        armCheckpointTimer();
       } catch {
-        // Missed check-in: next tick retries; server gap rule closes if needed.
-      } finally {
-        checkpointPending = false;
+        if (!bag.cancelled && readState()?.id === sessionId) {
+          armCheckpointTimer(CHECKPOINT_RETRY_MS);
+        }
       }
     };
 

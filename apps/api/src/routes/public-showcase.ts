@@ -3,11 +3,8 @@ import { rateLimit, ipKeyGenerator } from "express-rate-limit";
 import { z } from "zod";
 import { prisma } from "../db.js";
 import { AppError } from "../errors.js";
-import {
-  aggregateByCalendarDay,
-  attributeOverlappingIntervals,
-  sessionToInterval,
-} from "../services/reading-activity.js";
+import { clientIp } from "../services/client-ip.js";
+import { buildDayMapFromRows, loadActivityRows } from "../services/activity-rows.js";
 import { normalizeShowcaseUsername } from "../services/showcase-username.js";
 import {
   addCalendarDays,
@@ -25,7 +22,7 @@ const publicGetLimiter = rateLimit({
   limit: 60,
   standardHeaders: "draft-8",
   legacyHeaders: false,
-  keyGenerator: (req) => ipKeyGenerator(req.ip ?? "unknown"),
+  keyGenerator: (req) => ipKeyGenerator(clientIp(req)),
   message: { error: { code: "RATE_LIMITED", message: "Too many requests. Slow down a little." } },
 });
 
@@ -106,45 +103,8 @@ publicShowcaseRouter.get("/:username/activity", publicGetLimiter, async (req, re
   const { start } = zonedDayBounds(fromDate, timeZone);
   const { end } = zonedDayBounds(today, timeZone);
 
-  const [sessions, paperLogs] = await Promise.all([
-    prisma.readingSession.findMany({
-      where: {
-        userId: profile.id,
-        startedAt: { lt: end },
-        OR: [
-          { lastConfirmedAt: { gt: start } },
-          { endedAt: { gt: start } },
-          { endedAt: null, lastConfirmedAt: { not: null } },
-        ],
-      },
-      select: {
-        id: true,
-        bookId: true,
-        startedAt: true,
-        endedAt: true,
-        durationSeconds: true,
-        lastConfirmedAt: true,
-      },
-    }),
-    prisma.offlineLog.findMany({
-      where: {
-        userId: profile.id,
-        loggedAt: { gte: start, lt: end },
-        minutes: { not: null, gt: 0 },
-      },
-      select: { bookId: true, loggedAt: true, minutes: true },
-    }),
-  ]);
-
-  const intervals: Array<NonNullable<ReturnType<typeof sessionToInterval>>> = [];
-  for (const session of sessions) {
-    const interval = sessionToInterval(session);
-    if (interval) {
-      intervals.push(interval);
-    }
-  }
-  const slices = attributeOverlappingIntervals(intervals);
-  const dayMap = aggregateByCalendarDay(slices, paperLogs, timeZone);
+  const { sessions, paperLogs } = await loadActivityRows(profile.id, { start, end });
+  const dayMap = buildDayMapFromRows(sessions, paperLogs, timeZone);
 
   res.setHeader("Cache-Control", "no-store");
   res.json({
@@ -177,34 +137,8 @@ publicShowcaseRouter.get(
     const timeZone = normalizeTimeZone(profile.readingTimezone);
     const { start, end } = zonedDayBounds(date, timeZone);
 
-    const [sessions, paperLogs, visibleBooks] = await Promise.all([
-      prisma.readingSession.findMany({
-        where: {
-          userId: profile.id,
-          startedAt: { lt: end },
-          OR: [
-            { lastConfirmedAt: { gt: start } },
-            { endedAt: { gt: start } },
-            { endedAt: null, lastConfirmedAt: { not: null } },
-          ],
-        },
-        select: {
-          id: true,
-          bookId: true,
-          startedAt: true,
-          endedAt: true,
-          durationSeconds: true,
-          lastConfirmedAt: true,
-        },
-      }),
-      prisma.offlineLog.findMany({
-        where: {
-          userId: profile.id,
-          loggedAt: { gte: start, lt: end },
-          minutes: { not: null, gt: 0 },
-        },
-        select: { bookId: true, loggedAt: true, minutes: true },
-      }),
+    const [{ sessions, paperLogs }, visibleBooks] = await Promise.all([
+      loadActivityRows(profile.id, { start, end }),
       prisma.book.findMany({
         where: { userId: profile.id, showcaseVisible: true },
         select: { id: true, title: true },
@@ -213,15 +147,7 @@ publicShowcaseRouter.get(
 
     const visibleIds = new Set(visibleBooks.map((b) => b.id));
     const titleById = new Map(visibleBooks.map((b) => [b.id, b.title]));
-    const intervals: Array<NonNullable<ReturnType<typeof sessionToInterval>>> = [];
-    for (const session of sessions) {
-      const interval = sessionToInterval(session);
-      if (interval) {
-        intervals.push(interval);
-      }
-    }
-    const slices = attributeOverlappingIntervals(intervals);
-    const dayMap = aggregateByCalendarDay(slices, paperLogs, timeZone);
+    const dayMap = buildDayMapFromRows(sessions, paperLogs, timeZone);
     const day = dayMap.get(date);
 
     let privateBrowser = 0;

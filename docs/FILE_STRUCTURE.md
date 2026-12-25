@@ -2,7 +2,7 @@
 
 Proposed monorepo layout when implementation starts. Adjust names slightly if needed; keep **apps separated** (Next vs Express).
 
-Location: outside OneDrive, in a path without spaces (e.g. `C:\dev\book-reading`) — D096.
+Best outside OneDrive, in a path without spaces (e.g. `C:\dev\book-reading`) — D096.
 
 ```
 book-reading/
@@ -17,9 +17,9 @@ book-reading/
 ├── docs/                    # committed design docs (this folder)
 ├── apps/
 │   ├── web/                 # Next.js UI + PWA + readers
-│   │   ├── app/             # routes: library, read/[id], settings, integrations
-│   │   ├── components/
-│   │   ├── lib/             # API client, save-status, etc.
+│   │   ├── src/app/         # routes: home, library, analytics, read/[id], settings, u/[username]
+│   │   ├── src/components/
+│   │   ├── src/lib/         # API client, save-status, etc.
 │   │   ├── public/
 │   │   ├── e2e/             # Playwright smoke tests (D096)
 │   │   └── next.config.ts   # /api rewrite → Express (D080)
@@ -27,7 +27,7 @@ book-reading/
 │       ├── src/
 │       │   ├── routes/
 │       │   ├── services/    # progress rules, upload finalize, webhook signer, account delete
-│       │   ├── workers/     # outbox delivery, pending-upload cleanup
+│       │   ├── jobs/        # outbox delivery, clean-up of uploads and old rows
 │       │   └── index.ts
 │       ├── .env.example     # API settings (names only); src/load-env.ts also reads the root .env.local
 │       ├── scripts/         # owner-only admin scripts (D097) + setup-bucket-cors

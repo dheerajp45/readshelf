@@ -2,6 +2,28 @@ import { prisma } from "../db.js";
 import { AppError } from "../errors.js";
 
 const LABEL_MAX = 60;
+export const MAX_DEVICES = 50;
+
+/** "Chrome on Windows": how a signed-in browser is named in Settings. */
+export function browserLabel(userAgent: string | null | undefined): string {
+  const ua = userAgent ?? "";
+  const browser =
+    /edg/i.test(ua) ? "Edge"
+    : /firefox|fxios/i.test(ua) ? "Firefox"
+    : /opr\//i.test(ua) ? "Opera"
+    : /chrome|chromium|crios/i.test(ua) ? "Chrome"
+    : /safari/i.test(ua) ? "Safari"
+    : "Browser";
+  const system =
+    /iphone/i.test(ua) ? "iPhone"
+    : /ipad/i.test(ua) ? "iPad"
+    : /android/i.test(ua) ? "Android"
+    : /windows/i.test(ua) ? "Windows"
+    : /mac os/i.test(ua) ? "Mac"
+    : /linux/i.test(ua) ? "Linux"
+    : null;
+  return system ? `${browser} on ${system}` : browser;
+}
 
 export function defaultDeviceLabel(userAgent: string | undefined): string {
   const ua = (userAgent ?? "").toLowerCase();
@@ -46,6 +68,19 @@ export async function registerDevice(args: {
         select: deviceSelect,
       });
     }
+  }
+
+  // Clearing site data makes a new device each time: keep only the most recent ones.
+  const surplus = await prisma.device.findMany({
+    where: { userId: args.userId },
+    orderBy: { lastSeenAt: "desc" },
+    skip: MAX_DEVICES - 1,
+    select: { id: true },
+  });
+  if (surplus.length > 0) {
+    await prisma.device.deleteMany({
+      where: { userId: args.userId, id: { in: surplus.map((device) => device.id) } },
+    });
   }
 
   return prisma.device.create({

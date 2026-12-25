@@ -1,4 +1,5 @@
 import { prisma } from "../db.js";
+import type { Prisma } from "../generated/prisma/client.js";
 import { deleteObject, isStorageConfigured, listObjectKeys } from "../storage.js";
 import { ACCOUNT_RESWEEP_DELAY_MS } from "./limits.js";
 
@@ -6,9 +7,10 @@ import { ACCOUNT_RESWEEP_DELAY_MS } from "./limits.js";
  * Delete a storage object now; if that fails, remember it so the cleanup job retries (D088).
  * Never leaves a silent orphan.
  */
-export async function deleteObjectOrQueue(storageKey: string): Promise<void> {
+export async function deleteObjectOrQueue(storageKey: string): Promise<boolean> {
   try {
     await deleteObject(storageKey);
+    return true;
   } catch (error) {
     console.warn(`[storage] delete failed for ${storageKey}, queued for retry`, error);
     await prisma.pendingObjectDelete.upsert({
@@ -16,14 +18,31 @@ export async function deleteObjectOrQueue(storageKey: string): Promise<void> {
       create: { storageKey, lastError: errorMessage(error) },
       update: {},
     });
+    return false;
   }
+}
+
+/** Delete an object at a later time, e.g. once every upload link to it has expired. */
+export async function queueObjectDelete(
+  storageKey: string,
+  notBefore: Date,
+  db: Prisma.TransactionClient | typeof prisma = prisma,
+): Promise<void> {
+  await db.pendingObjectDelete.upsert({
+    where: { storageKey },
+    create: { storageKey, nextAttemptAt: notBefore },
+    update: { nextAttemptAt: notBefore },
+  });
 }
 
 /**
  * Delete one book: DB row first (annotations etc. cascade), then the file (D032).
- * Returns the deleted book's title (used by moderation records).
+ * Returns the title and whether the files are already gone (used by moderation records).
  */
-export async function deleteBook(userId: string, bookId: string): Promise<{ title: string } | null> {
+export async function deleteBook(
+  userId: string,
+  bookId: string,
+): Promise<{ title: string; filesDeleted: boolean } | null> {
   const book = await prisma.$transaction(async (tx) => {
     // Same per-user lock as saveCover, so the cover key read here can't be replaced before the delete.
     await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${userId}::uuid FOR UPDATE`;
@@ -37,9 +56,11 @@ export async function deleteBook(userId: string, bookId: string): Promise<{ titl
   if (!book) {return null;}
 
   // Storage only after the commit.
-  await deleteObjectOrQueue(book.storageKey);
-  if (book.coverStorageKey) {await deleteObjectOrQueue(book.coverStorageKey);}
-  return { title: book.title };
+  let filesDeleted = await deleteObjectOrQueue(book.storageKey);
+  if (book.coverStorageKey) {
+    filesDeleted = (await deleteObjectOrQueue(book.coverStorageKey)) && filesDeleted;
+  }
+  return { title: book.title, filesDeleted };
 }
 
 /**

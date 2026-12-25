@@ -178,13 +178,31 @@ describe.skipIf(!enabled)("database integration (isolated TEST_DATABASE_URL)", (
     expect(row.durationSeconds ?? 0).toBeLessThanOrEqual(22);
   });
 
-  it("does not credit a gap longer than 90 seconds", async () => {
+  it("keeps the session when one check-in was missed", async () => {
+    const userId = await createUser();
+    const book = await createBook(userId, "One missed");
+    const { session } = await prisma.$transaction((tx) =>
+      sessions.startReadingSession(tx, { userId, bookId: book.id }),
+    );
+    const start = new Date(Date.now() - 125_000);
+    await prisma.readingSession.update({
+      where: { id: session.id },
+      data: { startedAt: start, lastConfirmedAt: start },
+    });
+    const result = await prisma.$transaction((tx) =>
+      sessions.checkpointReadingSession(tx, { userId, bookId: book.id, sessionId: session.id, sequence: 1 }),
+    );
+    expect(result).toMatchObject({ advanced: true, closedForGap: false });
+    expect(result.session.durationSeconds).toBeGreaterThanOrEqual(125);
+  });
+
+  it("does not credit a gap longer than 150 seconds", async () => {
     const userId = await createUser();
     const book = await createBook(userId, "Gap");
     const started = await prisma.$transaction((tx) =>
       sessions.startReadingSession(tx, { userId, bookId: book.id }),
     );
-    const lastConfirmedAt = new Date(Date.now() - 120_000);
+    const lastConfirmedAt = new Date(Date.now() - 180_000);
     await prisma.readingSession.update({
       where: { id: started.session.id },
       data: { startedAt: new Date(lastConfirmedAt.getTime() - 30_000), lastConfirmedAt },

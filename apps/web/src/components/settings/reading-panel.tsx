@@ -254,7 +254,7 @@ export function ReadingPanel() {
             </span>
             <button
               type="button"
-              className="min-h-6 font-medium text-r5-accent underline underline-offset-2 focus-visible:rounded-r5-sm focus-visible:shadow-[0_0_0_3px_var(--color-r5-focus)] focus-visible:outline-none"
+              className="min-h-11 px-1 font-medium sm:min-h-6 text-r5-accent underline underline-offset-2 focus-visible:rounded-r5-sm focus-visible:shadow-[0_0_0_3px_var(--color-r5-focus)] focus-visible:outline-none"
               onClick={() => {
                 if (draft) {
                   void persist(draft);

@@ -16,8 +16,8 @@ export default function ErrorPage({
     <div className="bg-r5-bg text-r5-fg flex min-h-dvh flex-col">
       <header className="border-r5-border bg-r5-surface shrink-0 border-b">
         <div className="mx-auto flex h-14 w-full max-w-[1280px] items-center justify-between gap-3 px-4 sm:px-6">
-          <Brand href="/" className="min-h-10 px-1" />
-          <ThemeToggle showLabel />
+          <Brand href="/" className="min-h-11 px-1" />
+          <ThemeToggle showLabel className="min-h-11 sm:min-h-9" />
         </div>
       </header>
 
@@ -39,11 +39,11 @@ export default function ErrorPage({
             Something went wrong on our side. Try again in a moment.
           </p>
           <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
-            <Button type="button" onClick={() => retry()}>
+            <Button type="button" className="min-h-11 sm:min-h-9" onClick={() => retry()}>
               <RefreshCw />
               Try again
             </Button>
-            <Button variant="outline" asChild>
+            <Button variant="outline" className="min-h-11 sm:min-h-9" asChild>
               <Link href="/library">Go to your library</Link>
             </Button>
           </div>

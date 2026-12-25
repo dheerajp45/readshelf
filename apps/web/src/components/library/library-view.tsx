@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useDeferredValue, useMemo, useState, useSyncExternalStore } from "react";
+import Link from "next/link";
 import {
   ArrowUpDown,
   BookOpen,
@@ -145,7 +146,8 @@ export function LibraryView() {
   const canUpload = Boolean(library && verified && library.uploadsEnabled && !full && isOnline);
   const allBooks = useMemo(() => books.data ?? [], [books.data]);
   const hasBooks = allBooks.length > 0;
-  const query = search.trim().toLocaleLowerCase();
+  // Typing stays quick on a big shelf: the list catches up right after the input.
+  const query = useDeferredValue(search).trim().toLocaleLowerCase();
 
   const counts = useMemo(() => {
     let reading = 0;
@@ -251,7 +253,16 @@ export function LibraryView() {
       {library && !verified ? (
         <p className="mt-4 flex items-center gap-2 text-[14px] text-r5-fg-muted">
           <Info className="size-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-          Sign in again with a Google-verified email to upload books.
+          <span>
+            To upload books,{" "}
+            <Link
+              href="/settings/account"
+              className="font-medium text-r5-accent underline underline-offset-4 max-md:-my-3 max-md:inline-block max-md:py-3"
+            >
+              connect Google in Settings
+            </Link>
+            .
+          </span>
         </p>
       ) : null}
 
@@ -332,7 +343,7 @@ export function LibraryView() {
                     <span
                       className={cn(
                         "text-[12px] tabular-nums",
-                        active ? "text-r5-accent-ink" : "text-r5-fg-subtle",
+                        active ? "text-r5-accent-ink" : "text-r5-fg-muted",
                       )}
                     >
                       {tab.count}
@@ -370,7 +381,7 @@ export function LibraryView() {
                     <span
                       className={cn(
                         "text-[12px] tabular-nums",
-                        active ? "opacity-75" : "text-r5-fg-subtle",
+                        active ? "opacity-75" : "text-r5-fg-muted",
                       )}
                     >
                       {tab.count}

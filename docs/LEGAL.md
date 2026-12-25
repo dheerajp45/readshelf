@@ -22,5 +22,5 @@ P007 in DECISIONS originally meant “counsel-reviewed copy.” For this project
 
 - Upload acknowledgement + DRM rejection
 - Owner moderation scripts + `ModerationAction`
-- Self-serve account deletion after fresh Google sign-in and email confirmation (D094/D103)
+- Self-serve account deletion after a password or fresh Google sign-in, plus typing the email (D094/D106)
 - Showcase off by default; files never on the public page

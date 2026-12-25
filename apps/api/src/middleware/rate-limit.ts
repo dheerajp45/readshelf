@@ -1,4 +1,5 @@
 import type { Request } from "express";
+import { clientIp } from "../services/client-ip.js";
 import { rateLimit, ipKeyGenerator } from "express-rate-limit";
 
 /**
@@ -7,10 +8,20 @@ import { rateLimit, ipKeyGenerator } from "express-rate-limit";
  * Exact numbers are still P018 — these are safe starting values.
  */
 function keyByUserOrIp(req: Request): string {
-  return req.auth?.user.id ?? ipKeyGenerator(req.ip ?? "unknown");
+  return req.auth?.user.id ?? ipKeyGenerator(clientIp(req));
 }
 
 const message = (text: string) => ({ error: { code: "RATE_LIMITED", message: text } });
+
+/** Everything under /api/v1, per address, before any database work. Far above normal reading. */
+export const apiLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 1200,
+  standardHeaders: false,
+  legacyHeaders: false,
+  keyGenerator: (req) => ipKeyGenerator(clientIp(req)),
+  message: message("Too many requests. Wait a minute and try again."),
+});
 
 /** Presign + finalize: generous enough for a batch of uploads, blocks scripted floods. */
 export const uploadLimiter = rateLimit({
