@@ -141,7 +141,7 @@ export function SecurityPanel() {
             ? data.hasPassword
               ? "Connected. You can sign in with Google or your password."
               : "Connected. You sign in with Google."
-            : "Connect the Google account with the same email to turn on uploads and to get in if you forget your password."
+            : "Connect the Google account with the same email to confirm it, and to get in if you forget your password."
         }
       >
         {data.hasGoogle ? (

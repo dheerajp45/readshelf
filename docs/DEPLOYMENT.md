@@ -55,7 +55,7 @@ cannot be automated here.
 Account linking preserves a verified local user's ID when the verified Google email matches. Unverified local
 accounts cannot be silently claimed. The owner reports deleting the sole test account; the 2026-12-08 read-only
 inspection confirmed zero users/books/pending rows and zero bucket objects. No data migration or wipe was run.
-Password sign-in works for accounts that have a password (D106); new accounts need Google (D117).
+Sign-up and sign-in also work with email and password (D106, D117); a public page needs a connected Google account.
 
 Deletion requires a session younger than five minutes plus the current account email. The UI starts another
 Google flow, bound server-side to the original user, and then asks for explicit confirmation. Google may reuse

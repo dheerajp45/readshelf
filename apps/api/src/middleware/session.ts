@@ -52,7 +52,7 @@ export const requireSession: RequestHandler = async (req, res, next) => {
   }
 };
 
-/** Soft verify gate (D041): uploads need a verified email. Use after requireSession. */
+/** For actions that need a confirmed email, such as webhooks (uploads don't, D117). Use after requireSession. */
 export const requireVerifiedEmail: RequestHandler = (req, _res, next) => {
   if (!req.auth?.user.emailVerified) {
     next(

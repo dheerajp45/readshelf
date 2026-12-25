@@ -50,8 +50,8 @@ file-sharing service, or a social network. Do not claim competitive superiority 
 
 ## Capabilities and Constraints
 
-- Authentication (Google for new accounts, password sign-in for accounts that have one) uses the existing Better Auth setup. Preserve server-checked terms acceptance
-  and verified-email requirements (D103).
+- Authentication (Google, or email and password; D117) uses the existing Better Auth setup. Preserve server-checked terms acceptance
+  and the confirmed-email rule for public pages (D117).
 - Users upload, organize, read, download, and delete their own PDF/EPUB files. Files remain private;
   every user-data query is owner-scoped and file access uses authorized, short-lived URLs.
 - PDF uses fixed pages, page navigation, and zoom/fit controls. EPUB reflows and supports reading

@@ -478,7 +478,7 @@ Format:
 
 ## D039 — Auth provider (B5)
 
-> Current sign-in rules: **D106** and **D117** (Google for new accounts, passwords for accounts that have one). Details below are historical.
+> Current sign-in rules: **D106** and **D117** (Google, or email and password). Details below are historical.
 
 - **Status:** approved
 - **Date:** 2026-11-25
@@ -493,7 +493,7 @@ Format:
 
 ## D040 — Auth email sending (direction)
 
-> Current sign-in rules: **D106** and **D117** (Google for new accounts, passwords for accounts that have one). Details below are historical.
+> Current sign-in rules: **D106** and **D117** (Google, or email and password). Details below are historical.
 
 - **Status:** approved (direction; exact vendor P013) — **production sending amended by D086** (dedicated Gmail SMTP; links never shown in prod UI)
 - **Date:** 2026-11-25
@@ -508,10 +508,11 @@ Format:
 
 ## D041 — Email verification policy (P011)
 
-> Current sign-in rules: **D106** and **D117** (Google for new accounts, passwords for accounts that have one). Details below are historical.
+> Current sign-in rules: **D106** and **D117** (Google, or email and password). Details below are historical.
 
 - **Status:** approved
 - **Date:** 2026-11-25
+- **Amended by D117:** uploads no longer need a verified email.
 - **Choice:** **Soft** — account works after signup; **uploads are blocked** until email is verified. Clear UX message to verify first. Browse/login/read (e.g. catalog) can work without verification as we define at implement time; **personal upload** requires verified email.
 - **Why:** Protects storage quotas from throwaway signups without locking the whole app
 
@@ -1016,7 +1017,7 @@ Format:
 
 ## D086 — Email before a domain = dedicated project Gmail over SMTP (amends D040)
 
-> Current sign-in rules: **D106** and **D117** (Google for new accounts, passwords for accounts that have one). Details below are historical.
+> Current sign-in rules: **D106** and **D117** (Google, or email and password). Details below are historical.
 
 - **Status:** approved
 - **Date:** 2026-11-25
@@ -1148,7 +1149,7 @@ Format:
 
 ## D094 — Self-serve account deletion in V1; data export later
 
-> Current sign-in rules: **D106** and **D117** (Google for new accounts, passwords for accounts that have one). Details below are historical.
+> Current sign-in rules: **D106** and **D117** (Google, or email and password). Details below are historical.
 
 - **Status:** approved
 - **Date:** 2026-11-25
@@ -1495,27 +1496,28 @@ Format:
 
 ---
 
-## D117 — New accounts are Google-only (amends D106)
+## D117 — New accounts: Google, or email and password (keeps D106)
 
-- **Status:** approved by human 2026-12-25 (audit fixes)
-- **Choice:** New accounts can only be created with Google. Existing password accounts still sign in, and Google users can still set a password in Settings.
-- **Why:** Without verification emails, a password sign-up proves nothing about the email. It could block the real owner of that address, it could not upload, and there was no way back in after a forgotten password.
+- **Status:** decided by the owner 2026-12-25. The agent had made sign-up Google-only during the audit fixes; the owner reversed it.
+- **Choice:** Sign-up works with Google or with email and password, as before. Terms must be accepted either way.
+- **Known gap, accepted for now:** no confirmation or reset emails. An email account stays unconfirmed until Google is connected in Settings, and a forgotten password can't be reset. Someone could also register an address that isn't theirs.
+- **Uploads (amends D041):** no confirmed email needed for books or covers (owner, 2026-12-25). A public page and webhooks still need one. Storage and rate limits per account stay the guard against throwaway accounts.
+- **Later:** "Forgot password" and confirmation emails, when the owner asks.
 - **Also:** A public page needs a confirmed email. Names that look official (`readshelf`, `support`, `security`, …) can't be claimed.
-- **Later:** Email sign-up can return once verification and reset emails exist.
 
 ---
 
-## D118 — Webhooks are off at launch; delivery is stricter (amends D060, D061, D066)
+## D118 — Webhooks are on; delivery is stricter (amends D060, D061, D066)
 
-- **Status:** approved by human 2026-12-25
-- **Choice:** `WEBHOOKS_ENABLED` is `false` by default. While off, nothing is queued or sent and Settings says "not available yet".
-- **When on:** the host is looked up once and only those checked public addresses are used, on port 443, without redirects. 10 tries over about 24 hours. At most 8 deliveries at once, 2 per user, 1 per address. An address that fails 10 times in a row over a day is switched off and says why. After a secret change, both secrets sign for 24 hours.
+- **Status:** the agent first set webhooks off; the owner turned them back on (2026-12-25)
+- **Choice:** `WEBHOOKS_ENABLED` is `true` by default; `false` is an off switch. While off, nothing is queued or sent and Settings says "not available yet".
+- **Delivery:** the host is looked up once and only those checked public addresses are used, on port 443, without redirects. 10 tries over about 24 hours. At most 8 deliveries at once, 2 per user, 1 per address. An address that fails 10 times in a row over a day is switched off and says why. After a secret change, both secrets sign for 24 hours.
 
 ---
 
 ## D119 — The API only answers the web app (amends D064, D080)
 
-- **Status:** approved by human 2026-12-25
+- **Status:** chosen by the agent under "fix all the things" (2026-12-25); not confirmed one by one
 - **Choice:** Vercel and Render share `PROXY_SHARED_SECRET`. The web app adds it and the visitor's real address to every `/api` call; the API refuses anything without it (except `/health`). Required in production.
 - **Why:** Otherwise every visitor shares one rate limit, and anyone calling the API host directly could invent an address.
 - **Also:** changes are only accepted from our own origin, and sign-in bodies are limited to 32 KB.
@@ -1524,7 +1526,7 @@ Format:
 
 ## D120 — Uploads are copied before they are checked (amends D088)
 
-- **Status:** approved by human 2026-12-25
+- **Status:** chosen by the agent under "fix all the things" (2026-12-25); not confirmed one by one
 - **Choice:** The browser uploads to a holding key. Finalize copies the file to a new private key, checks the copy and keeps only that. The holding file is deleted once its link can no longer work. Finalizing twice returns the same book, and an unfinished upload can be cancelled.
 - **Why:** The upload link keeps working for 10 minutes, so a checked file could be swapped or a deleted one could come back.
 - **Book checks** run one at a time in a separate worker thread with strict limits, so a harmful file can't stop the API.
@@ -1533,7 +1535,7 @@ Format:
 
 ## D121 — Limits and how long data is kept (amends D087)
 
-- **Status:** approved by human 2026-12-25
+- **Status:** chosen by the agent under "fix all the things" (2026-12-25); the owner confirmed removing old records, not the limits
 - **Limits per user:** 1,000 books, 50 devices. Per book: 5,000 highlights, 5,000 notes, 1,000 bookmarks, 2,000 reading logs. Code: `LIMIT_REACHED`.
 - **Kept:** activity events and webhook history 90 days; retry records 7 days; devices unused for a year are removed; expired sign-ins are removed. Reading time, progress and logs stay.
 - **Deleted highlights, notes and bookmarks** lose their text at once. Only "this was deleted" stays, for other devices.
@@ -1542,7 +1544,7 @@ Format:
 
 ## D122 — "Sign out" on another browser really signs it out (amends D048)
 
-- **Status:** approved by human 2026-12-25
+- **Status:** chosen by the agent under "fix all the things" (2026-12-25); not confirmed one by one
 - **Choice:** Settings lists the real sign-in sessions, and ending one stops it immediately. The Device row is now only a name for sync messages.
 - **Retries (amends D045, D087):** a request reserves its key first, so two copies can't both run. Only successful answers are replayed; after a failure the same key really tries again.
 - **Reading time (amends D109):** the gap limit is 150 seconds, so one missed 60-second check-in no longer ends a session.

@@ -110,7 +110,7 @@ When a phase introduces new terms, add them here after discussion.
 | **Transactional email** | Automated mail for verify/reset (not marketing newsletters) |
 | **Email verification** | Proving the user owns the inbox (click link in email) |
 | **Console email / ethereal** | In dev, don’t send real mail — log the verify link in the terminal |
-| **Soft verify gate** | Can use the app, but **cannot upload** until email is verified |
+| **Soft verify gate** | Can use the app, but not a public page until email is verified (uploads are allowed, D117) |
 | **From-domain vs link-host** | SMTP “from” often needs your domain; the verify **URL** can be localhost or a free `*.vercel.app` / tunnel host |
 
 ---

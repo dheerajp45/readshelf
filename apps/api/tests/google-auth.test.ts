@@ -139,27 +139,14 @@ async function registerGoogle() {
   return cookies(response);
 }
 
-/** An account from before sign-up became Google-only: email, password, email not confirmed. */
 async function registerEmail(email = "reader@example.com", password = "password123") {
-  const context = await auth.$context;
-  const now = new Date();
-  // Written straight to the database: the sign-up route that made these accounts is closed now
-  const user = await context.adapter.create<{ id: string }>({
-    model: "user",
-    data: { email, name: "Reader", emailVerified: false, createdAt: now, updatedAt: now },
-  });
-  await context.adapter.create({
-    model: "account",
-    data: {
-      userId: user.id,
-      accountId: user.id,
-      providerId: "credential",
-      password: await context.password.hash(password),
-      createdAt: now,
-      updatedAt: now,
-    },
-  });
-  const response = await post("/sign-in/email", { email, password });
+  const response = await post(
+    "/sign-up/email",
+    { email, password, name: "Reader" },
+    "",
+    env.WEB_ORIGIN,
+    { "x-terms-accepted": "true" },
+  );
   expect(response.status).toBe(200);
   return cookies(response);
 }
@@ -308,23 +295,41 @@ describe("Google authentication", () => {
 });
 
 describe("email/password and account linking", () => {
-  it("refuses new email/password accounts, so nobody can block someone else's email (D117)", async () => {
+  it("creates an unverified email/password account and signs it in again (D117)", async () => {
+    await registerEmail();
+    expect(database.user).toHaveLength(1);
+    expect(database.user[0]!.emailVerified).toBe(false);
+    expect(database.user[0]!.tosVersion).toBe("2026-12-25");
+    expect(database.account[0]!.providerId).toBe("credential");
+    expect(database.account[0]!.password).not.toBe("password123");
+    const again = await post("/sign-in/email", { email: "reader@example.com", password: "password123" });
+    expect(again.status).toBe(200);
+    expect(database.session).toHaveLength(2);
+  });
+
+  it("rejects email signup without terms", async () => {
+    const response = await post("/sign-up/email", {
+      email: "reader@example.com",
+      password: "password123",
+      name: "Reader",
+    });
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ code: "TERMS_REQUIRED" });
+    expect(database.user).toHaveLength(0);
+  });
+
+  it("refuses a second signup for an email that already exists via Google", async () => {
+    await registerGoogle();
     const response = await post(
       "/sign-up/email",
-      { email: "reader@example.com", password: "password123", name: "Reader" },
+      { email: "reader@example.com", password: "password123", name: "Other" },
       "",
       env.WEB_ORIGIN,
       { "x-terms-accepted": "true" },
     );
-    expect(response.status).toBe(400);
-    expect(await response.json()).toMatchObject({ code: "EMAIL_PASSWORD_SIGN_UP_DISABLED" });
-    expect(database.user).toHaveLength(0);
-  });
-
-  it("still signs in existing password accounts", async () => {
-    await registerEmail();
-    expect(database.user[0]!.emailVerified).toBe(false);
-    expect(database.session).toHaveLength(1);
+    expect(response.status).toBe(422);
+    expect(database.user).toHaveLength(1);
+    expect(database.account.every((account) => account.providerId === "google")).toBe(true);
   });
 
   it("caps very long names from Google", async () => {

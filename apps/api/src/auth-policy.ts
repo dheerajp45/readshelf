@@ -14,7 +14,7 @@ export function validateGoogleIdentity(provider: string | undefined, emailVerifi
   }
 }
 
-/** Google must have verified the address. Email sign-up itself is off (D117). */
+/** Only Google identities are gated; email sign-up is allowed unverified (D117). */
 export function validateUserProvisioning(source: {
   method?: string;
   oauth?: { providerId?: string };

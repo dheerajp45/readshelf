@@ -14,12 +14,6 @@ describe("account messages", () => {
     vi.unstubAllGlobals();
   });
 
-  it("sends new email accounts to Google", () => {
-    expect(authErrorMessage({ code: "EMAIL_PASSWORD_SIGN_UP_DISABLED", status: 400 })).toMatch(
-      /Continue with Google/,
-    );
-  });
-
   it("explains a sleeping server, but keeps known 503 reasons", () => {
     expect(authErrorMessage({ status: 502 })).toMatch(/waking up/);
     expect(authErrorMessage({ status: 503, code: "GOOGLE_NOT_CONFIGURED" })).toMatch(

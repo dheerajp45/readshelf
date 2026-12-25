@@ -42,7 +42,6 @@ export function StartOfflineReading({ className }: { className?: string }) {
   const library = me?.library;
   const canUpload = Boolean(
     library &&
-      me?.user.emailVerified &&
       library.uploadsEnabled &&
       library.usedBytes < library.quotaBytes &&
       isOnline,

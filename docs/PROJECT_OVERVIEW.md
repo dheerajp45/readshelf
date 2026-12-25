@@ -119,6 +119,6 @@ A user can manage a personal library, read PDF and EPUB well, annotate and track
 - **Frontend:** Next.js (UI + SSR)
 - **Backend:** Node.js + Express REST API (separate from Next)
 - **DB:** PostgreSQL + Prisma; **UUID** ids
-- **Auth:** Email/password and Google through Better Auth (D106, which amends D103); email verification is required before uploads (D041); password reset and SMTP remain off
+- **Auth:** Email/password and Google through Better Auth (D106, which amends D103); a confirmed email is needed for a public page, not for uploads (D117); password reset and SMTP remain off
 - **Web ↔ API:** browser calls `/api` on the web app's origin; Next.js forwards to Express so the session cookie stays first-party (D080)
 - Details: `DECISIONS.md` D036–D038

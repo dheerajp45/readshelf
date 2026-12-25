@@ -141,10 +141,6 @@ describe("book upload (F16)", () => {
   });
 
   it("says what to do, and offers another try only when it can help", () => {
-    expect(describeUploadError(new ApiError(403, "EMAIL_NOT_VERIFIED", "x"))).toMatchObject({
-      connectGoogle: true,
-      canRetry: true,
-    });
     expect(describeUploadError(new ApiError(415, "UNSUPPORTED_FORMAT", "x")).canRetry).toBe(false);
     expect(describeUploadError(new ApiError(409, "LIMIT_REACHED", "Too many books."))).toEqual({
       message: "Too many books.",

@@ -5,7 +5,7 @@ import { z } from "zod";
 import { prisma } from "../../db.js";
 import { AppError } from "../../errors.js";
 import { uploadLimiter } from "../../middleware/rate-limit.js";
-import { currentUser, requireVerifiedEmail } from "../../middleware/session.js";
+import { currentUser } from "../../middleware/session.js";
 import { saveCover } from "../../services/covers.js";
 import {
   FORMAT_MIME,
@@ -35,7 +35,7 @@ const uploadRequestBody = z.object({
   }),
 });
 
-uploadsRouter.post("/upload-request", uploadLimiter, requireVerifiedEmail, async (req, res) => {
+uploadsRouter.post("/upload-request", uploadLimiter, async (req, res) => {
   const user = currentUser(req);
   const body = uploadRequestBody.parse(req.body);
   ensureStorage();
@@ -104,7 +104,7 @@ uploadsRouter.post("/upload-request", uploadLimiter, requireVerifiedEmail, async
 
 const finalizeBody = z.object({ uploadId: z.uuid() });
 
-uploadsRouter.post("/finalize", uploadLimiter, requireVerifiedEmail, async (req, res) => {
+uploadsRouter.post("/finalize", uploadLimiter, async (req, res) => {
   const user = currentUser(req);
   const { uploadId } = finalizeBody.parse(req.body);
   ensureStorage();

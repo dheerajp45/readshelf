@@ -86,8 +86,8 @@ export function AccountPanel() {
           label="Email"
           description={
             user.emailVerified
-              ? "Verified. Uploads are enabled."
-              : "Not verified yet, so uploads are off. Choose Connect Google under Sign-in methods below to turn them on."
+              ? "Confirmed."
+              : "Not confirmed yet. You can upload and read. To turn on a public shelf or webhooks, choose Connect Google under Sign-in methods below."
           }
         >
           <p className="text-[14px] break-all text-r5-fg sm:text-right">{user.email}</p>

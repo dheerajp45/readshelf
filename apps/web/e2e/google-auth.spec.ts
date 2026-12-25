@@ -15,8 +15,7 @@ test("Google signup sends consent and rejects unsafe return URLs", async ({ page
   });
   await page.goto("/sign-up?next=//attacker.example");
   await expect(page.getByRole("button", { name: "Continue with Google" })).toBeEnabled();
-  // New accounts are Google only: no email or password fields here.
-  await expect(page.getByRole("textbox")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Create account" })).toBeDisabled();
   // Missing consent opens the dialog instead of starting OAuth.
   await page.getByRole("button", { name: "Continue with Google" }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
@@ -38,7 +37,33 @@ test("Google signup sends consent and rejects unsafe return URLs", async ({ page
     additionalData: { termsAccepted: true },
   });
   await expect(page.getByRole("button", { name: "Continue with Google" })).toBeEnabled();
-  await expect(page.locator('input[type="password"]')).toHaveCount(0);
+  await expect(page.locator('input[type="password"]')).toHaveCount(1);
+});
+
+test("Email signup needs consent, sends it, and shows a taken email", async ({ page, context }) => {
+  let body: Record<string, unknown> | undefined;
+  let consent: string | undefined;
+  await context.route(/\/api\/auth\/sign-up\/email$/, async (route) => {
+    body = route.request().postDataJSON() as Record<string, unknown>;
+    consent = route.request().headers()["x-terms-accepted"];
+    await route.fulfill({
+      status: 422,
+      contentType: "application/json",
+      body: JSON.stringify({ code: "USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL", message: "Taken" }),
+    });
+  });
+  await page.goto("/sign-up");
+  const create = page.getByRole("button", { name: "Create account" });
+  await page.getByLabel("Name").fill("Asha");
+  await page.getByLabel("Email").fill("Asha@Example.com");
+  await page.getByLabel("Password", { exact: true }).fill("a-good-password");
+  await expect(create).toBeDisabled();
+  await page.getByRole("checkbox").check();
+  await create.click();
+  await expect(page.getByText("This email already has an account. Sign in instead.")).toBeVisible();
+  expect(body).toMatchObject({ name: "Asha", email: "asha@example.com", password: "a-good-password" });
+  expect(consent).toBe("true");
+  await expect(create).toBeEnabled();
 });
 
 test("Google errors and failed network requests are recoverable", async ({ page, context }) => {
@@ -140,6 +165,7 @@ for (const theme of ["light", "dark"] as const) {
           await expect(page.getByRole("checkbox")).toHaveCSS("background-color", surface);
           await page.getByRole("checkbox").check();
           await expect(page.getByRole("checkbox")).toHaveCSS("background-color", accent);
+          await expect(page.getByRole("button", { name: "Create account" })).toBeEnabled();
         }
         expect(
           await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),

@@ -480,14 +480,11 @@ test("A failed upload continues, a cancelled one gives its space back, leaving a
   expect(requests).toBe(2);
 });
 
-test("An account that can't upload yet is sent to Connect Google", async ({ page, context }) => {
+test("An email account without Google can upload", async ({ page, context }) => {
   await mockLibrary(context, { unverified: true });
   await page.goto("/library");
-  await expect(page.getByRole("link", { name: "connect Google in Settings" })).toHaveAttribute(
-    "href",
-    "/settings/account",
-  );
-  await expect(page.getByRole("button", { name: "Upload book", exact: true })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Upload book", exact: true })).toBeEnabled();
+  await expect(page.getByRole("link", { name: "connect Google in Settings" })).toHaveCount(0);
 });
 
 const PNG = Buffer.from(

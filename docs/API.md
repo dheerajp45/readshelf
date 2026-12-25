@@ -3,7 +3,7 @@
 REST/JSON on **Express**. Error shape (D037):
 
 ```json
-{ "error": { "code": "EMAIL_NOT_VERIFIED", "message": "Verify your email to upload." } }
+{ "error": { "code": "EMAIL_NOT_VERIFIED", "message": "Confirm your email first." } }
 ```
 
 Auth (D042; D098 deferred):
@@ -21,8 +21,8 @@ All REST paths below sit under **`/v1`** (public URL `<web origin>/api/v1/…`).
 ## Auth (Better Auth mounted on Express)
 
 - Sign up / sign in / sign out / session
-- New accounts: Google only, `POST /api/auth/sign-in/social` → `GET /api/auth/callback/google`, with terms accepted (D117). `POST /api/auth/sign-up/email` is refused
-- Existing password accounts: `POST /api/auth/sign-in/email`, `/change-password`. `/link-social` connects Google (D106). No reset or verification emails
+- New accounts with Google: `POST /api/auth/sign-in/social` → `GET /api/auth/callback/google`, with terms accepted (D117)
+- Email and password: `POST /api/auth/sign-up/email` (header `x-terms-accepted: true`), `/sign-in/email`, `/change-password`. `/link-social` connects Google (D106). No reset or verification emails
 - Sign in refused for disabled accounts (`ACCOUNT_DISABLED`, D097)
 
 ## Account
@@ -55,13 +55,13 @@ Not mounted. Design: `GET/POST/DELETE /api-keys` (session only) when/if keys shi
 |---|---|---|
 | GET | `/books` | Library: `hasCover`, `coverUrl` (signed link that stays the same for an hour and works for at least one more; null without a cover); furthest `percentComplete`, saved `currentPosition`, and `progressUpdatedAt` (null without progress) |
 | GET | `/books/:id` | Metadata including `hasCover` boolean |
-| POST | `/books/upload-request` | Requires verified email; quota check (books + their covers + pending, D112); creates PendingUpload; returns presigned PUT (D088) |
+| POST | `/books/upload-request` | Quota check (books + their covers + pending, D112); creates PendingUpload; returns presigned PUT (D088) |
 | POST | `/books/finalize` | Copy the upload to a new private key, check the copy, extract totals, create the book (D088, D120). Safe to repeat: 200 with the same book. 503 `UPLOAD_BUSY` = try again shortly with the same `uploadId`. An extracted EPUB cover is stored like an uploaded one (counts toward quota; skipped, not an error, if it would go over). Response `book` includes `hasCover` |
 | DELETE | `/books/uploads/:uploadId` | Cancel an unfinished upload and free its space. 204, also when unknown |
 | PATCH | `/books/:id` | Edit title/author |
 | DELETE | `/books/:id` | Cascade + delete storage object |
 | GET | `/books/:id/cover-url` | Owner-only short-lived `{ url, expiresAt }`; 404 `NO_COVER` if absent |
-| PUT | `/books/:id/cover` | **D112.** Owner only; verified email; upload rate limit. Body = the raw image bytes (any `Content-Type`; the type is sniffed from magic bytes). JPEG/PNG/WebP, max 2 MB. Stored at `users/<userId>/books/<bookId>/cover-<random>.<ext>`; the previous cover object is deleted after the new key is saved. 200 `{ book: { …, hasCover: true } }`. Errors: 400 `COVER_MISSING`, 404 `BOOK_NOT_FOUND` (also other users' books), 409 `QUOTA_EXCEEDED`, 413 `COVER_TOO_LARGE`, 415 `UNSUPPORTED_IMAGE`, 503 `STORAGE_NOT_CONFIGURED` |
+| PUT | `/books/:id/cover` | **D112.** Owner only; upload rate limit. Body = the raw image bytes (any `Content-Type`; the type is sniffed from magic bytes). JPEG/PNG/WebP, max 2 MB. Stored at `users/<userId>/books/<bookId>/cover-<random>.<ext>`; the previous cover object is deleted after the new key is saved. 200 `{ book: { …, hasCover: true } }`. Errors: 400 `COVER_MISSING`, 404 `BOOK_NOT_FOUND` (also other users' books), 409 `QUOTA_EXCEEDED`, 413 `COVER_TOO_LARGE`, 415 `UNSUPPORTED_IMAGE`, 503 `STORAGE_NOT_CONFIGURED` |
 | DELETE | `/books/:id/cover` | **D112.** Owner only. Back to the typographic cover; deletes the object. 204, also when there was no cover; 404 `BOOK_NOT_FOUND` |
 | GET | `/books/:id/file-url` | Short-lived presigned GET; client downloads the whole file (D085) |
 
@@ -122,7 +122,7 @@ Public (no auth; `Cache-Control: no-store`):
 
 ## Webhooks (Integrations) — session only in V1 (D098)
 
-Off by default (D118): `GET /webhooks` returns `enabled: false`, everything else 403 `WEBHOOKS_OFF`.
+On by default (D118). With `WEBHOOKS_ENABLED=false`: `GET /webhooks` returns `enabled: false`, everything else 403 `WEBHOOKS_OFF`.
 
 | Method | Path | Notes |
 |---|---|---|

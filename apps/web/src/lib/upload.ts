@@ -228,8 +228,6 @@ export type UploadProblem = {
   message: string;
   /** Trying the same file again could work. */
   canRetry: boolean;
-  /** The fix is in Settings: connect a Google account. */
-  connectGoogle?: boolean;
 };
 
 /** What went wrong, and what to do about it. */
@@ -240,12 +238,6 @@ export function describeUploadError(error: unknown): UploadProblem {
   switch (error.code) {
     case "UPLOAD_CANCELLED":
       return { message: "Cancelled. Nothing was added.", canRetry: true };
-    case "EMAIL_NOT_VERIFIED":
-      return {
-        message: "Connect Google in Settings to turn on uploads, then try again.",
-        canRetry: true,
-        connectGoogle: true,
-      };
     case "UPLOAD_BUSY":
       return { message: "The server is busy with other books. Try again in a minute.", canRetry: true };
     case "UNAUTHENTICATED":

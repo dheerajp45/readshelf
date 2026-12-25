@@ -1,7 +1,7 @@
 import express, { Router } from "express";
 import { AppError } from "../../errors.js";
 import { mutationLimiter, uploadLimiter } from "../../middleware/rate-limit.js";
-import { currentUser, requireVerifiedEmail } from "../../middleware/session.js";
+import { currentUser } from "../../middleware/session.js";
 import { coverUrl, removeCover, saveCover } from "../../services/covers.js";
 import { detectCoverImage } from "../../services/extract/magic.js";
 import { COVER_URL_MIN_LIFE_MS, MAX_COVER_BYTES } from "../../services/limits.js";
@@ -40,7 +40,7 @@ const readCoverBody: express.RequestHandler = (req, res, next) => {
   });
 };
 
-coversRouter.put("/:id/cover", uploadLimiter, requireVerifiedEmail, readCoverBody, async (req, res) => {
+coversRouter.put("/:id/cover", uploadLimiter, readCoverBody, async (req, res) => {
   const user = currentUser(req);
   const bookId = idParam(req.params.id);
   await findOwnedBook(user.id, bookId, { id: true });

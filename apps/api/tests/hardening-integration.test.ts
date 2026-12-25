@@ -370,6 +370,19 @@ describe.skipIf(!enabled)("audit fixes against a real database", () => {
       expect(later.nextAttemptAt.getTime()).toBeGreaterThan(Date.now() + 10 * 60_000);
     });
 
+    it("lets an unconfirmed email account upload, but not go public (D117)", async () => {
+      await prisma.user.update({ where: { id: userId }, data: { emailVerified: false } });
+      const asked = await send("POST", "/api/v1/books/upload-request", {
+        fileName: "book.pdf",
+        size: 1000,
+        rightsAcknowledged: true,
+      });
+      expect(asked.ok).toBe(true);
+      const shared = await send("PATCH", "/api/v1/showcase", { enabled: true });
+      expect(shared.status).toBe(403);
+      expect(await code(shared)).toBe("EMAIL_NOT_VERIFIED");
+    });
+
     it("refuses a fake PDF, frees its quota and keeps no copy", async () => {
       const { uploadId, key } = await upload(new TextEncoder().encode("not a book at all"));
       expect(await code(await send("POST", "/api/v1/books/finalize", { uploadId }))).toBe("UNSUPPORTED_FORMAT");

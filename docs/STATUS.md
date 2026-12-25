@@ -7,13 +7,13 @@ _Last updated: 2026-12-25_
 
 ## 1. What is built
 
-Everything in milestones 1–7, the Round 5 design (D111–D116) and the audit fixes (D117–D122). Not deployed yet.
+Everything in milestones 1–7, the Round 5 design (D111–D116) and the audit fixes (D117–D122). Deployed to Vercel and Render on 2026-12-25. The shared secret matches on both (checked 2026-12-25).
 
 ### Audit fixes (2026-12-25)
 
 - **Server:** answers only the web app (`services/client-ip.ts`), small sign-in bodies, one session check per request, real sessions in Settings, safe retries (`services/idempotency.ts`), locked progress saves, fast activity totals, limits, clean-up of old rows (`jobs/cleanup.ts`), security log. `routes/books.ts` is now `routes/books/*`.
 - **Uploads:** copied before checking (`services/uploads.ts`), can be cancelled and retried; books are read in a worker thread (`services/extract/`).
-- **Webhooks:** off by default; stricter addresses, retries over a day, two secrets during a change.
+- **Webhooks:** on by default (owner, 2026-12-25); stricter addresses, retries over a day, two secrets during a change.
 - **Reader:** split from one 2,100-line file into `reader-*` files and hooks. Your place is saved on leaving, kept in the browser until the server confirms it (`reader-save-queue.ts`), and never overwrites a newer place. Deletes can be undone for 8 seconds. Only the PDF or EPUB engine loads.
 - **EPUB:** every chapter is rebuilt from an allowlist inside a frame with its own strict policy (`epub-safety.ts`). Taps, keys and highlighting work in Safari's engine.
 - **PDF:** canvas memory is capped (`pdf-canvas.ts`). Decoders and fonts for scanned and CJK PDFs are copied to `public/pdfjs/` by `scripts/copy-pdf-assets.mjs`, so start with `npm run dev`, not `npx next dev`.
@@ -47,8 +47,8 @@ Run on 2026-12-25 against the production build, on a Windows PC.
 | Postgres | database `neondb`; app uses the **pooled** URL, migrations use the direct URL |
 | Object storage | bucket **`books`**, **private**, declared in `neon.ts`; CORS allows `http://localhost:3000` |
 | `neon.ts` | declares Postgres + bucket `books`; Neon Auth **off** (we use Better Auth, D039); new branches expire after 7 days, except `dev` |
-| Authentication/email | Better Auth: Google for new accounts, passwords for accounts that have one (D106, D117); OAuth credentials/callback setup pending; no SMTP / no password-reset email. Support/abuse contact handled manually |
-| Hosting | Not deployed yet (D076, P001) |
+| Authentication/email | Better Auth: Google, or email and password (D106, D117); OAuth credentials/callback setup pending; no SMTP / no password-reset email. Support/abuse contact handled manually |
+| Hosting | Web on Vercel, API on Render (D076) |
 
 ### Env files (names only — all gitignored)
 

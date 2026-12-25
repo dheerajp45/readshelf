@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import Link from "next/link";
 import { useQueryClient } from "@tanstack/react-query";
 import { Check, CircleAlert, CircleSlash, FileText, Loader2, RefreshCw, Upload, X } from "lucide-react";
 import { toast } from "sonner";
@@ -366,25 +365,18 @@ export function UploadDialog({
                   >
                     {item.problem.message}
                   </p>
-                  {item.problem.canRetry || item.problem.connectGoogle ? (
+                  {item.problem.canRetry ? (
                     <div className="mt-2 flex flex-wrap items-center gap-2">
-                      {item.problem.connectGoogle ? (
-                        <Button variant="outline" size="sm" className="max-md:h-11" asChild>
-                          <Link href="/settings/account">Open Settings</Link>
-                        </Button>
-                      ) : null}
-                      {item.problem.canRetry ? (
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          className="max-md:h-11"
-                          aria-label={`Try again: ${item.file.name}`}
-                          onClick={() => retry(item.id)}
-                        >
-                          <RefreshCw strokeWidth={1.75} /> Try again
-                        </Button>
-                      ) : null}
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="max-md:h-11"
+                        aria-label={`Try again: ${item.file.name}`}
+                        onClick={() => retry(item.id)}
+                      >
+                        <RefreshCw strokeWidth={1.75} /> Try again
+                      </Button>
                     </div>
                   ) : null}
                 </div>
