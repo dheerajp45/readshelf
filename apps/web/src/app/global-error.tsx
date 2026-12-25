@@ -15,7 +15,7 @@ const GLOBAL_ERROR_CSS = `
     --ge-accent: #3451d1;
     --ge-accent-hover: #2a43b5;
     --ge-on-accent: #ffffff;
-    --ge-focus: rgba(52, 81, 209, 0.35);
+    --ge-focus: #3451d1;
     --ge-shadow: 0 1px 2px rgba(23, 23, 26, 0.04);
   }
 
@@ -32,7 +32,7 @@ const GLOBAL_ERROR_CSS = `
       --ge-accent: #8fa3ff;
       --ge-accent-hover: #a9b9ff;
       --ge-on-accent: #0b0b0d;
-      --ge-focus: rgba(143, 163, 255, 0.45);
+      --ge-focus: #8fa3ff;
       --ge-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
     }
   }
@@ -49,7 +49,7 @@ const GLOBAL_ERROR_CSS = `
     --ge-accent: #8fa3ff;
     --ge-accent-hover: #a9b9ff;
     --ge-on-accent: #0b0b0d;
-    --ge-focus: rgba(143, 163, 255, 0.45);
+    --ge-focus: #8fa3ff;
     --ge-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
   }
 
@@ -100,6 +100,7 @@ const GLOBAL_ERROR_CSS = `
     font-weight: 600;
     letter-spacing: -0.01em;
     border-radius: 7px;
+    min-height: 44px;
   }
 
   .ge-brand-mark {
@@ -172,7 +173,7 @@ const GLOBAL_ERROR_CSS = `
     align-items: center;
     justify-content: center;
     gap: 8px;
-    height: 36px;
+    min-height: 44px;
     padding: 0 14px;
     border-radius: 7px;
     font-family: inherit;
@@ -187,7 +188,7 @@ const GLOBAL_ERROR_CSS = `
   .ge-btn:focus-visible,
   .ge-brand:focus-visible {
     outline: none;
-    box-shadow: 0 0 0 3px var(--ge-focus);
+    box-shadow: 0 0 0 2px var(--ge-bg), 0 0 0 5px var(--ge-focus);
   }
 
   .ge-btn-primary {

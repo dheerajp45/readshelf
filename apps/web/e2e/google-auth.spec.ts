@@ -15,7 +15,8 @@ test("Google signup sends consent and rejects unsafe return URLs", async ({ page
   });
   await page.goto("/sign-up?next=//attacker.example");
   await expect(page.getByRole("button", { name: "Continue with Google" })).toBeEnabled();
-  await expect(page.getByRole("button", { name: "Create account" })).toBeDisabled();
+  // New accounts are Google only: no email or password fields here.
+  await expect(page.getByRole("textbox")).toHaveCount(0);
   // Missing consent opens the dialog instead of starting OAuth.
   await page.getByRole("button", { name: "Continue with Google" }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
@@ -37,7 +38,7 @@ test("Google signup sends consent and rejects unsafe return URLs", async ({ page
     additionalData: { termsAccepted: true },
   });
   await expect(page.getByRole("button", { name: "Continue with Google" })).toBeEnabled();
-  await expect(page.locator('input[type="password"]')).toHaveCount(1);
+  await expect(page.locator('input[type="password"]')).toHaveCount(0);
 });
 
 test("Google errors and failed network requests are recoverable", async ({ page, context }) => {
@@ -55,6 +56,36 @@ test("Google errors and failed network requests are recoverable", async ({ page,
     "href",
     "/sign-up?next=%2Fsettings",
   );
+});
+
+test("Sign-in puts Google first and explains a forgotten password", async ({ page, context }) => {
+  let submitted: Record<string, unknown> | undefined;
+  await context.route(/\/api\/auth\/sign-in\/email$/, async (route) => {
+    submitted = route.request().postDataJSON() as Record<string, unknown>;
+    await route.fulfill({
+      status: 401,
+      contentType: "application/json",
+      body: JSON.stringify({ code: "INVALID_EMAIL_OR_PASSWORD", message: "Invalid" }),
+    });
+  });
+  await page.goto("/sign-in?next=/settings");
+  const google = page.getByRole("button", { name: "Continue with Google" });
+  const email = page.getByLabel("Email");
+  await expect(email).toBeVisible();
+  expect((await google.boundingBox())!.y).toBeLessThan((await email.boundingBox())!.y);
+
+  const help = page.getByRole("button", { name: "Forgot password?" });
+  await expect(help).toHaveAttribute("aria-expanded", "false");
+  await help.click();
+  await expect(help).toHaveAttribute("aria-expanded", "true");
+  await expect(page.getByText(/There is no password reset email yet/)).toBeVisible();
+
+  await email.fill("Reader@Example.com");
+  await page.getByLabel("Password", { exact: true }).fill("wrong-password");
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page.getByText("Email or password is incorrect.")).toBeVisible();
+  expect(submitted).toMatchObject({ email: "reader@example.com" });
+  await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeEnabled();
 });
 
 test("old password pages are removed", async ({ page }) => {
@@ -87,6 +118,7 @@ for (const theme of ["light", "dark"] as const) {
   test(`Auth pages fit phones, tablets and desktop in ${theme} mode`, async ({
     page,
   }, testInfo) => {
+    test.slow(); // many sizes in one test; WebKit needs about 30 s
     await page.addInitScript((value) => localStorage.setItem("theme", value), theme);
     // In dark mode the room is dark but the book stays cream paper with dark ink (D116).
     const surface = theme === "light" ? "rgb(255, 255, 255)" : "rgb(232, 224, 209)";
@@ -108,7 +140,6 @@ for (const theme of ["light", "dark"] as const) {
           await expect(page.getByRole("checkbox")).toHaveCSS("background-color", surface);
           await page.getByRole("checkbox").check();
           await expect(page.getByRole("checkbox")).toHaveCSS("background-color", accent);
-          await expect(page.getByRole("button", { name: "Create account" })).toBeEnabled();
         }
         expect(
           await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
@@ -144,7 +175,9 @@ test("Auth theme choice persists across routes and reloads without hydration err
   await expect(page.locator("html")).toHaveClass(/dark/);
   await page.getByRole("link", { name: "Back to home" }).click();
   await expect(page.locator("html")).toHaveClass(/dark/);
-  expect(errors.filter((message) => /hydrat|mismatch|uncaught/i.test(message))).toEqual([]);
+  // Vercel's own script only exists on Vercel; Firefox reports the 404 as a type "mismatch"
+  const ours = errors.filter((message) => !message.includes("/_vercel/"));
+  expect(ours.filter((message) => /hydrat|mismatch|uncaught/i.test(message))).toEqual([]);
 });
 
 test("returning from Google never deletes an account without confirmation", async ({
@@ -234,15 +267,15 @@ test("returning from Google never deletes an account without confirmation", asyn
       await route.fulfill({
         status: 200,
         contentType: "application/json",
-        body: JSON.stringify({ endpoints: [] }),
+        body: JSON.stringify({ enabled: false, endpoints: [] }),
       });
       return;
     }
-    if (path === "/api/v1/devices") {
+    if (path === "/api/v1/account/sessions") {
       await route.fulfill({
         status: 200,
         contentType: "application/json",
-        body: JSON.stringify({ devices: [], device: { id: "test-device" } }),
+        body: JSON.stringify({ sessions: [] }),
       });
       return;
     }

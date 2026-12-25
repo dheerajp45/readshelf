@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useId, useState } from "react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Check, Pencil, Timer, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -13,11 +15,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { api } from "@/lib/api";
 import type { Book } from "@/lib/api";
 import { activitySettingsKey, initializeAccountTimezone } from "@/lib/activity-queries";
 import type { ActivitySettings } from "@/lib/activity-queries";
-import { newIdempotencyKey } from "@/lib/idempotency";
+import { SubmissionKeys } from "@/lib/idempotency";
 import {
   applyLogResult,
   startOfflineTimer,
@@ -34,6 +35,7 @@ import {
   positionFromUnknown,
 } from "@/lib/progress";
 import { cn } from "@/lib/utils";
+import { errorText, isSignedOutError, readerApi } from "./reader-api";
 import "@/components/offline/offline.css";
 
 export type OfflineLogResult = {
@@ -106,7 +108,7 @@ function formatMinutes(minutes: number): string {
 const SOFT_FIELD =
   "rounded-[16px] bg-r5-muted px-4 text-[16px] text-r5-fg outline-none placeholder:text-r5-fg-muted focus-visible:shadow-[0_0_0_3px_var(--color-r5-focus)] sm:text-[14px]";
 const TEXT_LINK =
-  "min-h-9 rounded-full px-2 text-[13px] font-medium text-r5-accent hover:underline hover:underline-offset-4 focus-visible:shadow-[0_0_0_3px_var(--color-r5-focus)] focus-visible:outline-none";
+  "min-h-11 rounded-full px-2 sm:min-h-9 text-[13px] font-medium text-r5-accent hover:underline hover:underline-offset-4 focus-visible:shadow-[0_0_0_3px_var(--color-r5-focus)] focus-visible:outline-none";
 
 function Chip({ active, ...props }: React.ComponentProps<"button"> & { active: boolean }) {
   return (
@@ -114,7 +116,7 @@ function Chip({ active, ...props }: React.ComponentProps<"button"> & { active: b
       type="button"
       aria-pressed={active}
       className={cn(
-        "min-h-10 rounded-full px-3.5 text-[13px] font-medium transition-colors duration-150 focus-visible:shadow-[0_0_0_3px_var(--color-r5-focus)] focus-visible:outline-none",
+        "min-h-11 rounded-full px-3.5 sm:min-h-10 text-[13px] font-medium transition-colors duration-150 focus-visible:shadow-[0_0_0_3px_var(--color-r5-focus)] focus-visible:outline-none",
         active ? "bg-r5-accent text-r5-on-accent" : "bg-r5-muted text-r5-fg hover:bg-r5-border/70",
       )}
       {...props}
@@ -139,12 +141,14 @@ export function LogReadingDialog({
 }: Props) {
   const [view, setView] = useState<"log" | "past">("log");
   const [editing, setEditing] = useState<OfflineLogEntry | null>(null);
+  // Outlives closing the sheet, so logging the same thing again after a failure can't count twice.
+  const [keys] = useState(() => new SubmissionKeys());
   const logs = useOfflineLogs(book.id, open);
   // The reader keeps its own live place, so timers and past logs are managed outside it.
   const insideReader = readerTheme !== undefined;
   const settings = useQuery({
     queryKey: activitySettingsKey,
-    queryFn: () => api<ActivitySettings>("/activity/settings"),
+    queryFn: () => readerApi<ActivitySettings>("/activity/settings"),
     staleTime: 60_000,
     enabled: open,
   });
@@ -163,7 +167,7 @@ export function LogReadingDialog({
   return (
     <Dialog open={open} onOpenChange={(next) => (next ? onOpenChange(true) : close())}>
       <DialogContent
-        className="max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-[24px]! p-5 sm:max-w-[420px] sm:p-6"
+        className="max-h-[calc(100dvh-2rem)] grid-cols-[minmax(0,1fr)] overflow-y-auto overscroll-contain rounded-[24px]! p-5 sm:max-w-[420px] sm:p-6"
         data-reader-theme={readerTheme}
         // Focus the sheet, not the number, so phones don't open the keyboard over it
         onOpenAutoFocus={(e) => {
@@ -201,6 +205,7 @@ export function LogReadingDialog({
                 : undefined
             }
             onDone={editing ? () => setEditing(null) : close}
+            keys={keys}
             beforeLog={beforeLog}
             onLogged={onLogged}
             canTime={!insideReader && timedMinutes === undefined}
@@ -233,7 +238,7 @@ function PastLogs({
   async function remove(log: OfflineLogEntry) {
     setDeleting(true);
     try {
-      const { progress } = await api<{ progress: ProgressPayload | null }>(
+      const { progress } = await readerApi<{ progress: ProgressPayload | null }>(
         `/books/${book.id}/offline-logs/${log.id}`,
         { method: "DELETE" },
       );
@@ -241,7 +246,7 @@ function PastLogs({
       setConfirming(null);
       toast.success("Log deleted.");
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Couldn't delete the log. Try again.");
+      toast.error(errorText(error, "Couldn't delete the log. Try again."));
     } finally {
       setDeleting(false);
     }
@@ -251,7 +256,7 @@ function PastLogs({
     <div>
       <DialogHeader>
         <DialogTitle>Past logs</DialogTitle>
-        <DialogDescription className="truncate">{book.title}</DialogDescription>
+        <DialogDescription className="line-clamp-2 break-words">{book.title}</DialogDescription>
       </DialogHeader>
       {logs.length === 0 ? (
         <p className="mt-6 text-r5-fg-muted">No logs for this book yet.</p>
@@ -346,6 +351,7 @@ function LogReadingForm({
   timedMinutes,
   onDiscardTimer,
   onDone,
+  keys,
   beforeLog,
   onLogged,
   canTime,
@@ -359,6 +365,7 @@ function LogReadingForm({
   timedMinutes?: number;
   onDiscardTimer?: () => void;
   onDone: () => void;
+  keys: SubmissionKeys;
   beforeLog?: Props["beforeLog"];
   onLogged?: Props["onLogged"];
   canTime: boolean;
@@ -377,7 +384,7 @@ function LogReadingForm({
   const needsSpine = !isPdf && !book.spineCharCounts;
   const detail = useQuery({
     queryKey: ["book-detail", book.id],
-    queryFn: async () => (await api<{ book: Book }>(`/books/${book.id}`)).book,
+    queryFn: async () => (await readerApi<{ book: Book }>(`/books/${book.id}`)).book,
     enabled: needsSpine,
     staleTime: 5 * 60_000,
   });
@@ -401,6 +408,8 @@ function LogReadingForm({
   const [showNote, setShowNote] = useState(Boolean(editing?.note));
   const [moveBack, setMoveBack] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [signedOut, setSignedOut] = useState(false);
+  const pathname = usePathname();
 
   const paperPages = chosenPaperPages ?? book.paperPages ?? null;
   const canUsePaper = !isPdf || Boolean(book.totalPages);
@@ -477,6 +486,7 @@ function LogReadingForm({
       return;
     }
     setSaving(true);
+    setSignedOut(false);
     try {
       const shared = {
         minutes: minutes ? minutesNumber : null,
@@ -493,7 +503,7 @@ function LogReadingForm({
       const label = mode === "percent" ? `${placeNumber}%` : `page ${placeNumber}`;
 
       if (editing) {
-        const { progress } = await api<{ progress: ProgressPayload | null }>(
+        const { progress } = await readerApi<{ progress: ProgressPayload | null }>(
           `/books/${book.id}/offline-logs/${editing.id}`,
           { method: "PATCH", body: { ...where, ...shared } },
         );
@@ -505,11 +515,14 @@ function LogReadingForm({
 
       // The server must compare the log against where the reader is now, not the last save (D091).
       await beforeLog?.();
-      const result = await api<OfflineLogResult>(`/books/${book.id}/offline-log`, {
-        method: "POST",
-        body: { ...where, ...shared, moveCurrentBack: movingBack },
-        idempotencyKey: newIdempotencyKey(),
-      });
+      const body = { ...where, ...shared, moveCurrentBack: movingBack };
+      const result = await keys.send(body, (idempotencyKey) =>
+        readerApi<OfflineLogResult>(`/books/${book.id}/offline-log`, {
+          method: "POST",
+          body,
+          idempotencyKey,
+        }),
+      );
       applyLogResult(queryClient, book.id, result.progress, savedPages);
       const what = shared.minutes
         ? `Logged ${shared.minutes} min of reading`
@@ -522,7 +535,8 @@ function LogReadingForm({
       onDone();
       onLogged?.(result, { moveCurrentBack: movingBack });
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Couldn't save the log. Try again.");
+      setSignedOut(isSignedOutError(error));
+      toast.error(errorText(error, "Couldn't save the log. Try again."));
     } finally {
       setSaving(false);
     }
@@ -539,7 +553,7 @@ function LogReadingForm({
   const header = (
     <DialogHeader>
       <DialogTitle>{editing ? "Edit log" : "Log reading"}</DialogTitle>
-      <DialogDescription className="truncate">{book.title}</DialogDescription>
+      <DialogDescription className="line-clamp-2 break-words">{book.title}</DialogDescription>
     </DialogHeader>
   );
 
@@ -588,7 +602,7 @@ function LogReadingForm({
             onChange={(e) => setPlace(e.target.value)}
             onFocus={(e) => e.target.select()}
             className="offline-number rounded-[16px] bg-transparent text-center text-[52px] leading-[1.2] font-semibold tracking-[-0.03em] tabular-nums outline-none focus-visible:bg-r5-muted"
-            style={{ width: `${Math.max(2, placeValue.length) + 0.8}ch` }}
+            style={{ width: `${Math.max(2, placeValue.length) + 0.8}ch`, maxWidth: "100%" }}
           />
           {mode === "percent" ? <span className="text-[24px] text-r5-fg-muted">%</span> : null}
         </div>
@@ -760,20 +774,32 @@ function LogReadingForm({
       )}
 
       {loggedBehind ? (
-        <label className="mt-3 flex items-start gap-2 text-[14px]">
+        <label className="mt-3 flex min-h-11 items-center gap-3 text-[14px]">
           <Checkbox
             checked={moveBack}
             onCheckedChange={(v) => setMoveBack(v === true)}
-            className="mt-0.5"
           />
           <span>Also move my reading position back to {behindLabel}</span>
         </label>
       ) : null}
 
+      {signedOut ? (
+        <p role="alert" className="mt-3 text-[14px] text-r5-danger">
+          You&apos;ve been signed out.{" "}
+          <Link
+            href={`/sign-in?next=${encodeURIComponent(pathname)}`}
+            className="font-medium underline underline-offset-4"
+          >
+            Sign in
+          </Link>{" "}
+          to save this log.
+        </p>
+      ) : null}
+
       <Button
         type="submit"
         size="lg"
-        className="mt-4 w-full rounded-full!"
+        className="mt-4 h-auto min-h-11 w-full rounded-full! whitespace-normal"
         disabled={saving || !placeValid || !minutesValid || (needsSpine && detail.isPending)}
       >
         {saving ? "Saving…" : editing ? "Save changes" : "Save log"}

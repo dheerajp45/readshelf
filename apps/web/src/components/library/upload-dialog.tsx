@@ -1,8 +1,10 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useQueryClient } from "@tanstack/react-query";
-import { Check, CircleAlert, FileText, Loader2, Upload, X } from "lucide-react";
+import { Check, CircleAlert, CircleSlash, FileText, Loader2, RefreshCw, Upload, X } from "lucide-react";
+import { toast } from "sonner";
 import { R5Banner, useIsMobile } from "@/components/library/library-ui";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -27,26 +29,33 @@ import {
 import type { Me } from "@/lib/api";
 import { formatBytes } from "@/lib/format";
 import { queryKeys } from "@/lib/queries";
-import { uploadBook } from "@/lib/upload";
-import type { UploadStage } from "@/lib/upload";
+import { describeUploadError, releaseUpload, uploadBook } from "@/lib/upload";
+import type { UploadProblem, UploadStage } from "@/lib/upload";
 import { cn } from "@/lib/utils";
 
 type Item = {
   id: string;
   file: File;
-  status: "waiting" | UploadStage | "done" | "error";
+  status: "waiting" | UploadStage | "done" | "error" | "cancelled";
   percent: number;
-  error?: string;
+  problem?: UploadProblem;
 };
 
-const STAGE_LABEL: Record<Item["status"], string> = {
-  waiting: "Waiting",
-  requesting: "Preparing…",
-  uploading: "Uploading…",
-  processing: "Checking the file…",
-  done: "Added",
-  error: "Not added",
-};
+const isActive = (item: Item) =>
+  item.status === "requesting" || item.status === "uploading" || item.status === "processing";
+
+function stageText(item: Item): string {
+  if (item.status === "uploading") {
+    const sent = formatBytes((item.file.size * item.percent) / 100);
+    return `Uploading… ${item.percent}% (${sent} of ${formatBytes(item.file.size)})`;
+  }
+  return item.status === "processing" ? "Sent. Checking the file…" : "Preparing…";
+}
+
+/** The browser's own "Leave site?" question, while files are being sent. */
+function warnBeforeLeaving(event: BeforeUnloadEvent) {
+  event.preventDefault();
+}
 
 export function UploadDialog({
   open,
@@ -64,9 +73,26 @@ export function UploadDialog({
   const [acknowledged, setAcknowledged] = useState(false);
   const [running, setRunning] = useState(false);
   const [dragging, setDragging] = useState(false);
+  // The upload loop outlives a render, so it reads the latest list from here.
+  const itemsRef = useRef<Array<Item>>([]);
+  const runningRef = useRef(false);
+  const activeRef = useRef<{ id: string; controller: AbortController } | null>(null);
+  const onScreenRef = useRef(false);
+
+  useEffect(() => {
+    onScreenRef.current = true;
+    return () => {
+      onScreenRef.current = false;
+    };
+  }, []);
+
+  function changeItems(change: (list: Array<Item>) => Array<Item>) {
+    itemsRef.current = change(itemsRef.current);
+    setItems(itemsRef.current);
+  }
 
   const update = (id: string, patch: Partial<Item>) =>
-    setItems((list) => list.map((item) => (item.id === id ? { ...item, ...patch } : item)));
+    changeItems((list) => list.map((item) => (item.id === id ? { ...item, ...patch } : item)));
 
   function addFiles(files: FileList | Array<File>) {
     const next: Array<Item> = Array.from(files).map((file) => {
@@ -78,57 +104,120 @@ export function UploadDialog({
         file,
         status: supported && !tooBig ? "waiting" : "error",
         percent: 0,
-        error: !supported
-          ? "Not added. Only PDF and EPUB files can be uploaded."
+        problem: !supported
+          ? { message: "Not added. Only PDF and EPUB files can be uploaded.", canRetry: false }
           : tooBig
-            ? `Not added. This file is ${formatBytes(file.size)}; the limit is ${formatBytes(library.maxFileBytes)}.`
+            ? {
+                message: `Not added. This file is ${formatBytes(file.size)}; the limit is ${formatBytes(library.maxFileBytes)}.`,
+                canRetry: false,
+              }
             : undefined,
       };
     });
-    setItems((list) => [...list.filter((i) => i.status !== "done"), ...next]);
+    changeItems((list) => [...list.filter((i) => i.status !== "done"), ...next]);
   }
 
   function removeItem(id: string) {
     if (running) {
       return;
     }
-    setItems((list) => list.filter((item) => item.id !== id));
+    changeItems((list) => list.filter((item) => item.id !== id));
   }
 
   function resetForNewFiles() {
     if (running) {
       return;
     }
-    setItems([]);
+    clearItems();
     inputRef.current?.click();
   }
 
   async function start() {
-    if (running || !acknowledged) {
+    if (runningRef.current || !acknowledged) {
       return;
     }
+    runningRef.current = true;
     setRunning(true);
-    // One at a time: keeps quota checks honest and progress readable
-    for (const item of items) {
-      if (item.status !== "waiting") {
-        continue;
+    const releaseUnsent = () => {
+      for (const item of itemsRef.current) {
+        if (item.status !== "done" && item.status !== "processing") {
+          releaseUpload(item.file);
+        }
       }
+    };
+    window.addEventListener("beforeunload", warnBeforeLeaving);
+    window.addEventListener("pagehide", releaseUnsent);
+    // One at a time: keeps quota checks honest and progress readable
+    for (;;) {
+      const item = itemsRef.current.find((entry) => entry.status === "waiting");
+      if (!item) {
+        break;
+      }
+      const controller = new AbortController();
+      activeRef.current = { id: item.id, controller };
       try {
-        await uploadBook(item.file, (stage, percent) =>
-          update(item.id, { status: stage, percent }),
+        await uploadBook(
+          item.file,
+          (stage, percent) => update(item.id, { status: stage, percent }),
+          controller.signal,
         );
         update(item.id, { status: "done", percent: 100 });
       } catch (error) {
+        if (controller.signal.aborted) {
+          releaseUpload(item.file);
+        }
         update(item.id, {
-          status: "error",
-          error: error instanceof Error ? error.message : "Upload failed.",
+          status: controller.signal.aborted ? "cancelled" : "error",
+          problem: describeUploadError(error),
         });
       }
+      activeRef.current = null;
       void queryClient.invalidateQueries({ queryKey: queryKeys.books });
       void queryClient.invalidateQueries({ queryKey: queryKeys.me });
       void queryClient.invalidateQueries({ queryKey: ["activity-books"] });
     }
+    window.removeEventListener("beforeunload", warnBeforeLeaving);
+    window.removeEventListener("pagehide", releaseUnsent);
+    runningRef.current = false;
     setRunning(false);
+    if (!onScreenRef.current) {
+      // The reader went to another page meanwhile, so say how it ended there.
+      const added = itemsRef.current.filter((item) => item.status === "done").length;
+      const failed = itemsRef.current.filter((item) => item.status === "error").length;
+      if (failed > 0) {
+        toast.error(`${failed} ${failed === 1 ? "book wasn't" : "books weren't"} added. Open Upload book to try again.`);
+      } else if (added > 0) {
+        toast.success(`${added} ${added === 1 ? "book" : "books"} added to your library.`);
+      }
+    }
+  }
+
+  function retry(id: string) {
+    update(id, { status: "waiting", percent: 0, problem: undefined });
+    void start();
+  }
+
+  /** Forget the list, and give back the space that failed files still hold. */
+  function clearItems() {
+    itemsRef.current.forEach((item) => releaseUpload(item.file));
+    changeItems(() => []);
+  }
+
+  function cancelItem(id: string) {
+    if (activeRef.current?.id === id) {
+      activeRef.current.controller.abort();
+    } else {
+      update(id, { status: "cancelled", problem: { message: "Cancelled. Nothing was added.", canRetry: true } });
+    }
+  }
+
+  /** Stop everything not yet sent. A file being checked is already with the server. */
+  function cancelAll() {
+    for (const item of itemsRef.current) {
+      if (item.status === "waiting" || item.status === "requesting" || item.status === "uploading") {
+        cancelItem(item.id);
+      }
+    }
   }
 
   function close(nextOpen: boolean) {
@@ -137,7 +226,7 @@ export function UploadDialog({
     }
     onOpenChange(nextOpen);
     if (!nextOpen) {
-      setItems([]);
+      clearItems();
       setAcknowledged(false);
       setDragging(false);
     }
@@ -145,14 +234,15 @@ export function UploadDialog({
 
   const waiting = items.filter((i) => i.status === "waiting").length;
   const doneCount = items.filter((i) => i.status === "done").length;
-  const errorCount = items.filter((i) => i.status === "error").length;
-  const finished =
-    items.length > 0 && items.every((i) => i.status === "done" || i.status === "error");
+  const active = items.find(isActive);
+  const canCancel = waiting > 0 || (active !== undefined && active.status !== "processing");
+  const finished = items.length > 0 && waiting === 0 && !active;
+  const failedCount = finished ? items.length - doneCount : 0;
   const remaining = Math.max(0, library.quotaBytes - library.usedBytes);
   const storageFull = remaining === 0 && items.length === 0;
 
   const title =
-    finished && errorCount > 0
+    finished && failedCount > 0
       ? `${doneCount} of ${items.length} ${items.length === 1 ? "book" : "books"} added`
       : finished && doneCount > 0
         ? `${doneCount} ${doneCount === 1 ? "book" : "books"} added`
@@ -179,7 +269,7 @@ export function UploadDialog({
     </div>
   ) : (
     <div className="grid gap-4">
-      {!(finished && errorCount > 0) ? (
+      {!(finished && failedCount > 0) ? (
         <button
           type="button"
           onClick={() => inputRef.current?.click()}
@@ -242,7 +332,6 @@ export function UploadDialog({
       {items.length > 0 ? (
         <ul
           className="max-h-64 divide-y divide-r5-border overflow-y-auto rounded-r5-md border border-r5-border bg-r5-surface"
-          aria-live="polite"
         >
           {items.map((item) => (
             <li key={item.id} className="p-3">
@@ -254,51 +343,81 @@ export function UploadDialog({
                 <span className="shrink-0 text-[12px] text-r5-fg-muted tabular-nums">
                   {formatBytes(item.file.size)}
                 </span>
-                {item.status === "waiting" && !running ? (
+                {item.status === "waiting" ||
+                item.status === "requesting" ||
+                item.status === "uploading" ? (
                   <Button
                     type="button"
                     variant="ghost"
                     size="icon-xs"
-                    aria-label={`Remove ${item.file.name}`}
-                    onClick={() => removeItem(item.id)}
+                    aria-label={`${running ? "Cancel" : "Remove"} ${item.file.name}`}
+                    onClick={() => (running ? cancelItem(item.id) : removeItem(item.id))}
                     className="size-6 shrink-0 text-r5-fg-muted hover:text-r5-fg max-md:size-11"
                   >
                     <X className="size-3.5" strokeWidth={1.75} />
                   </Button>
                 ) : null}
               </div>
-              {item.status === "error" ? (
-                <p role="alert" className="mt-1 pl-[26px] text-[13px] leading-snug text-r5-danger">
-                  {item.error}
-                </p>
+              {item.problem ? (
+                <div className="mt-1 pl-[26px] text-[13px] leading-snug">
+                  <p
+                    role={item.status === "error" ? "alert" : undefined}
+                    className={item.status === "error" ? "text-r5-danger" : "text-r5-fg-muted"}
+                  >
+                    {item.problem.message}
+                  </p>
+                  {item.problem.canRetry || item.problem.connectGoogle ? (
+                    <div className="mt-2 flex flex-wrap items-center gap-2">
+                      {item.problem.connectGoogle ? (
+                        <Button variant="outline" size="sm" className="max-md:h-11" asChild>
+                          <Link href="/settings/account">Open Settings</Link>
+                        </Button>
+                      ) : null}
+                      {item.problem.canRetry ? (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="max-md:h-11"
+                          aria-label={`Try again: ${item.file.name}`}
+                          onClick={() => retry(item.id)}
+                        >
+                          <RefreshCw strokeWidth={1.75} /> Try again
+                        </Button>
+                      ) : null}
+                    </div>
+                  ) : null}
+                </div>
               ) : item.status === "done" ? (
                 <p className="mt-1 pl-[26px] text-[13px] leading-snug text-r5-success">
                   Added to your library
                 </p>
-              ) : item.status !== "waiting" ? (
+              ) : isActive(item) ? (
                 <div className="mt-2 pl-[26px]">
                   <Progress
-                    value={
-                      item.status === "uploading"
-                        ? item.percent
-                        : item.status === "processing"
-                          ? 92
-                          : 12
-                    }
+                    value={item.percent}
                     size="md"
                     tone="accent"
                     aria-label={`Upload progress for ${item.file.name}`}
                   />
-                  <p className="mt-1 text-[13px] text-r5-fg-muted tabular-nums">
-                    {STAGE_LABEL[item.status]}
-                    {item.status === "uploading" ? ` ${item.percent}%` : ""}
-                  </p>
+                  <p className="mt-1 text-[13px] text-r5-fg-muted tabular-nums">{stageText(item)}</p>
                 </div>
+              ) : running ? (
+                <p className="mt-1 pl-[26px] text-[13px] text-r5-fg-muted">Waiting</p>
               ) : null}
             </li>
           ))}
         </ul>
       ) : null}
+
+      {/* Stages only: reading out every percent would never stop. */}
+      <p role="status" className="sr-only">
+        {active
+          ? `${active.status === "processing" ? "Checking" : "Uploading"} ${active.file.name}`
+          : finished && doneCount > 0
+            ? `${doneCount} ${doneCount === 1 ? "book" : "books"} added`
+            : ""}
+      </p>
 
       {!finished ? (
         <div className="flex items-start gap-2.5">
@@ -337,8 +456,13 @@ export function UploadDialog({
     </>
   ) : (
     <>
-      <Button variant="outline" size={btnSize} onClick={() => close(false)} disabled={running}>
-        Cancel
+      <Button
+        variant="outline"
+        size={btnSize}
+        onClick={() => (running ? cancelAll() : close(false))}
+        disabled={running && !canCancel}
+      >
+        {running ? "Cancel upload" : "Cancel"}
       </Button>
       <Button
         size={btnSize}
@@ -400,6 +524,9 @@ function StatusIcon({ status }: { status: Item["status"] }) {
   }
   if (status === "error") {
     return <CircleAlert className="size-4 shrink-0 text-r5-danger" strokeWidth={1.75} />;
+  }
+  if (status === "cancelled") {
+    return <CircleSlash className="size-4 shrink-0 text-r5-fg-muted" strokeWidth={1.75} />;
   }
   if (status === "waiting") {
     return <FileText className="size-4 shrink-0 text-r5-fg-muted" strokeWidth={1.75} />;

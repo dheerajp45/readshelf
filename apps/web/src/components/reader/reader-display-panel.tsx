@@ -8,7 +8,11 @@ import { Input } from "@/components/ui/input";
 import type { EpubDisplaySettings, EpubFontFace } from "@/components/reader/epub-types";
 import { pdfSpreadPages, turnPdfPage } from "@/components/reader/page-layout";
 import type { PageLayout } from "@/components/reader/page-layout";
+import { PDF_ZOOM_MAX, PDF_ZOOM_MIN } from "@/components/reader/reader-contract";
 import type { PdfFit, PdfReadMode } from "@/components/reader/reader-contract";
+import { pageOf } from "@/components/reader/reader-place";
+import { useReaderPlace } from "@/components/reader/reader-place-store";
+import type { ReaderPlaceStore } from "@/components/reader/reader-place-store";
 import { READER_MARGIN_PRESETS, READER_THEME_PRESETS } from "@/lib/reader-preferences";
 import { SELECTED_CONTROL } from "@/lib/selected-control";
 import { cn } from "@/lib/utils";
@@ -61,7 +65,7 @@ function Segmented<T extends string>({
             disabled={option.disabled}
             onClick={() => onChange(option.value)}
             className={cn(
-              "inline-flex min-h-8 items-center justify-center gap-1.5 rounded-r5-sm px-2 text-[13px] font-medium transition-colors duration-150 focus-visible:shadow-[0_0_0_3px_var(--color-r5-focus)] focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-45",
+              "inline-flex min-h-8 max-md:min-h-11 items-center justify-center gap-1.5 rounded-r5-sm px-2 text-[13px] font-medium transition-colors duration-150 focus-visible:shadow-[0_0_0_3px_var(--color-r5-focus)] focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-45",
               selected ? SELECTED_CONTROL : "text-r5-fg-muted hover:text-r5-fg",
             )}
           >
@@ -104,7 +108,7 @@ function Stepper({
         aria-label={`Decrease ${label}`}
         disabled={decreaseDisabled}
         onClick={onDecrease}
-        className="size-8 shrink-0"
+        className="size-8 shrink-0 max-md:size-11"
       >
         <Minus />
       </Button>
@@ -118,7 +122,7 @@ function Stepper({
         aria-label={`Increase ${label}`}
         disabled={increaseDisabled}
         onClick={onIncrease}
-        className="size-8 shrink-0"
+        className="size-8 shrink-0 max-md:size-11"
       >
         <Plus />
       </Button>
@@ -225,7 +229,7 @@ export function EpubDisplayControls({
 }
 
 export function PdfDisplayControls({
-  page,
+  place,
   pageCount,
   onGoToPage,
   zoom,
@@ -238,7 +242,7 @@ export function PdfDisplayControls({
   darkRender,
   onDarkRenderChange,
 }: {
-  page: number;
+  place: ReaderPlaceStore;
   pageCount: number;
   onGoToPage: (page: number) => void;
   zoom: number;
@@ -251,6 +255,7 @@ export function PdfDisplayControls({
   darkRender: boolean;
   onDarkRenderChange: (on: boolean) => void;
 }) {
+  const page = pageOf(useReaderPlace(place).position);
   const navLayout = mode === "pages" && canSpread ? pageLayout : "single";
   const visible = pdfSpreadPages(page, pageCount, navLayout);
 
@@ -265,7 +270,7 @@ export function PdfDisplayControls({
             aria-label="Previous page"
             disabled={(visible[0] ?? 1) <= 1}
             onClick={() => onGoToPage(turnPdfPage(page, pageCount, navLayout, -1))}
-            className="size-8 shrink-0"
+            className="size-8 shrink-0 max-md:size-11"
           >
             <ChevronLeft />
           </Button>
@@ -288,7 +293,7 @@ export function PdfDisplayControls({
               inputMode="numeric"
               defaultValue={page}
               disabled={!pageCount}
-              className="h-8 w-16 shrink-0 text-center font-mono text-[13px] tabular-nums"
+              className="h-8 w-16 max-md:h-11 shrink-0 text-center font-mono text-[13px] tabular-nums"
               onBlur={(event) => onGoToPage(Number(event.currentTarget.value))}
             />
             <span className="text-r5-fg-muted shrink-0 font-mono text-[12px] tabular-nums">
@@ -302,7 +307,7 @@ export function PdfDisplayControls({
             aria-label="Next page"
             disabled={!pageCount || (visible.at(-1) ?? page) >= pageCount}
             onClick={() => onGoToPage(turnPdfPage(page, pageCount, navLayout, 1))}
-            className="size-8 shrink-0"
+            className="size-8 shrink-0 max-md:size-11"
           >
             <ChevronRight />
           </Button>
@@ -313,8 +318,8 @@ export function PdfDisplayControls({
         <Stepper
           label="zoom"
           valueLabel={`${Math.round(zoom * 100)}%`}
-          decreaseDisabled={zoom <= 0.5}
-          increaseDisabled={zoom >= 3}
+          decreaseDisabled={zoom <= PDF_ZOOM_MIN}
+          increaseDisabled={zoom >= PDF_ZOOM_MAX}
           onDecrease={() => onZoomChange(Math.round((zoom - 0.1) * 10) / 10)}
           onIncrease={() => onZoomChange(Math.round((zoom + 0.1) * 10) / 10)}
         />
@@ -330,7 +335,7 @@ export function PdfDisplayControls({
         />
       </ControlGroup>
 
-      <label className="flex min-h-8 cursor-pointer items-center justify-between gap-3 text-[13.5px]">
+      <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 text-[13.5px]">
         <span className="text-r5-fg font-medium">Dark reading room</span>
         <Checkbox
           checked={darkRender}

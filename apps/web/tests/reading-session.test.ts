@@ -62,3 +62,16 @@ it("starts a fresh session after hiding an adopted session", async () => {
   expect(starts).toHaveLength(2);
   expect(starts[0][1]?.body).not.toEqual(starts[1][1]?.body);
 });
+it("retries a missed check-in soon, with the same key, in the same session", async () => {
+  request.mockResolvedValue({ session: { id: "s", checkpointSeq: 0, endedAt: null } });
+  useReadingSession("book", true);
+  await vi.advanceTimersByTimeAsync(0);
+  request.mockRejectedValueOnce(new Error("offline"));
+  await vi.advanceTimersByTimeAsync(60_000);
+  await vi.advanceTimersByTimeAsync(10_000);
+  const checkpoints = request.mock.calls.filter(([url]) => url.endsWith("/s/checkpoint"));
+  expect(checkpoints).toHaveLength(2);
+  expect(checkpoints[0][1]?.idempotencyKey).toBe(checkpoints[1][1]?.idempotencyKey);
+  expect(checkpoints[0][1]?.body).toEqual(checkpoints[1][1]?.body);
+  expect(request.mock.calls.filter(([url]) => url.endsWith("/sessions"))).toHaveLength(1);
+});

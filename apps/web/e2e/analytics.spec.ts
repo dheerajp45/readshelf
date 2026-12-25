@@ -346,7 +346,7 @@ test("Settings places timezone controls under Analytics", async ({ page, context
     "Reading",
     "Analytics",
     "Appearance",
-    "Devices",
+    "Signed-in browsers",
     "Integrations",
     "Danger zone",
   ];

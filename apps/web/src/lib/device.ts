@@ -1,4 +1,4 @@
-import { api } from "@/lib/api";
+import { ApiError, api } from "@/lib/api";
 import { clearStoredDeviceId, readStoredDeviceId, storeDeviceId } from "@/lib/device-id";
 
 export { clearStoredDeviceId, readStoredDeviceId, storeDeviceId } from "@/lib/device-id";
@@ -40,12 +40,9 @@ async function registerDevice(): Promise<Device> {
     storeDeviceId(device.id);
     return device;
   } catch (error) {
-    if (
-      error &&
-      typeof error === "object" &&
-      "code" in error &&
-      (error as { code: string }).code === "DEVICE_REVOKED"
-    ) {
+    // A device row only names this browser for sync; the session decides who is signed in.
+    // A revoked id can't be used again, so take a new one, once.
+    if (error instanceof ApiError && error.code === "DEVICE_REVOKED") {
       clearStoredDeviceId();
       const { device } = await api<{ device: Device }>("/devices", { method: "POST", body: {} });
       storeDeviceId(device.id);

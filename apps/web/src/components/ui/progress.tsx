@@ -24,6 +24,7 @@ function Progress({
   return (
     <ProgressPrimitive.Root
       data-slot="progress"
+      value={value}
       data-size={size}
       data-tone={tone}
       className={cn(

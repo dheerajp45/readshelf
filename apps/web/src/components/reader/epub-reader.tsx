@@ -1,14 +1,14 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { RefObject } from "react";
-import ePub from "epubjs";
 import type { Book, NavItem, Rendition } from "epubjs";
 import type {
   EpubBookSelection,
   ReaderApi,
   ReaderOutlineItem,
   ReaderSearchHit,
+  ReaderSelectionAnchor,
 } from "@/components/reader/reader-contract";
 import type { EpubDisplaySettings } from "@/components/reader/epub-types";
 import type { PageLayout } from "./page-layout";
@@ -31,6 +31,14 @@ import {
 } from "@/components/reader/epub-rendition";
 import type { EpubContents, EpubLocation } from "@/components/reader/epub-rendition";
 import {
+  destroyRendition,
+  hardenRendition,
+  openEpubBook,
+  visibleTimeout,
+} from "@/components/reader/epub-book";
+import { bindChapterInput, bindSwipe, toViewport } from "@/components/reader/epub-input";
+import { frameNeedsScriptFlag } from "@/components/reader/epub-safety";
+import {
   shouldIgnoreReaderKey,
   pageTurnFor,
   scrollTargetFor,
@@ -38,8 +46,6 @@ import {
 import {
   THEME_STYLES,
   paintThemeIntoContents,
-  safeDestroyEpubBook,
-  themeCss,
   FONT_STACKS,
   MARGIN_METRICS,
   readerFontCss,
@@ -74,25 +80,29 @@ type Props = {
   onSelectionChange?: (selection: EpubSelection | null) => void;
   onReady?: () => void;
   onError?: (message: string) => void;
+  /** A saved highlight was tapped; the anchor is in viewport CSS px. */
+  onHighlightActivate?: (id: string, anchor: ReaderSelectionAnchor) => void;
+  /** Page progression of the opened book, reported once it is known. */
+  onDirection?: (direction: "ltr" | "rtl") => void;
   jumpTo?: { position: EpubPosition; token: number } | null;
   apiRef?: RefObject<ReaderApi | null>;
 };
 
 const SEARCH_HIT_LIMIT = 60;
+const OPEN_TIMEOUT_MS = 45_000;
+/** While scrolling, the place is worked out this often, then once more when scrolling stops. */
+const SCROLL_REPORT_MS = 400;
+const SCROLL_STOP_MS = 150;
+/** Programmatic moves settle within this time; their events are not the reader moving. */
+const QUIET_MS = 120;
+const OPEN_ERROR = "Couldn't open this EPUB.";
+const SLOW_ERROR = "This book is taking too long to open.";
 
 function applyReaderChrome(rendition: Rendition, settings: EpubDisplaySettings) {
-  const { theme, fontFace, fontPct } = settings;
-  for (const name of ["light", "dark", "sepia"] as const) {
-    rendition.themes.registerCss(name, themeCss({ ...settings, theme: name }));
-  }
-  rendition.themes.select(theme);
+  const { fontFace, fontPct } = settings;
   const themesApi = rendition.themes as Rendition["themes"] & {
     removeOverride?: (name: string) => void;
   };
-  // Paper and neutral ink are painted by themeCss into the chapter document.
-  themesApi.removeOverride?.("color");
-  themesApi.removeOverride?.("background");
-  themesApi.removeOverride?.("background-color");
   const stack = FONT_STACKS[fontFace];
   if (stack) {
     rendition.themes.override("font-family", stack, true);
@@ -188,40 +198,23 @@ function labelAt(entries: Array<{ index: number; label: string }>, index: number
   return found ?? `Chapter ${index + 1}`;
 }
 
-function selectionInContents(
-  contents: EpubContents,
-  host: HTMLElement,
-): { text: string; cfiRange: string; anchor: EpubSelection["anchor"] } | null {
+function selectionInContents(contents: EpubContents): EpubSelection | null {
   const win = contents.window;
-  if (!win) {
+  const sel = win?.getSelection();
+  if (!win || !sel || sel.isCollapsed || sel.rangeCount === 0) {
     return null;
   }
-  const sel = win.getSelection();
-  if (!sel || sel.isCollapsed || sel.rangeCount === 0) {
-    return null;
-  }
-  const text = sel.toString().replaceAll(/\s+/g, " ").trim();
+  const text = normalizeSpace(sel.toString());
   if (text.length < 2) {
     return null;
   }
   const range = sel.getRangeAt(0);
-  const rect = range.getBoundingClientRect();
-  const frame = win.frameElement as HTMLElement | null;
-  const frameRect = frame?.getBoundingClientRect() ?? host.getBoundingClientRect();
-  // epub.js may scale the iframe; translate both axes so the toolbar lands on the ink.
-  const scaleX = frame && frame.offsetWidth > 0 ? frameRect.width / frame.offsetWidth : 1;
-  const scaleY = frame && frame.offsetHeight > 0 ? frameRect.height / frame.offsetHeight : 1;
-  const cfiRange = typeof contents.cfiFromRange === "function" ? contents.cfiFromRange(range) : "";
-  // Viewport coordinates: the toolbar is fixed, so it stays put while the book scrolls.
   return {
     text: text.slice(0, 2000),
-    cfiRange,
-    anchor: {
-      top: frameRect.top + rect.top * scaleY,
-      left: frameRect.left + rect.left * scaleX,
-      width: rect.width * scaleX,
-      height: rect.height * scaleY,
-    },
+    cfiRange: contents.cfiFromRange?.(range) ?? "",
+    spineIndex: contents.sectionIndex ?? 0,
+    // The toolbar is fixed to the viewport, so it stays put while the book scrolls.
+    anchor: toViewport(range.getBoundingClientRect(), win),
   };
 }
 
@@ -240,6 +233,8 @@ export function EpubReader({
   onSelectionChange,
   onReady,
   onError,
+  onHighlightActivate,
+  onDirection,
   jumpTo,
   apiRef,
 }: Props) {
@@ -254,7 +249,9 @@ export function EpubReader({
   const tocLabelsRef = useRef<Array<{ index: number; label: string }>>([]);
   const spineLabelsRef = useRef<Record<number, string>>({});
   const [ready, setReady] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  // Tied to the bytes that failed, so fresh ones get a fresh try.
+  const [failure, setFailure] = useState<{ data: ArrayBuffer; message: string } | null>(null);
+  const error = failure?.data === data ? failure.message : null;
 
   const onPositionRef = useRef(onPosition);
   const onChapterLabelRef = useRef(onChapterLabel);
@@ -264,6 +261,11 @@ export function EpubReader({
   const onErrorRef = useRef(onError);
   const interactionRef = useRef(onReaderInteraction);
   const readerKeyRef = useRef(onReaderKey);
+  const onHighlightActivateRef = useRef(onHighlightActivate);
+  const onDirectionRef = useRef(onDirection);
+  const highlightsRef = useRef(highlights);
+  const directionRef = useRef<"ltr" | "rtl">("ltr");
+  const pushPositionRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     interactionRef.current = onReaderInteraction;
@@ -277,7 +279,22 @@ export function EpubReader({
     onSelectionChangeRef.current = onSelectionChange;
     onReadyRef.current = onReady;
     onErrorRef.current = onError;
-  }, [onPosition, onChapterLabel, onOutline, onSelectionChange, onReady, onError]);
+    onHighlightActivateRef.current = onHighlightActivate;
+    onDirectionRef.current = onDirection;
+  }, [
+    onPosition,
+    onChapterLabel,
+    onOutline,
+    onSelectionChange,
+    onReady,
+    onError,
+    onHighlightActivate,
+    onDirection,
+  ]);
+
+  useEffect(() => {
+    highlightsRef.current = highlights;
+  }, [highlights]);
 
   useEffect(() => {
     spineCountsRef.current = spineCharCounts;
@@ -289,6 +306,25 @@ export function EpubReader({
 
   // Blocks resize while the first display is in flight (epub.js #1384 → blank host)
   const openingRef = useRef(false);
+  // Same meaning after opening: the book is moving by itself, so nothing is saved or turned.
+  const quietRunRef = useRef(0);
+  const spreadRef = useRef(pageLayout);
+
+  /** Move the book without it counting as reading. The newest move decides when it is over. */
+  const moveQuietly = useCallback(async (rendition: Rendition, move: () => Promise<unknown>) => {
+    const run = ++quietRunRef.current;
+    openingRef.current = true;
+    try {
+      await move();
+      await new Promise<void>((resolve) => {
+        setTimeout(resolve, QUIET_MS);
+      });
+    } finally {
+      if (run === quietRunRef.current && renditionRef.current === rendition) {
+        openingRef.current = false;
+      }
+    }
+  }, []);
   const layout = display.layout;
 
   useEffect(() => {
@@ -296,283 +332,334 @@ export function EpubReader({
     if (!host) {
       return;
     }
+    // The shell drops the bytes when it hides or replaces the book.
+    if (!data?.byteLength) {
+      return;
+    }
     let cancelled = false;
+    const listeners = new AbortController();
+    const { signal } = listeners;
     openingRef.current = true;
-    setReady(false);
-    setError(null);
+    quietRunRef.current += 1;
     paintedRef.current = new Map();
     host.replaceChildren();
 
     const resumePosition = liveRef.current ?? initial;
     const resumeCfi = resumePosition?.cfi ?? lastCfiRef.current;
 
-    // openAs binary: ArrayBuffer must stay in-archive (never HTTP for container.xml)
-    const book = ePub(data.slice(0), { openAs: "binary" });
+    const opened = openEpubBook(data);
+    const { book } = opened;
     bookRef.current = book;
     const fonts = readerFontCss(document);
+    const timeout = visibleTimeout(OPEN_TIMEOUT_MS);
+    let flushScroll: (() => void) | null = null;
 
-    void (async () => {
-      try {
-        await book.ready;
-        if (cancelled) {
-          return;
-        }
-
-        const size = await waitForElementSize(host, { cancelled: () => cancelled });
-        if (cancelled) {
-          return;
-        }
-
-        const rendition = book.renderTo(host, {
-          width: size.width,
-          height: size.height,
-          // scrolled-doc is far more reliable than continuous (avoids empty container races)
-          manager: "default",
-          flow: layout === "scroll" ? "scrolled-doc" : "paginated",
-          spread:
-            layout === "pages" && pageLayout === "double" ? "always" : "none",
-          allowScriptedContent: false,
-        });
-        if (cancelled) {
-          try {
-            rendition.destroy();
-          } catch {
-            // ignore
-          }
-          return;
-        }
-        renditionRef.current = rendition;
-
-        const reportPosition = (location: EpubLocation) => {
-          // Opening/restore relocated events must not auto-save — they often fire at
-          // chapter top and would clobber a mid-chapter continue-here (D050).
-          if (openingRef.current) {
-            return;
-          }
-          lastCfiRef.current = location.start.cfi;
-
-          const spineIndex = location.start.index;
-          const chapterLen = chapterLengthAt(spineCountsRef.current, spineIndex);
-          const first = getRenditionContents(rendition)[0];
-          const fromCfi = charOffsetFromContents({
-            contents: first,
-            cfi: location.start.cfi,
-            chapterLen,
-          });
-          const doc = first?.document ?? first?.window?.document ?? null;
-          const mgr = getManagerContainer(rendition);
-          const scroll = readEpubScrollMetrics(
-            host,
-            first?.window,
-            mgr,
-            findScrollableElement(doc),
-          );
-          const charOffset = charOffsetWithinChapter({
-            chapterLen,
-            location: location.start,
-            scroll,
-            atEnd: location.atEnd,
-            fromCfi,
-          });
-          const position: EpubPosition = {
-            spineIndex,
-            charOffset,
-            cfi: location.start.cfi,
-          };
-          liveRef.current = position;
-          onPositionRef.current(position);
-          onChapterLabelRef.current?.(labelAt(tocLabelsRef.current, spineIndex));
-        };
-
-        const pushFromCurrentLocation = () => {
-          const loc = asEpubLocation(rendition.currentLocation());
-          if (loc) {
-            reportPosition(loc);
-          }
-        };
-
-        let scrollTick = false;
-        const onStageScroll = () => {
-          if (openingRef.current) {
-            return;
-          }
-          if (scrollTick) {
-            return;
-          }
-          scrollTick = true;
-          requestAnimationFrame(() => {
-            scrollTick = false;
-            pushFromCurrentLocation();
-          });
-        };
-
-        const bindStageScroll = () => {
-          const container =
-            getManagerContainer(rendition) ?? host.querySelector<HTMLElement>(".epub-container");
-          if (!container || container.dataset.rsScrollBound === "1") {
-            return;
-          }
-          container.dataset.rsScrollBound = "1";
-          container.addEventListener("scroll", onStageScroll, { passive: true });
-        };
-
-        rendition.on("relocated", reportPosition);
-
-        rendition.hooks.content.register((contents: EpubContents) => {
-          if (contents.document && fonts) {
-            const style = contents.document.createElement("style");
-            style.textContent = fonts;
-            contents.document.head.append(style);
-          }
-          paintThemeIntoContents(contents, displayRef.current);
-          bindStageScroll();
-          const win = contents.window;
-          const doc = contents.document ?? win?.document ?? null;
-          if (win) {
-            win.addEventListener("scroll", onStageScroll, { passive: true });
-          }
-          if (win && doc && doc.documentElement.dataset.rsKeyBound !== "1") {
-            doc.documentElement.dataset.rsKeyBound = "1";
-            win.addEventListener("keydown", (event) => {
-              readerKeyRef.current?.(event);
-              handleChapterKey(event, doc);
-            });
-            // The chapter lives in a separate document. Events don't bubble to the shell.
-            const reveal = () => interactionRef.current?.();
-            win.addEventListener("pointermove", reveal, { passive: true });
-            win.addEventListener("pointerdown", reveal, { passive: true });
-            win.addEventListener("wheel", reveal, { passive: true });
-          }
-          if (win && doc && doc.documentElement.dataset.rsSelBound !== "1") {
-            doc.documentElement.dataset.rsSelBound = "1";
-            let selTimer: ReturnType<typeof setTimeout> | null = null;
-            // Touch and keyboard selections never emit epub.js's mouseup "selected".
-            // Replaced chapters get a fresh document, so one listener per doc is enough.
-            doc.addEventListener(
-              "selectionchange",
-              () => {
-                if (selTimer) {
-                  clearTimeout(selTimer);
-                }
-                selTimer = setTimeout(() => {
-                  selTimer = null;
-                  const picked = selectionInContents(contents, host);
-                  if (!picked) {
-                    onSelectionChangeRef.current?.(null);
-                    return;
-                  }
-                  const loc = rendition.currentLocation() as { start?: { index?: number } } | null;
-                  onSelectionChangeRef.current?.({
-                    text: picked.text,
-                    cfiRange: picked.cfiRange,
-                    spineIndex: loc?.start?.index ?? 0,
-                    anchor: picked.anchor,
-                  });
-                }, 140);
-              },
-              { passive: true },
-            );
-          }
-          // A plain click inside the book dismisses the selection toolbar.
-          doc?.addEventListener(
-            "pointerdown",
-            () => {
-              onSelectionChangeRef.current?.(null);
-            },
-            { passive: true },
-          );
-          const inner = findScrollableElement(doc);
-          if (inner && inner.dataset.rsScrollBound !== "1") {
-            inner.dataset.rsScrollBound = "1";
-            inner.addEventListener("scroll", onStageScroll, { passive: true });
-          }
-        });
-
-        applyReaderChrome(rendition, displayRef.current);
-
-        rendition.on("selected", (cfiRange: string, contents: { window?: Window }) => {
-          const picked = selectionInContents(
-            {
-              window: contents.window,
-              cfiFromRange: () => cfiRange,
-            },
-            host,
-          );
-          if (!picked) {
-            return;
-          }
-          const loc = rendition.currentLocation() as { start?: { index?: number } } | null;
-          onSelectionChangeRef.current?.({
-            text: picked.text,
-            cfiRange: picked.cfiRange || cfiRange,
-            spineIndex: loc?.start?.index ?? 0,
-            anchor: picked.anchor,
-          });
-        });
-
-        const nav = await book.loaded.navigation;
-        if (cancelled) {
-          return;
-        }
-        const toc = nav.toc ?? [];
-        tocLabelsRef.current = buildTocLabels(book, toc);
-        spineLabelsRef.current = buildSpineLabels(book, toc);
-        onOutlineRef.current?.(buildOutline(toc), spineLabelsRef.current);
-
-        await restoreEpubPosition({
-          rendition,
-          book,
-          host,
-          initial: resumePosition,
-          resumeCfi,
-          spineCharCounts: spineCountsRef.current,
-          cancelled: () => cancelled,
-        });
-
-        if (cancelled) {
-          return;
-        }
-
-        bindStageScroll();
-
-        if (!cancelled) {
-          openingRef.current = false;
-          setReady(true);
-          onReadyRef.current?.();
-          // First save-eligible report only after restore finished
-          pushFromCurrentLocation();
-          const loc = asEpubLocation(rendition.currentLocation());
-          if (loc) {
-            onChapterLabelRef.current?.(labelAt(tocLabelsRef.current, loc.start.index));
-          }
-        }
-      } catch {
-        openingRef.current = false;
-        if (!cancelled) {
-          setError("Couldn't open this EPUB.");
-          onErrorRef.current?.("Couldn't open this EPUB.");
-        }
-      }
-    })();
-
-    return () => {
+    const release = () => {
       cancelled = true;
+      timeout.stop();
+      listeners.abort();
       openingRef.current = false;
-      const live = renditionRef.current;
-      if (live) {
-        try {
-          live.destroy();
-        } catch {
-          // ignore
-        }
+      pushPositionRef.current = null;
+      if (renditionRef.current) {
+        destroyRendition(renditionRef.current);
       }
-      safeDestroyEpubBook(book);
+      opened.dispose();
       bookRef.current = null;
       renditionRef.current = null;
       paintedRef.current = new Map();
       host.replaceChildren();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+
+    const open = async () => {
+      await opened.ready;
+      if (cancelled) {
+        return;
+      }
+      directionRef.current = opened.direction();
+      onDirectionRef.current?.(directionRef.current);
+
+      const size = await waitForElementSize(host, { cancelled: () => cancelled });
+      if (cancelled) {
+        return;
+      }
+
+      const rendition = book.renderTo(host, {
+        width: size.width,
+        height: size.height,
+        // scrolled-doc is far more reliable than continuous (avoids empty container races)
+        manager: "default",
+        flow: layout === "scroll" ? "scrolled-doc" : "paginated",
+        spread: layout === "pages" && pageLayout === "double" ? "always" : "none",
+        // Book scripts can't run either way; see frameNeedsScriptFlag().
+        allowScriptedContent: frameNeedsScriptFlag(),
+      });
+      renditionRef.current = rendition;
+      spreadRef.current = pageLayout;
+      hardenRendition(rendition, opened);
+
+      const scrollers = new WeakMap<Document, HTMLElement | null>();
+      const innerScroller = (doc: Document | null | undefined) => {
+        if (!doc) {
+          return null;
+        }
+        let found = scrollers.get(doc);
+        if (found === undefined) {
+          found = findScrollableElement(doc);
+          scrollers.set(doc, found);
+        }
+        return found;
+      };
+
+      let lastLabel: string | null = null;
+      let reported = false;
+      const publish = (position: EpubPosition) => {
+        const previous = liveRef.current;
+        liveRef.current = position;
+        lastCfiRef.current = position.cfi ?? null;
+        const label = labelAt(tocLabelsRef.current, position.spineIndex);
+        if (label !== lastLabel) {
+          lastLabel = label;
+          onChapterLabelRef.current?.(label);
+        }
+        if (
+          !reported ||
+          previous?.spineIndex !== position.spineIndex ||
+          previous.charOffset !== position.charOffset ||
+          previous.cfi !== position.cfi
+        ) {
+          reported = true;
+          onPositionRef.current(position);
+        }
+      };
+
+      const reportPosition = (location: EpubLocation) => {
+        // Opening/restore relocated events must not auto-save — they often fire at
+        // chapter top and would clobber a mid-chapter continue-here (D050).
+        if (openingRef.current || cancelled) {
+          return;
+        }
+        const spineIndex = location.start.index;
+        const chapterLen = chapterLengthAt(spineCountsRef.current, spineIndex);
+        const contents =
+          getRenditionContents(rendition).find((item) => item.sectionIndex === spineIndex) ??
+          getRenditionContents(rendition)[0];
+        const charOffset = charOffsetWithinChapter({
+          chapterLen,
+          location: location.start,
+          scroll: readEpubScrollMetrics(
+            host,
+            contents?.window,
+            getManagerContainer(rendition),
+            innerScroller(contents?.document),
+          ),
+          atEnd: location.atEnd,
+          fromCfi: charOffsetFromContents({ contents, cfi: location.start.cfi, chapterLen }),
+        });
+        publish({ spineIndex, charOffset, cfi: location.start.cfi });
+      };
+
+      const pushFromCurrentLocation = () => {
+        const loc = asEpubLocation(rendition.currentLocation());
+        if (loc) {
+          reportPosition(loc);
+        }
+      };
+      pushPositionRef.current = pushFromCurrentLocation;
+
+      let duringScroll: ReturnType<typeof setTimeout> | undefined;
+      let afterScroll: ReturnType<typeof setTimeout> | undefined;
+      const finishScroll = () => {
+        clearTimeout(duringScroll);
+        clearTimeout(afterScroll);
+        duringScroll = undefined;
+        afterScroll = undefined;
+        pushFromCurrentLocation();
+      };
+      const onStageScroll = () => {
+        if (openingRef.current || layout !== "scroll") {
+          return;
+        }
+        clearTimeout(afterScroll);
+        afterScroll = setTimeout(finishScroll, SCROLL_STOP_MS);
+        duringScroll ??= setTimeout(() => {
+          duringScroll = undefined;
+          pushFromCurrentLocation();
+        }, SCROLL_REPORT_MS);
+      };
+      flushScroll = () => {
+        if (afterScroll !== undefined) {
+          finishScroll();
+        }
+      };
+      signal.addEventListener("abort", () => {
+        clearTimeout(duringScroll);
+        clearTimeout(afterScroll);
+      });
+
+      const turn = (step: -1 | 1) => {
+        if (!openingRef.current) {
+          void (step > 0 ? rendition.next() : rendition.prev()).catch(() => {
+            // stays on the current page
+          });
+        }
+      };
+      const swipe = {
+        enabled: () => displayRef.current.layout === "pages",
+        direction: () => directionRef.current,
+        turn,
+        signal,
+      };
+      bindSwipe(host, swipe);
+
+      const activateHighlight = (contents: EpubContents, x: number, y: number) => {
+        const win = contents.window;
+        if (!win) {
+          return;
+        }
+        for (const { id, position } of highlightsRef.current.toReversed()) {
+          if (!paintedRef.current.has(id) || !cfiInSection(position.cfi, contents)) {
+            continue;
+          }
+          let boxes: Array<DOMRect>;
+          try {
+            boxes = Array.from(contents.range?.(position.cfi).getClientRects() ?? []);
+          } catch {
+            continue;
+          }
+          const hit = boxes.find(
+            (box) => x >= box.left && x <= box.right && y >= box.top && y <= box.bottom,
+          );
+          if (hit) {
+            onHighlightActivateRef.current?.(id, toViewport(hit, win));
+            return;
+          }
+        }
+      };
+
+      rendition.on("relocated", reportPosition);
+
+      rendition.on("attached", () => {
+        getManagerContainer(rendition)?.addEventListener("scroll", onStageScroll, {
+          passive: true,
+          signal,
+        });
+      });
+
+      rendition.hooks.content.register((contents: EpubContents) => {
+        const { document: doc, window: win } = contents;
+        if (!doc || !win) {
+          return;
+        }
+        if (fonts) {
+          const style = doc.createElement("style");
+          style.textContent = fonts;
+          doc.head.append(style);
+        }
+        paintThemeIntoContents(contents, displayRef.current);
+        bindChapterInput(doc, win, {
+          signal,
+          onReveal: () => interactionRef.current?.(),
+          onKey: (event) => {
+            readerKeyRef.current?.(event);
+            handleKey(event, doc);
+          },
+          onSelection: (selected) => {
+            onSelectionChangeRef.current?.(selected ? selectionInContents(contents) : null);
+          },
+          onLink: (target) => {
+            void rendition.display(target).catch(() => {
+              // the link leads nowhere
+            });
+          },
+          onTap: (x, y) => activateHighlight(contents, x, y),
+        });
+        bindSwipe(doc, swipe);
+        innerScroller(doc)?.addEventListener("scroll", onStageScroll, { passive: true, signal });
+      });
+
+      applyReaderChrome(rendition, displayRef.current);
+
+      const nav = await book.loaded.navigation;
+      if (cancelled) {
+        return;
+      }
+      const toc = nav.toc ?? [];
+      tocLabelsRef.current = buildTocLabels(book, toc);
+      spineLabelsRef.current = buildSpineLabels(book, toc);
+      onOutlineRef.current?.(buildOutline(toc), spineLabelsRef.current);
+
+      const restoredCfi = await restoreEpubPosition({
+        rendition,
+        book,
+        host,
+        initial: resumePosition,
+        resumeCfi,
+        spineCharCounts: spineCountsRef.current,
+        cancelled: () => cancelled,
+      });
+      if (cancelled) {
+        return;
+      }
+
+      openingRef.current = false;
+      setReady(true);
+      onReadyRef.current?.();
+      // First save-eligible report only after restore finished. The restored passage is the
+      // place: reading it back from the screen would move it a line or a page each time.
+      const restored = restoredCfi && resumePosition ? resumePosition.spineIndex : null;
+      const chapterLen = chapterLengthAt(spineCountsRef.current, restored ?? 0);
+      const fromCfi =
+        restored !== null && restoredCfi
+          ? charOffsetFromContents({
+              contents: getRenditionContents(rendition).find(
+                (item) => item.sectionIndex === restored,
+              ),
+              cfi: restoredCfi,
+              chapterLen,
+            })
+          : null;
+      if (restored !== null && restoredCfi && fromCfi !== null) {
+        const finished = (resumePosition?.charOffset ?? 0) >= chapterLen;
+        publish({
+          spineIndex: restored,
+          charOffset: finished ? chapterLen : fromCfi,
+          cfi: restoredCfi,
+        });
+      } else {
+        pushFromCurrentLocation();
+      }
+    };
+
+    void (async () => {
+      let slow = false;
+      try {
+        await Promise.race([
+          open(),
+          timeout.promise.catch((error_: unknown) => {
+            slow = true;
+            throw error_;
+          }),
+        ]);
+      } catch {
+        if (!cancelled) {
+          const message = slow ? SLOW_ERROR : OPEN_ERROR;
+          release();
+          setFailure({ data, message });
+          onErrorRef.current?.(message);
+        }
+      } finally {
+        timeout.stop();
+      }
+    })();
+
+    return () => {
+      if (!cancelled) {
+        // Leaving within a moment of the last scroll must not lose it.
+        flushScroll?.();
+        release();
+      }
+      setReady(false);
+    };
     // pageLayout updates go through rendition.spread() below — remounting would lose place.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, layout]);
@@ -580,16 +667,21 @@ export function EpubReader({
   // Update facing pages without reopening the book when only the spread preference changes.
   useEffect(() => {
     const rendition = renditionRef.current;
-    const host = hostRef.current;
-    if (!rendition || !host || !ready || layout !== "pages") {
+    if (!rendition || !ready || layout !== "pages") {
       return;
     }
-    rendition.spread(pageLayout === "double" ? "always" : "none");
-    const rect = host.getBoundingClientRect();
-    if (rect.width > 0 && rect.height > 0) {
-      rendition.resize(rect.width, rect.height);
+    if (spreadRef.current === pageLayout) {
+      return;
     }
-  }, [pageLayout, layout, ready]);
+    spreadRef.current = pageLayout;
+    const cfi = liveRef.current?.cfi;
+    void moveQuietly(rendition, async () => {
+      rendition.spread(pageLayout === "double" ? "always" : "none");
+      await rendition.display(cfi);
+    }).catch(() => {
+      // keep whatever is on screen
+    });
+  }, [pageLayout, layout, ready, moveQuietly]);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -608,7 +700,7 @@ export function EpubReader({
   const previousDisplayRef = useRef(display);
   useEffect(() => {
     const rendition = renditionRef.current;
-    if (!ready || !rendition || openingRef.current) {
+    if (!ready || !rendition) {
       return;
     }
     const previous = previousDisplayRef.current;
@@ -620,38 +712,24 @@ export function EpubReader({
       previous.fontFace !== display.fontFace ||
       previous.align !== display.align ||
       previous.letterSpacing !== display.letterSpacing;
-    const position = liveRef.current;
-    if (reflow) {
-      openingRef.current = true;
-    }
+    const cfi = liveRef.current?.cfi;
     applyReaderChrome(rendition, display);
-    if (!reflow || !position?.cfi) {
-      openingRef.current = false;
+    if (!reflow || !cfi) {
       return;
     }
-    let cancelled = false;
+    openingRef.current = true;
     const timer = setTimeout(() => {
-      void rendition
-        .display(position.cfi)
-        .catch(() => {
-          // Keep the mounted passage if a publisher CFI cannot be restored.
-        })
-        .finally(() => {
-          if (!cancelled && renditionRef.current === rendition) {
-            liveRef.current = position;
-            lastCfiRef.current = position.cfi ?? null;
-            openingRef.current = false;
-          }
-        });
+      void moveQuietly(rendition, () => rendition.display(cfi)).catch(() => {
+        // Keep the mounted passage if a publisher CFI cannot be restored.
+      });
     }, 120);
     return () => {
-      cancelled = true;
       clearTimeout(timer);
       if (renditionRef.current === rendition) {
         openingRef.current = false;
       }
     };
-  }, [display, ready]);
+  }, [display, ready, moveQuietly]);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -673,6 +751,7 @@ export function EpubReader({
     let lastHeight = host.clientHeight;
     const resize = () => {
       if (openingRef.current) {
+        scheduleResize(); // still settling: look again shortly
         return;
       }
       const rendition = renditionRef.current;
@@ -686,33 +765,20 @@ export function EpubReader({
       }
       lastWidth = w;
       lastHeight = h;
-      const position = liveRef.current;
-      openingRef.current = true;
-      try {
+      const cfi = liveRef.current?.cfi;
+      void moveQuietly(rendition, async () => {
         rendition.resize(w, h);
-        void rendition
-          .display(position?.cfi ?? undefined)
-          .catch(() => recoverIfBlank(rendition))
-          .finally(() => {
-            if (renditionRef.current !== rendition) {
-              return;
-            }
-            liveRef.current = position;
-            lastCfiRef.current = position?.cfi ?? null;
-            openingRef.current = false;
-          });
-      } catch {
-        openingRef.current = false;
-      }
+        await rendition.display(cfi);
+      }).catch(() => recoverIfBlank(rendition));
     };
 
     let debounceTimer: ReturnType<typeof setTimeout> | null = null;
-    const scheduleResize = () => {
+    function scheduleResize() {
       if (debounceTimer) {
         clearTimeout(debounceTimer);
       }
       debounceTimer = setTimeout(resize, 80);
-    };
+    }
 
     // Delay first resize until after the paint that set ready — never during open
     const boot = setTimeout(resize, 100);
@@ -727,7 +793,7 @@ export function EpubReader({
       ro.disconnect();
       window.removeEventListener("resize", scheduleResize);
     };
-  }, [ready, layout]);
+  }, [ready, layout, moveQuietly]);
 
   // External jumps (bookmarks, notes, search, other device) each carry a fresh token.
   const appliedJumpRef = useRef<number | null>(null);
@@ -746,13 +812,14 @@ export function EpubReader({
     }
     void (async () => {
       try {
-        if (jumpTo.position.cfi) {
-          await rendition.display(jumpTo.position.cfi);
+        const host = hostRef.current;
+        if (jumpTo.position.cfi || !host) {
+          const item = book.spine.get(jumpTo.position.spineIndex);
+          await rendition.display(jumpTo.position.cfi ?? item?.href ?? undefined);
         } else {
-          // No cfi (e.g. a paper log converted from %): open the chapter, then scroll to charOffset.
-          const host = hostRef.current;
-          if (host) {
-            await restoreEpubPosition({
+          // No cfi (e.g. a paper log converted from %): find the character in the chapter.
+          await moveQuietly(rendition, () =>
+            restoreEpubPosition({
               rendition,
               book,
               host,
@@ -760,17 +827,15 @@ export function EpubReader({
               resumeCfi: null,
               spineCharCounts: spineCountsRef.current,
               cancelled: () => renditionRef.current !== rendition,
-            });
-          } else {
-            const item = book.spine.get(jumpTo.position.spineIndex);
-            await rendition.display(item?.href ?? undefined);
-          }
+            }),
+          );
+          pushPositionRef.current?.();
         }
       } catch {
         // ignore
       }
     })();
-  }, [jumpTo, ready]);
+  }, [jumpTo, ready, moveQuietly]);
 
   useEffect(() => {
     const rendition = renditionRef.current;
@@ -821,15 +886,12 @@ export function EpubReader({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (shouldIgnoreReaderKey(e)) {
-        return;
-      }
       // Focus is on the chrome (not inside the book iframe) — still turn/scroll.
-      handleChromeKey(e);
+      handleKey(e, getRenditionContents(renditionRef.current)[0]?.document ?? null);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-    // handleChromeKey reads live state through refs, so it never needs rebinding.
+    // handleKey reads live state through refs, so it never needs rebinding.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -854,48 +916,25 @@ export function EpubReader({
     return true;
   }
 
-  function handleChromeKey(e: KeyboardEvent) {
-    if (!renditionRef.current || openingRef.current) {
-      return;
-    }
-    const direction = pageTurnFor(e.key);
-    if (displayRef.current.layout === "pages") {
-      if (direction === 0) {
-        return;
-      }
-      e.preventDefault();
-      if (direction > 0) {
-        void renditionRef.current?.next();
-      } else {
-        void renditionRef.current?.prev();
-      }
-      return;
-    }
-    scrollReader(e, getRenditionContents(renditionRef.current)[0]?.document ?? null);
-  }
-
   /**
-   * Keys pressed inside the book iframe never reach our window listener, so each
-   * chapter document gets its own handler (pages → turn, scroll → scroll).
+   * Keys pressed inside a chapter never reach our window listener, so chapters call this too
+   * (pages → turn, scroll → scroll).
    */
-  function handleChapterKey(e: KeyboardEvent, doc: Document | null) {
-    if (shouldIgnoreReaderKey(e) || openingRef.current) {
+  function handleKey(e: KeyboardEvent, doc: Document | null) {
+    const rendition = renditionRef.current;
+    if (!rendition || openingRef.current || shouldIgnoreReaderKey(e)) {
       return;
     }
-    const direction = pageTurnFor(e.key);
-    if (displayRef.current.layout === "pages") {
-      if (direction === 0) {
-        return;
-      }
-      e.preventDefault();
-      if (direction > 0) {
-        void renditionRef.current?.next();
-      } else {
-        void renditionRef.current?.prev();
-      }
+    if (displayRef.current.layout !== "pages") {
+      scrollReader(e, doc);
       return;
     }
-    scrollReader(e, doc);
+    const step = pageTurnFor(e.key, directionRef.current);
+    if (step === 0) {
+      return;
+    }
+    e.preventDefault();
+    void (step > 0 ? rendition.next() : rendition.prev());
   }
 
   // Search walks the book's spine; chapters stay cached so the visible view is never torn down.
@@ -1032,6 +1071,12 @@ export function EpubReader({
       aria-busy={!ready}
     />
   );
+}
+
+/** `epubcfi(/6/4!/…)` names the chapter by its even step after the slash. */
+function cfiInSection(cfi: string, contents: EpubContents): boolean {
+  const step = /^epubcfi\(\/\d+\/(\d+)/.exec(cfi)?.[1];
+  return step !== undefined && Number(step) / 2 - 1 === contents.sectionIndex;
 }
 
 type EpubSpineSection = {

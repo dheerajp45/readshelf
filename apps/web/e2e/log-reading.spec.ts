@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import type { BrowserContext, Page } from "@playwright/test";
 import type { Book } from "../src/lib/api";
-import { mockReader } from "./reader-fixtures";
+import { APP_URL, mockReader } from "./reader-fixtures";
 
 // Paper / outside-the-app reading log (D007, D021, D091, D109). Only the API boundary is mocked.
 
@@ -88,7 +88,7 @@ async function mockLibrary(context: BrowserContext) {
     {
       name: "better-auth.session_token",
       value: "log-test-session",
-      url: "http://localhost:3000/",
+      url: `${APP_URL}/`,
       httpOnly: true,
       sameSite: "Lax",
     },
@@ -555,4 +555,73 @@ test("The chooser logs a finished session and opens upload", async ({ page, cont
   await expect(page.getByRole("dialog", { name: /Upload/ })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(picker).toBeVisible();
+});
+
+test("A long title never pushes Save log out of reach at 320px with 200% text", async ({
+  page,
+  context,
+}) => {
+  const { state } = await mockReaderLog(context, "pdf");
+  state.preferences = { pdf: { mode: "pages", fit: "page" } };
+  await context.route("**/api/v1/books/reader-test", (route) =>
+    route.fulfill({
+      contentType: "application/json",
+      body: JSON.stringify({
+        book: {
+          id: "reader-test",
+          title: `${"An unusually long title about reading ".repeat(5)}${"unbroken".repeat(20)}`,
+          author: "Test",
+          format: "pdf",
+          totalPages: 3,
+          totalChars: null,
+          byteSize: 1000,
+        },
+      }),
+    }),
+  );
+  await page.setViewportSize({ width: 320, height: 600 });
+  await page.goto("/read/reader-test");
+  await expect(page.locator('.pdf-page[data-page="2"] canvas')).toHaveCount(1, { timeout: 30_000 });
+  await page.getByRole("button", { name: "Open reader tools" }).click();
+  await page.getByRole("menuitem", { name: "Log reading" }).click();
+  const dialog = logDialog(page);
+  await expect(dialog).toBeVisible();
+  await dialog.evaluate((root) => {
+    const elements = [...root.querySelectorAll<HTMLElement>("*")];
+    const sizes = elements.map((element) => Number.parseFloat(getComputedStyle(element).fontSize));
+    elements.forEach((element, index) => {
+      element.style.fontSize = `${sizes[index]! * 2}px`;
+    });
+  });
+  const box = (await dialog.boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(320);
+  expect(await dialog.evaluate((root) => root.scrollWidth <= root.clientWidth)).toBe(true);
+  for (const button of await dialog.getByRole("button").all()) {
+    await button.scrollIntoViewIfNeeded();
+    const place = (await button.boundingBox())!;
+    expect(place.x).toBeGreaterThanOrEqual(box.x);
+    expect(place.x + place.width).toBeLessThanOrEqual(box.x + box.width);
+  }
+  await dialog.getByRole("button", { name: "Save log" }).click({ trial: true });
+});
+
+test("Trying a failed log again reuses its key", async ({ page, context }) => {
+  await mockLibrary(context);
+  const keys: Array<string | undefined> = [];
+  await context.route(/\/offline-log$/, (route) => {
+    keys.push(route.request().headers()["idempotency-key"]);
+    return keys.length === 1 ? route.abort() : route.fallback();
+  });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/library");
+  await page.getByRole("button", { name: "Options for The Timeless Way of Building" }).click();
+  await page.getByRole("menuitem", { name: "Log reading" }).click();
+  const save = logDialog(page).getByRole("button", { name: "Save log" });
+  await save.click();
+  await expect(page.getByText("Can't reach the server.")).toBeVisible();
+  await save.click();
+  await expect(logDialog(page)).toBeHidden();
+  expect(keys).toHaveLength(2);
+  expect(keys[1]).toBe(keys[0]);
 });

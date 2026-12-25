@@ -67,3 +67,10 @@
   margin: 0;
   appearance: none;
 }
+
+/* The slider keeps its look but can be grabbed anywhere in a 44px strip on phones. */
+@media (max-width: 767px) {
+  .offline-range {
+    height: 44px;
+  }
+}

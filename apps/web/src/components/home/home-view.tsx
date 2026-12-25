@@ -1,8 +1,6 @@
 "use client";
 
-import { useCallback, useEffect } from "react";
 import Link from "next/link";
-import { useQueryClient } from "@tanstack/react-query";
 import {
   AlertCircle,
   ArrowRight,
@@ -35,13 +33,12 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError } from "@/lib/api";
 import type { Book } from "@/lib/api";
 import {
-  activitySummaryKey,
   useActivitySummary,
   useInitializeAccountTimezone,
 } from "@/lib/activity-queries";
 import type { ActivitySummary } from "@/lib/activity-queries";
 import { formatReadingMinutes } from "@/lib/format-reading-time";
-import { queryKeys, useBooks } from "@/lib/queries";
+import { useBooks } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 import "./home.css";
 
@@ -505,21 +502,9 @@ function WeekSection({
 /* ------------------------------------------------------------------ */
 
 export function HomeView() {
-  const queryClient = useQueryClient();
   const summary = useActivitySummary();
   const books = useBooks();
   useInitializeAccountTimezone();
-
-  const refresh = useCallback(() => {
-    void queryClient.invalidateQueries({ queryKey: activitySummaryKey });
-    void queryClient.invalidateQueries({ queryKey: queryKeys.books });
-  }, [queryClient]);
-
-  useEffect(() => {
-    const onFocus = () => refresh();
-    window.addEventListener("focus", onFocus);
-    return () => window.removeEventListener("focus", onFocus);
-  }, [refresh]);
 
   const noBooks = books.isSuccess && books.data.length === 0;
 

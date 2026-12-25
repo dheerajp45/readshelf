@@ -106,6 +106,8 @@ describe("thumbnail geometry", () => {
     expect(thumbnailScale(612, 1)).toBeCloseTo(THUMB_RENDER_WIDTH / 612);
     expect(thumbnailScale(612, 3)).toBeCloseTo((THUMB_RENDER_WIDTH * 2) / 612);
     expect(thumbnailScale(612, 0)).toBeCloseTo(THUMB_RENDER_WIDTH / 612);
+    // A very tall strip is limited by height: 240 px for a 120 px wide tile.
+    expect(thumbnailScale(100, 1, 20_000) * 20_000).toBeCloseTo(THUMB_RENDER_WIDTH * 2);
   });
 
   it("moves grid focus by column and row", () => {

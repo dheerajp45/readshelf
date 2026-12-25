@@ -15,10 +15,22 @@ import { getSessionCookie } from "better-auth/cookies";
  */
 export function proxy(request: NextRequest) {
   if (request.nextUrl.pathname.startsWith("/api/")) {
-    if (process.env.VERCEL === "1") {return NextResponse.next();}
+    const onVercel = process.env.VERCEL === "1";
     const headers = new Headers(request.headers);
-    headers.delete("x-forwarded-for");
-    headers.delete("x-real-ip");
+    // Only this proxy may vouch for a visitor's address (D119).
+    headers.delete("x-readshelf-proxy-secret");
+    headers.delete("x-readshelf-client-ip");
+    if (!onVercel) {
+      headers.delete("x-forwarded-for");
+      headers.delete("x-real-ip");
+    }
+    const secret = process.env.PROXY_SHARED_SECRET;
+    if (secret) {
+      headers.set("x-readshelf-proxy-secret", secret);
+      // Vercel sets this one from the real connection; clients can't.
+      const ip = onVercel ? request.headers.get("x-vercel-forwarded-for") : null;
+      if (ip) {headers.set("x-readshelf-client-ip", ip.split(",")[0]!.trim());}
+    }
     return NextResponse.next({ request: { headers } });
   }
 

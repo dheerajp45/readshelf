@@ -1,15 +1,12 @@
-/* Readshelf PWA shell (D054).
- * Installable service worker only — does not cache PDF/EPUB or API payloads.
+/* Readshelf install worker (D054).
+ * It has no "fetch" listener on purpose: requests go straight to the network, and nothing is cached.
+ * Older versions passed every request through the worker. skipWaiting + claim makes this one take
+ * over from them right away, including in tabs that are already open.
  */
-self.addEventListener("install", (event) => {
-  event.waitUntil(self.skipWaiting());
+self.addEventListener("install", () => {
+  self.skipWaiting();
 });
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(self.clients.claim());
-});
-
-/* Network-only: never put book files or API responses in the Cache Storage API. */
-self.addEventListener("fetch", (event) => {
-  event.respondWith(fetch(event.request));
 });

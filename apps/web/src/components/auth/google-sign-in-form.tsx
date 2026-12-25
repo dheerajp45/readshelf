@@ -2,7 +2,7 @@
 
 import { useId, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { CircleAlert, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -24,8 +24,10 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
+import { useWaitedLong } from "@/hooks/use-waited-long";
 import { authClient, authErrorMessage } from "@/lib/auth-client";
 import { safeAuthNext } from "@/lib/auth-navigation";
+import { CONTACT_EMAIL } from "@/lib/contact";
 
 const MOBILE_QUERY = "(max-width: 767px)";
 
@@ -47,15 +49,13 @@ const inlineLinkClass =
   "rounded-r5-sm text-r5-accent underline decoration-r5-accent/40 underline-offset-4 transition-colors duration-150 hover:decoration-r5-accent focus-visible:shadow-[0_0_0_3px_var(--color-r5-focus)] focus-visible:outline-none";
 
 const footerLinkClass =
-  "inline-flex min-h-11 items-center rounded-r5-sm underline decoration-r5-border-strong underline-offset-4 transition-colors duration-150 hover:text-r5-fg hover:decoration-r5-fg focus-visible:shadow-[0_0_0_3px_var(--color-r5-focus)] focus-visible:outline-none";
+  "inline-flex min-h-11 min-w-11 items-center rounded-r5-sm underline decoration-r5-border-strong underline-offset-4 transition-colors duration-150 hover:text-r5-fg hover:decoration-r5-fg focus-visible:shadow-[0_0_0_3px_var(--color-r5-focus)] focus-visible:outline-none";
 
 /**
- * Sign-in / sign-up for email+password and Google (D106 / D109).
- * Email signup keeps the page terms checkbox. Google signup opens a consent
- * dialog (bottom sheet on mobile) when the page checkbox is unchecked (D109).
+ * New accounts are Google only. Existing accounts can also sign in with email and password.
+ * Signup opens a consent dialog (bottom sheet on mobile) when the terms box is unchecked (D109).
  */
 export function GoogleSignInForm({ createAccount = false }: { createAccount?: boolean }) {
-  const router = useRouter();
   const params = useSearchParams();
   const next = safeAuthNext(params.get("next"));
   const isMobile = useSyncExternalStore(
@@ -69,23 +69,18 @@ export function GoogleSignInForm({ createAccount = false }: { createAccount?: bo
   const [agreed, setAgreed] = useState(false);
   const [consentOpen, setConsentOpen] = useState(false);
   const [dialogAgreed, setDialogAgreed] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const slow = useWaitedLong(pending !== null);
   const dialogCheckboxId = useId();
   const route = createAccount ? "/sign-up" : "/sign-in";
   const otherRoute = createAccount ? "/sign-in" : "/sign-up";
   const callbackError = params.get("error");
   const visibleError = error ?? (callbackError ? authErrorMessage({ code: callbackError }) : null);
   const visibleErrorSource = error ? errorSource : callbackError ? "google" : null;
-  const emailBlocked = pending !== null || (createAccount && !agreed);
-  const googleBlocked = pending !== null;
 
   async function onEmailSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending) {
-      return;
-    }
-    if (createAccount && !agreed) {
-      setError("Please agree to the terms to create an account.");
-      setErrorSource("email");
       return;
     }
     const form = new FormData(event.currentTarget);
@@ -93,44 +88,19 @@ export function GoogleSignInForm({ createAccount = false }: { createAccount?: bo
       .trim()
       .toLowerCase();
     const password = String(form.get("password") ?? "");
-    const name = String(form.get("name") ?? "").trim();
     setPending("email");
     setError(null);
     setErrorSource(null);
     try {
-      if (createAccount) {
-        const result = await authClient.signUp.email(
-          {
-            email,
-            password,
-            name: name || email.split("@")[0] || "Reader",
-            callbackURL: next,
-          },
-          {
-            headers: { "x-terms-accepted": "true" },
-          },
-        );
-        if (result.error) {
-          setError(authErrorMessage(result.error));
-          setErrorSource("email");
-          setPending(null);
-          return;
-        }
-      } else {
-        const result = await authClient.signIn.email({
-          email,
-          password,
-          callbackURL: next,
-        });
-        if (result.error) {
-          setError(authErrorMessage(result.error));
-          setErrorSource("email");
-          setPending(null);
-          return;
-        }
+      const result = await authClient.signIn.email({ email, password });
+      if (result.error) {
+        setError(authErrorMessage(result.error));
+        setErrorSource("email");
+        setPending(null);
+        return;
       }
-      router.replace(next);
-      router.refresh();
+      // A full page load starts clean, with nothing left from an earlier session.
+      window.location.replace(next);
     } catch {
       setError("Couldn't reach sign-in. Check your connection and try again.");
       setErrorSource("email");
@@ -209,15 +179,7 @@ export function GoogleSignInForm({ createAccount = false }: { createAccount?: bo
         htmlFor={dialogCheckboxId}
         className="text-r5-fg block cursor-pointer text-[14px] leading-[1.55] font-normal"
       >
-        I&apos;ll only upload files I have the right to store. I agree to the{" "}
-        <Link href="/terms" target="_blank" className={inlineLinkClass}>
-          terms
-        </Link>{" "}
-        and have read the{" "}
-        <Link href="/privacy" target="_blank" className={inlineLinkClass}>
-          privacy notice
-        </Link>
-        .
+        <ConsentText />
       </Label>
     </div>
   );
@@ -231,76 +193,9 @@ export function GoogleSignInForm({ createAccount = false }: { createAccount?: bo
         {createAccount ? "A home for your books and notes." : "Pick up where you left off."}
       </p>
 
-      <form
-        onSubmit={onEmailSubmit}
-        className={
-          createAccount
-            ? "roomy:mt-6 roomy:gap-3.5 mt-4 grid gap-2.5"
-            : "roomy:mt-6 roomy:gap-4 mt-4 grid gap-3"
-        }
-      >
+      <form onSubmit={onGoogleSubmit} className="roomy:mt-6 mt-4 grid gap-3.5">
         {createAccount ? (
-          <div className="roomy:gap-1.5 grid gap-1">
-            <Label htmlFor="auth-name" className="text-r5-fg text-[13px] font-medium">
-              Name
-            </Label>
-            <Input
-              id="auth-name"
-              name="name"
-              type="text"
-              autoComplete="name"
-              maxLength={80}
-              inputSize="lg"
-              className="roomy:h-11 md:h-10"
-              disabled={pending !== null}
-            />
-          </div>
-        ) : null}
-
-        <div className="roomy:gap-1.5 grid gap-1">
-          <Label htmlFor="auth-email" className="text-r5-fg text-[13px] font-medium">
-            Email
-          </Label>
-          <Input
-            id="auth-email"
-            name="email"
-            type="email"
-            autoComplete="email"
-            required
-            inputSize="lg"
-            className="roomy:h-11 md:h-10"
-            disabled={pending !== null}
-          />
-        </div>
-
-        <div className="roomy:gap-1.5 grid gap-1">
-          <div className="flex items-baseline justify-between gap-3">
-            <Label htmlFor="auth-password" className="text-r5-fg text-[13px] font-medium">
-              Password
-            </Label>
-            {createAccount ? (
-              <p id="auth-password-hint" className="text-r5-fg-muted text-[13px] leading-none">
-                At least 8 characters
-              </p>
-            ) : null}
-          </div>
-          <Input
-            id="auth-password"
-            name="password"
-            type="password"
-            autoComplete={createAccount ? "new-password" : "current-password"}
-            required
-            minLength={8}
-            maxLength={128}
-            inputSize="lg"
-            className="roomy:h-11 md:h-10"
-            aria-describedby={createAccount ? "auth-password-hint" : undefined}
-            disabled={pending !== null}
-          />
-        </div>
-
-        {createAccount ? (
-          <div className="flex items-start gap-3 pt-0.5">
+          <div className="flex items-start gap-3">
             <Checkbox
               id="terms"
               checked={agreed}
@@ -316,101 +211,164 @@ export function GoogleSignInForm({ createAccount = false }: { createAccount?: bo
             />
             <Label
               htmlFor="terms"
-              className="text-r5-fg roomy:text-[14px] roomy:leading-[1.55] block cursor-pointer text-[13px] leading-[1.45] font-normal"
+              className="text-r5-fg block cursor-pointer text-[14px] leading-[1.55] font-normal"
             >
-              I&apos;ll only upload files I have the right to store. I agree to the{" "}
-              <Link href="/terms" target="_blank" className={inlineLinkClass}>
-                terms
-              </Link>{" "}
-              and have read the{" "}
-              <Link href="/privacy" target="_blank" className={inlineLinkClass}>
-                privacy notice
-              </Link>
-              .
+              <ConsentText />
             </Label>
           </div>
         ) : null}
 
         <Button
           type="submit"
-          variant="primary"
-          size="lg"
-          className="roomy:h-11 mt-1 w-full md:h-10"
-          disabled={emailBlocked}
-          aria-busy={pending === "email" || undefined}
-        >
-          {pending === "email" ? (
-            <Loader2 className="size-4 animate-spin" strokeWidth={1.75} aria-hidden="true" />
-          ) : null}
-          <span aria-live="polite">
-            {pending === "email"
-              ? createAccount
-                ? "Creating account…"
-                : "Signing in…"
-              : createAccount
-                ? "Create account"
-                : "Sign in"}
-          </span>
-        </Button>
-
-        {visibleError && visibleErrorSource === "email" ? (
-          <AuthErrorBanner message={visibleError} />
-        ) : null}
-      </form>
-
-      <div
-        className="roomy:my-5 text-r5-fg-muted my-2.5 flex items-center gap-3 text-[13px]"
-        aria-hidden="true"
-      >
-        <span className="bg-r5-border h-px flex-1" />
-        <span>or</span>
-        <span className="bg-r5-border h-px flex-1" />
-      </div>
-
-      <form onSubmit={onGoogleSubmit} className="grid gap-3">
-        <Button
-          type="submit"
-          variant="outline"
+          variant={createAccount ? "primary" : "outline"}
           size="lg"
           className="roomy:h-11 w-full md:h-10"
-          disabled={googleBlocked}
+          disabled={pending !== null}
           aria-busy={pending === "google" || undefined}
         >
           {pending === "google" ? (
             <Loader2 className="size-4 animate-spin" strokeWidth={1.75} aria-hidden="true" />
+          ) : createAccount ? (
+            <span className="bg-r5-surface inline-flex size-6 items-center justify-center rounded-full">
+              <GoogleMark />
+            </span>
           ) : (
             <GoogleMark />
           )}
-          <span role={pending === "google" ? "status" : undefined} aria-live="polite">
+          <span aria-live="polite">
             {pending === "google" ? "Opening Google…" : "Continue with Google"}
           </span>
         </Button>
 
+        {slow && pending === "google" ? <WakingLine /> : null}
         {visibleError && visibleErrorSource === "google" ? (
           <AuthErrorBanner message={visibleError} />
         ) : null}
       </form>
+
+      {createAccount ? (
+        <p className="text-r5-fg-muted mt-4 text-[13px] leading-[1.55]">
+          New accounts use Google. Readshelf never sees your Google password.
+        </p>
+      ) : (
+        <>
+          <div className="roomy:my-5 text-r5-fg-muted my-2.5 flex items-center gap-3 text-[13px]">
+            <span aria-hidden="true" className="bg-r5-border h-px flex-1" />
+            <span>or use your password</span>
+            <span aria-hidden="true" className="bg-r5-border h-px flex-1" />
+          </div>
+
+          <form onSubmit={onEmailSubmit} className="roomy:gap-4 grid gap-3">
+            <div className="roomy:gap-1.5 grid gap-1">
+              <Label htmlFor="auth-email" className="text-r5-fg text-[13px] font-medium">
+                Email
+              </Label>
+              <Input
+                id="auth-email"
+                name="email"
+                type="email"
+                autoComplete="email"
+                required
+                inputSize="lg"
+                className="roomy:h-11 md:h-10"
+                disabled={pending !== null}
+              />
+            </div>
+
+            <div className="roomy:gap-1.5 grid gap-1">
+              <div className="flex items-center justify-between gap-3">
+                <Label htmlFor="auth-password" className="text-r5-fg text-[13px] font-medium">
+                  Password
+                </Label>
+                {/* The invisible edge makes a 44px touch target without a taller row. */}
+                <button
+                  type="button"
+                  aria-expanded={helpOpen}
+                  aria-controls="auth-password-help"
+                  onClick={() => setHelpOpen((open) => !open)}
+                  className={`relative text-[13px] leading-5 after:absolute after:-inset-x-2 after:-top-4 after:-bottom-2 ${inlineLinkClass}`}
+                >
+                  Forgot password?
+                </button>
+              </div>
+              <Input
+                id="auth-password"
+                name="password"
+                type="password"
+                autoComplete="current-password"
+                required
+                minLength={8}
+                maxLength={128}
+                inputSize="lg"
+                className="roomy:h-11 md:h-10"
+                disabled={pending !== null}
+              />
+              <p
+                id="auth-password-help"
+                hidden={!helpOpen}
+                className="text-r5-fg-muted mt-1 text-[13px] leading-[1.55]"
+              >
+                If you connected Google, choose Continue with Google above. There is no password
+                reset email yet. For other help,{" "}
+                {CONTACT_EMAIL ? (
+                  <>
+                    write to{" "}
+                    <a href={`mailto:${CONTACT_EMAIL}`} className={`break-all ${inlineLinkClass}`}>
+                      {CONTACT_EMAIL}
+                    </a>
+                  </>
+                ) : (
+                  <>
+                    see the contact on the{" "}
+                    <Link href="/report#how-to-contact-us" className={inlineLinkClass}>
+                      Report page
+                    </Link>
+                  </>
+                )}
+                .
+              </p>
+            </div>
+
+            <Button
+              type="submit"
+              variant="primary"
+              size="lg"
+              className="roomy:h-11 mt-1 w-full md:h-10"
+              disabled={pending !== null}
+              aria-busy={pending === "email" || undefined}
+            >
+              {pending === "email" ? (
+                <Loader2 className="size-4 animate-spin" strokeWidth={1.75} aria-hidden="true" />
+              ) : null}
+              <span aria-live="polite">{pending === "email" ? "Signing in…" : "Sign in"}</span>
+            </Button>
+
+            {slow && pending === "email" ? <WakingLine /> : null}
+            {visibleError && visibleErrorSource === "email" ? (
+              <AuthErrorBanner message={visibleError} />
+            ) : null}
+          </form>
+        </>
+      )}
 
       <div className="roomy:mt-6 roomy:border-t roomy:border-r5-border roomy:pt-5 mt-2 flex flex-wrap items-center justify-between gap-x-4 md:mt-4 md:gap-y-1.5">
         <p className="text-r5-fg-muted text-[14px]">
           {createAccount ? "Already have an account? " : "New here? "}
           <Link
             href={`${otherRoute}?next=${encodeURIComponent(next)}`}
-            className="rounded-r5-sm text-r5-accent inline-flex min-h-11 items-center font-medium underline-offset-4 hover:underline focus-visible:shadow-[0_0_0_3px_var(--color-r5-focus)] focus-visible:outline-none md:min-h-0"
+            className="rounded-r5-sm text-r5-accent inline-flex min-h-11 min-w-11 items-center font-medium underline-offset-4 hover:underline focus-visible:shadow-[0_0_0_3px_var(--color-r5-focus)] focus-visible:outline-none md:min-h-0"
           >
             {createAccount ? "Sign in" : "Create an account"}
           </Link>
         </p>
 
-        <div className={createAccount ? "max-md:hidden" : undefined}>
-          <div className="text-r5-fg-muted flex items-center gap-5 text-[13px]">
-            <Link href="/terms" className={footerLinkClass}>
-              Terms
-            </Link>
-            <Link href="/privacy" className={footerLinkClass}>
-              Privacy
-            </Link>
-          </div>
+        <div className="text-r5-fg-muted flex items-center gap-5 text-[13px]">
+          <Link href="/terms" className={footerLinkClass}>
+            Terms
+          </Link>
+          <Link href="/privacy" className={footerLinkClass}>
+            Privacy
+          </Link>
         </div>
       </div>
 
@@ -538,6 +496,31 @@ export function GoogleSignInForm({ createAccount = false }: { createAccount?: bo
         </Dialog>
       )}
     </div>
+  );
+}
+
+/** The words people agree to, on the page and in the dialog. */
+function ConsentText() {
+  return (
+    <>
+      I&apos;ll only upload files I have the right to store. I agree to the{" "}
+      <Link href="/terms" target="_blank" className={inlineLinkClass}>
+        terms
+      </Link>{" "}
+      and have read the{" "}
+      <Link href="/privacy" target="_blank" className={inlineLinkClass}>
+        privacy notice
+      </Link>
+      .
+    </>
+  );
+}
+
+function WakingLine() {
+  return (
+    <p role="status" className="text-r5-fg-muted text-[13px] leading-[1.45]">
+      The server is waking up. This can take up to a minute.
+    </p>
   );
 }
 

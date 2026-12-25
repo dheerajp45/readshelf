@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import { mockReader } from "./reader-fixtures";
 
 test("PDF scroll tracks and saves pages taller than the viewport at high zoom", async ({
@@ -491,4 +492,238 @@ test("EPUB renders two visible columns and restores the spread after narrowing",
   await page.setViewportSize({ width: 1440, height: 900 });
   await expect(spread).toHaveAttribute("aria-pressed", "true");
   await expect.poll(columns).toBe(2);
+});
+
+const pdfPages = { pdf: { mode: "pages", fit: "page" } };
+const openPdfPage = (page: Page, number: number) =>
+  expect(page.locator(`.pdf-page[data-page="${number}"] canvas`)).toHaveCount(1, {
+    timeout: 30_000,
+  });
+
+test("Leaving inside the save delay keeps the place, and the book opens again", async ({
+  page,
+  context,
+}) => {
+  const state = await mockReader(context, "pdf");
+  state.preferences = pdfPages;
+  await page.goto("/read/reader-test");
+  await openPdfPage(page, 2);
+  await page.getByRole("button", { name: "Next page", exact: true }).click();
+  await expect(page.locator(".reader-footer-place")).toContainText("Page 3 / 3");
+  await page.getByRole("link", { name: "Back to Library" }).click();
+  await expect.poll(() => state.progress.currentPosition).toEqual({ page: 3 });
+  await expect(page).toHaveURL(/\/library/, { timeout: 30_000 });
+  // Next keeps the closed reader in the document; it must have let go of the book.
+  await expect(page.locator(".pdf-page")).toHaveCount(0);
+  await page.goBack();
+  await openPdfPage(page, 3);
+});
+
+test("An unsaved place survives a reload while saving is down", async ({ page, context }) => {
+  const state = await mockReader(context, "pdf");
+  state.preferences = pdfPages;
+  state.failProgress = true;
+  await page.goto("/read/reader-test");
+  await openPdfPage(page, 2);
+  await page.getByRole("button", { name: "Next page", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Try again", exact: true })).toBeVisible({
+    timeout: 10_000,
+  });
+  state.failProgress = false;
+  await page.reload();
+  await openPdfPage(page, 3);
+  await expect.poll(() => state.progress.currentPosition).toEqual({ page: 3 });
+});
+
+test("Signed out while reading: sign-in link and kept note", async ({ page, context }) => {
+  const state = await mockReader(context, "pdf");
+  state.preferences = pdfPages;
+  await page.goto("/read/reader-test");
+  await openPdfPage(page, 2);
+  await page.getByRole("button", { name: "More reading actions" }).click();
+  await page.getByRole("menuitem", { name: "Add note here" }).click();
+  const note = page.getByRole("textbox", { name: "Note", exact: true });
+  await note.fill("Ask about the garden.");
+  state.signedOut = true;
+  await page.getByRole("button", { name: "Save note" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("alert")).toContainText("You've been signed out");
+  await expect(dialog.getByRole("link", { name: "Sign in" })).toHaveAttribute(
+    "href",
+    "/sign-in?next=%2Fread%2Freader-test",
+  );
+  await expect(page.locator(".reader-banner-slot")).toContainText("You've been signed out");
+  state.signedOut = false;
+  await page.reload();
+  await expect(note).toHaveValue("Ask about the garden.", { timeout: 30_000 });
+  await page.getByRole("button", { name: "Save note" }).click();
+  await expect.poll(() => state.notes.length).toBe(1);
+});
+
+test("Arrow keys keep turning pages after Next page is clicked", async ({ page, context }) => {
+  const state = await mockReader(context, "pdf");
+  state.preferences = pdfPages;
+  await page.goto("/read/reader-test");
+  await openPdfPage(page, 2);
+  const place = page.locator(".reader-footer-place");
+  await page.getByRole("button", { name: "Previous page", exact: true }).click();
+  await expect(place).toContainText("Page 1 / 3");
+  await page.getByRole("button", { name: "Next page", exact: true }).click();
+  await expect(place).toContainText("Page 2 / 3");
+  await page.keyboard.press("ArrowRight");
+  await expect(place).toContainText("Page 3 / 3");
+});
+
+test("A download can be cancelled and tried again", async ({ page, context }) => {
+  const state = await mockReader(context, "pdf");
+  state.stallFile = true;
+  await page.goto("/read/reader-test");
+  // The book's details arrive after the page is interactive.
+  await expect(page.getByText("Downloading the book and your place.")).toBeVisible({
+    timeout: 30_000,
+  });
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByRole("heading", { name: "Download cancelled" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Back to library", exact: true })).toBeVisible();
+  state.stallFile = false;
+  await page.getByRole("button", { name: "Try again" }).click();
+  await openPdfPage(page, 2);
+});
+
+test("Another device's newer place is offered and followed", async ({ page, context }) => {
+  const state = await mockReader(context, "pdf");
+  state.preferences = pdfPages;
+  state.syncRow = {
+    bookId: "reader-test",
+    currentPosition: { page: 3 },
+    furthestPosition: { page: 3 },
+    percentComplete: 100,
+    lastDeviceId: "phone",
+    lastDeviceLabel: "Phone",
+    syncVersion: 7,
+    updatedAt: "2026-12-11T00:00:00Z",
+  };
+  await page.goto("/read/reader-test");
+  const banner = page.getByRole("region", { name: "Newer progress from another device" });
+  await expect(banner).toContainText("Newer progress on Phone: Page 3", { timeout: 30_000 });
+  await openPdfPage(page, 2);
+  await banner.getByRole("button", { name: "Move there" }).click();
+  await expect(page.locator(".reader-footer-place")).toContainText("Page 3 / 3");
+  await expect(banner).toHaveCount(0);
+});
+
+for (const format of ["pdf", "epub"] as const) {
+  test(`Only the ${format} engine is downloaded, and its highlights open an editor`, async ({
+    page,
+    context,
+  }) => {
+    const state = await mockReader(context, format);
+    if (format === "pdf") {
+      state.highlights.push({
+        id: "h1",
+        color: "yellow",
+        textSnapshot: "The garden",
+        position: { page: 2, rects: [{ x: 0.1, y: 0.13, w: 0.4, h: 0.03 }] },
+      });
+    }
+    // By content: production file names say nothing
+    const scripts: Array<Promise<string>> = [];
+    page.on("response", (response) => {
+      if (response.request().resourceType() === "script") {
+        scripts.push(response.text().catch(() => ""));
+      }
+    });
+    await page.goto("/read/reader-test");
+    await expect(page.locator(format === "pdf" ? ".pdf-page canvas" : ".epub-host iframe").first())
+      .toBeVisible({ timeout: 30_000 });
+    await expect(page.locator(".reader-restoring")).toHaveCount(0, { timeout: 30_000 });
+    const code = (await Promise.all(scripts)).join("\n");
+    expect(code.includes("GlobalWorkerOptions")).toBe(format === "pdf");
+    expect(code.includes("META-INF/container.xml")).toBe(format === "epub");
+    if (format === "pdf") {
+      const sheet = (await page.locator('.pdf-page[data-page="2"]').boundingBox())!;
+      await page.mouse.click(sheet.x + sheet.width * 0.3, sheet.y + sheet.height * 0.145);
+      const editor = page.getByRole("toolbar", { name: "Highlight actions" });
+      await editor.getByRole("button", { name: "Use green" }).click();
+      await expect.poll(() => state.highlights[0]?.color).toBe("green");
+      await editor.getByRole("button", { name: "Remove" }).click();
+      await expect(editor).toHaveCount(0);
+      await page.getByRole("button", { name: "Undo" }).click();
+      await expect(page.getByRole("button", { name: "Undo" })).toHaveCount(0);
+      expect(state.deletes).toEqual([]);
+    }
+  });
+}
+
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 375, height: 760 }, hasTouch: true, isMobile: true });
+
+  test("bookmarks stay out of the way and a delete can be undone", async ({ page, context }) => {
+    const state = await mockReader(context, "pdf");
+    await page.goto("/read/reader-test");
+    await expect(page.locator(".pdf-page canvas").first()).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator(".reader-restoring")).toHaveCount(0);
+    const tools = page.getByRole("button", { name: "Open reader tools" });
+    await tools.tap();
+    await page.getByRole("menuitem", { name: "Bookmark here" }).tap();
+    await expect(page.getByText("Bookmarked Page 2")).toBeVisible();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await tools.tap();
+    await page.getByRole("menuitem", { name: "Annotations" }).tap();
+    await page.getByRole("tab", { name: /Bookmarks/ }).tap();
+    const saved = page.getByRole("button", { name: "Return to the garden" });
+    await page.getByRole("button", { name: "Delete bookmark at Page 3" }).tap();
+    await expect(saved).toHaveCount(0);
+    await page.getByRole("button", { name: "Undo" }).tap();
+    await expect(saved).toBeVisible();
+    expect(state.deletes).toEqual([]);
+  });
+
+  test("fullscreen always shows a way out", async ({ page, context }) => {
+    await mockReader(context, "epub");
+    await page.addInitScript(() =>
+      Object.defineProperty(document, "fullscreenEnabled", { value: false }),
+    );
+    await page.goto("/read/reader-test");
+    await expect(page.locator(".epub-host")).toHaveAttribute("aria-busy", "false", {
+      timeout: 30_000,
+    });
+    // The dev server's badge sits on top of the bottom bar.
+    await page.addStyleTag({ content: "nextjs-portal { display: none }" });
+    await page.getByRole("button", { name: "Enter fullscreen" }).tap();
+    await expect(page.locator(".reader-shell")).toHaveClass(/chrome-hidden/);
+    await page.getByRole("button", { name: "Leave fullscreen" }).tap();
+    await expect(page.locator(".reader-shell")).not.toHaveClass(/is-fullscreen/);
+  });
+
+  for (const width of [320, 375]) {
+    test(`reader buttons are at least 44px at ${width}px`, async ({ page, context }) => {
+      const state = await mockReader(context, "pdf");
+      state.preferences = pdfPages;
+      await page.goto("/read/reader-test");
+      // After loading: Firefox can't resize an empty tab
+      await page.setViewportSize({ width, height: 700 });
+      await openPdfPage(page, 2);
+      const small = await page
+        .locator(".reader-topbar :is(button, a), .reader-bottom-chrome button, .reader-fab")
+        .evaluateAll((elements) =>
+          elements
+            .map((element) => ({
+              name: element.getAttribute("aria-label") ?? element.textContent,
+              box: element.getBoundingClientRect(),
+            }))
+            .filter(({ box }) => box.width > 0)
+            .filter(
+              ({ box }) =>
+                box.width < 44 || box.height < 44 || box.left < 0 || box.right > innerWidth,
+            )
+            .map(({ name, box }) => `${name} ${box.width}x${box.height} at ${box.left}`),
+        );
+      expect(small).toEqual([]);
+      await page.getByRole("button", { name: "Open reader tools" }).tap();
+      await page.getByRole("menuitem", { name: "Display settings" }).tap();
+      const box = await page.getByRole("dialog").getByRole("checkbox").boundingBox();
+      expect(Math.abs(box!.width - box!.height)).toBeLessThan(0.5);
+    });
+  }
 });

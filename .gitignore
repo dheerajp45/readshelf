@@ -10,6 +10,9 @@ coverage/
 # Generated code (recreated by `npm install` → `prisma generate`)
 apps/api/src/generated/
 
+# pdf.js runtime files (recreated by `npm run dev` / `npm run build` in apps/web)
+apps/web/public/pdfjs/
+
 # Playwright
 test-results/
 playwright-report/

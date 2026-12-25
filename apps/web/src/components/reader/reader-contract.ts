@@ -72,3 +72,7 @@ export type ReaderApi = {
 /** PDF layouts and zoom modes (fixed pages — never reflowed). */
 export type PdfReadMode = "pages" | "scroll";
 export type PdfFit = "custom" | "width" | "page";
+
+/** Manual zoom limits. Kept here so the shell can use them without loading the PDF engine. */
+export const PDF_ZOOM_MIN = 0.5;
+export const PDF_ZOOM_MAX = 3;

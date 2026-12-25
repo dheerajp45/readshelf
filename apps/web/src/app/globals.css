@@ -38,7 +38,7 @@
   --color-r5-danger-soft: #fbe9e7;
   --color-r5-on-danger: #ffffff;
   --color-r5-scrim: rgba(23, 23, 26, 0.42);
-  --color-r5-focus: rgba(52, 81, 209, 0.35);
+  --color-r5-focus: #3451d1; /* solid: a ring needs 3:1 against the page */
 
   /* Colour: highlights, dots, reader pages */
   --color-r5-hl-yellow: rgba(255, 214, 84, 0.42);
@@ -107,7 +107,7 @@
   --color-brand-accent: var(--brand-accent);
   --color-brand-accent-foreground: var(--brand-accent-foreground);
   --font-r5-sans: var(--font-geist-sans), "Geist", ui-sans-serif, system-ui, sans-serif;
-  --font-r5-serif: var(--font-literata), "Literata", Georgia, serif;
+  --font-r5-serif: var(--font-literata-latin), var(--font-literata), "Literata", Georgia, serif;
   --font-r5-mono: var(--font-geist-mono), "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   --font-sans: var(--font-r5-sans);
   --font-serif: var(--font-r5-serif);
@@ -155,7 +155,7 @@
 
 :root {
   --font-r5-sans: var(--font-geist-sans), "Geist", ui-sans-serif, system-ui, sans-serif;
-  --font-r5-serif: var(--font-literata), "Literata", Georgia, serif;
+  --font-r5-serif: var(--font-literata-latin), var(--font-literata), "Literata", Georgia, serif;
   --font-r5-mono: var(--font-geist-mono), "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   --font-sans: var(--font-r5-sans);
   --font-serif: var(--font-r5-serif);
@@ -232,7 +232,7 @@
   --color-r5-danger-soft: #33171a;
   --color-r5-on-danger: #0b0b0d;
   --color-r5-scrim: rgba(0, 0, 0, 0.62);
-  --color-r5-focus: rgba(143, 163, 255, 0.45);
+  --color-r5-focus: #8fa3ff;
 
   --color-r5-hl-yellow: rgba(255, 214, 84, 0.3);
   --color-r5-hl-green: rgba(134, 222, 172, 0.28);
@@ -253,7 +253,7 @@
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    @apply border-border outline-ring;
   }
   html {
     @apply font-sans;
@@ -266,8 +266,20 @@
   [role="button"]:not(:disabled) {
     cursor: pointer;
   }
+  /* The ink nav is dark in both themes, so its ring is always the light one. */
+  .bg-r5-nav-bg {
+    --color-r5-focus: #8fa3ff;
+  }
   ::selection {
     background: color-mix(in srgb, var(--color-r5-accent) 22%, transparent);
+  }
+}
+
+/* Rings are shadows, which Windows high contrast mode removes. */
+@media (forced-colors: active) {
+  :focus-visible {
+    outline: 2px solid Highlight !important;
+    outline-offset: 2px;
   }
 }
 

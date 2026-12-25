@@ -44,9 +44,9 @@ const Toaster = ({ ...props }: ToasterProps) => {
             "cn-toast !rounded-r5-lg !border !border-r5-border !bg-r5-raised !text-r5-fg !shadow-r5-raised !font-sans !text-[14px]",
           description: "!text-r5-fg-muted !text-[13px]",
           actionButton:
-            "!rounded-r5-md !border !border-r5-border-strong !bg-r5-surface !text-r5-fg !font-medium !text-[13px]",
+            "max-md:!min-h-11 !rounded-r5-md !border !border-r5-border-strong !bg-r5-surface !text-r5-fg !font-medium !text-[13px]",
           cancelButton:
-            "!rounded-r5-md !bg-r5-muted !text-r5-fg !font-medium !text-[13px]",
+            "max-md:!min-h-11 !rounded-r5-md !bg-r5-muted !text-r5-fg !font-medium !text-[13px]",
         },
       }}
       {...props}

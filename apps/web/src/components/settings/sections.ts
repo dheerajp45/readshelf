@@ -49,10 +49,11 @@ export const SETTINGS_SECTIONS = [
   },
   {
     slug: "devices",
-    label: "Devices",
-    summary: "Signed-in browsers and devices",
-    description: "Browsers and devices signed in to your Readshelf account.",
-    terms: ["Install Readshelf"],
+    label: "Signed-in browsers",
+    summary: "See and sign out other browsers",
+    description:
+      "Every browser signed in to your account. Sign out any you don't use or don't recognise.",
+    terms: ["Devices", "Sessions", "Install Readshelf"],
   },
   {
     slug: "integrations",

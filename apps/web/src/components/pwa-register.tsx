@@ -2,14 +2,24 @@
 
 import { useEffect } from "react";
 
-/** Registers the install shell service worker (D054). No offline book cache. */
+/** Registers the install worker (D054). Each visit also checks for a newer one. */
 export function PwaRegister() {
   useEffect(() => {
-    if (typeof window === "undefined" || !("serviceWorker" in navigator)) {return;}
-    // localhost + https only; Next rewrite origin stays first-party
-    void navigator.serviceWorker.register("/sw.js").catch(() => {
-      // Install still works via manifest on browsers that don't need a SW
-    });
+    if (!("serviceWorker" in navigator)) {
+      return;
+    }
+    const register = () => {
+      navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" }).catch(() => {
+        // Installing still works from the manifest in browsers that block workers
+      });
+    };
+    // Nothing needs the worker, so it waits until the page itself has loaded.
+    if (document.readyState === "complete") {
+      register();
+      return;
+    }
+    window.addEventListener("load", register, { once: true });
+    return () => window.removeEventListener("load", register);
   }, []);
   return null;
 }

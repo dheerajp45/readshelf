@@ -10,7 +10,7 @@ export default function NotFound() {
       <header className="border-r5-border bg-r5-bg shrink-0 border-b">
         <div className="mx-auto flex min-h-[60px] w-full max-w-[1024px] items-center justify-between gap-3 px-4 sm:px-5">
           <Brand className="min-h-11 px-1" />
-          <ThemeToggle showLabel />
+          <ThemeToggle showLabel className="min-h-11 sm:min-h-9" />
         </div>
       </header>
 
@@ -56,19 +56,19 @@ export default function NotFound() {
           <nav className="flex flex-wrap items-center gap-x-4 gap-y-1" aria-label="Legal links">
             <Link
               href="/terms"
-              className="hover:text-r5-fg inline-flex min-h-11 items-center underline decoration-[var(--color-r5-border-strong)] underline-offset-[3px] transition-colors hover:decoration-current"
+              className="hover:text-r5-fg inline-flex min-h-11 min-w-11 items-center underline rounded-r5-sm decoration-[var(--color-r5-border-strong)] underline-offset-[3px] transition-colors hover:decoration-current focus-visible:shadow-[0_0_0_3px_var(--color-r5-focus)] focus-visible:outline-none"
             >
               Terms
             </Link>
             <Link
               href="/privacy"
-              className="hover:text-r5-fg inline-flex min-h-11 items-center underline decoration-[var(--color-r5-border-strong)] underline-offset-[3px] transition-colors hover:decoration-current"
+              className="hover:text-r5-fg inline-flex min-h-11 min-w-11 items-center underline rounded-r5-sm decoration-[var(--color-r5-border-strong)] underline-offset-[3px] transition-colors hover:decoration-current focus-visible:shadow-[0_0_0_3px_var(--color-r5-focus)] focus-visible:outline-none"
             >
               Privacy
             </Link>
             <Link
               href="/report"
-              className="hover:text-r5-fg inline-flex min-h-11 items-center underline decoration-[var(--color-r5-border-strong)] underline-offset-[3px] transition-colors hover:decoration-current"
+              className="hover:text-r5-fg inline-flex min-h-11 min-w-11 items-center underline rounded-r5-sm decoration-[var(--color-r5-border-strong)] underline-offset-[3px] transition-colors hover:decoration-current focus-visible:shadow-[0_0_0_3px_var(--color-r5-focus)] focus-visible:outline-none"
             >
               Report content
             </Link>

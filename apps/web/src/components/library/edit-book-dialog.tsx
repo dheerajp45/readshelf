@@ -24,7 +24,13 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import type { Book } from "@/lib/api";
-import { COVER_TYPES, MAX_COVER_BYTES, useRenameBook, useSetBookCover } from "@/lib/queries";
+import {
+  COVER_TYPES,
+  MAX_COVER_BYTES,
+  useBooks,
+  useRenameBook,
+  useSetBookCover,
+} from "@/lib/queries";
 
 /** Title, author and cover are editable; page totals are not (D033, D034, D112). */
 export function EditBookDialog({
@@ -68,8 +74,9 @@ function EditForm({
 }) {
   const rename = useRenameBook();
   const [error, setError] = useState<string | null>(null);
-  // `book` is a snapshot taken when the dialog opened, so track the cover here
-  const [hasCover, setHasCover] = useState(Boolean(book.hasCover));
+  // `book` is a snapshot taken when the dialog opened, so read the cover from the live list
+  const { data: books } = useBooks();
+  const live = books?.find((entry) => entry.id === book.id);
 
   async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -96,9 +103,12 @@ function EditForm({
   const body = (
     <div className="grid gap-5">
       <CoverControl
-        book={{ ...book, hasCover }}
+        book={{
+          ...book,
+          hasCover: Boolean((live ?? book).hasCover),
+          coverUrl: live?.coverUrl,
+        }}
         mobile={mobile}
-        onChange={setHasCover}
       />
 
       <Field
@@ -170,16 +180,15 @@ const ACCEPTED_COVER_TYPES: ReadonlyArray<string> = COVER_TYPES;
 function CoverControl({
   book,
   mobile,
-  onChange,
 }: {
   book: Book & { hasCover: boolean };
   mobile: boolean;
-  onChange: (hasCover: boolean) => void;
 }) {
   const setCover = useSetBookCover();
   const inputRef = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<"upload" | "remove" | null>(null);
+  const [confirming, setConfirming] = useState(false);
 
   async function apply(file: File | null) {
     if (busy) {
@@ -188,13 +197,13 @@ function CoverControl({
     setError(null);
     setBusy(file ? "upload" : "remove");
     try {
-      const result = await setCover.mutateAsync({ id: book.id, file });
-      onChange(result.hasCover);
+      await setCover.mutateAsync({ id: book.id, file });
       toast.success(file ? "Cover updated." : "Cover removed.");
     } catch (error_) {
       setError(error_ instanceof Error ? error_.message : "Couldn't update the cover. Try again.");
     } finally {
       setBusy(null);
+      setConfirming(false);
     }
   }
 
@@ -244,13 +253,42 @@ function CoverControl({
               variant="ghost"
               size={size}
               disabled={busy !== null}
-              onClick={() => void apply(null)}
+              aria-expanded={confirming}
+              onClick={() => setConfirming(true)}
             >
-              {busy === "remove" ? <Loader2 className="animate-spin" /> : null}
               Remove cover
             </Button>
           ) : null}
         </div>
+        {confirming && book.hasCover ? (
+          <div role="group" aria-label="Remove cover?" className="mt-3">
+            <p className="text-[13px] leading-[1.45] text-r5-fg">
+              Remove this cover? You can&apos;t bring it back, but you can upload another.
+            </p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <Button
+                type="button"
+                variant="danger"
+                size={size}
+                disabled={busy !== null}
+                onClick={() => void apply(null)}
+              >
+                {busy === "remove" ? <Loader2 className="animate-spin" /> : null}
+                Remove
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size={size}
+                autoFocus
+                disabled={busy !== null}
+                onClick={() => setConfirming(false)}
+              >
+                Keep it
+              </Button>
+            </div>
+          </div>
+        ) : null}
         <input
           ref={inputRef}
           type="file"

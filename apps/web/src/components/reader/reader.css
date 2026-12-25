@@ -41,7 +41,7 @@
   --color-r5-danger-soft: #fbe9e7;
   --color-r5-on-danger: #ffffff;
   --color-r5-scrim: rgba(23, 23, 26, 0.42);
-  --color-r5-focus: rgba(52, 81, 209, 0.35);
+  --color-r5-focus: #3451d1; /* solid: a ring needs 3:1 against the page */
   --shadow-r5-control: 0 1px 2px rgba(23, 23, 26, 0.04);
   --shadow-r5-raised: 0 1px 2px rgba(23, 23, 26, 0.05), 0 8px 24px -6px rgba(23, 23, 26, 0.1);
 
@@ -90,7 +90,7 @@
   --color-r5-danger-soft: #33171a;
   --color-r5-on-danger: #0b0b0d;
   --color-r5-scrim: rgba(0, 0, 0, 0.62);
-  --color-r5-focus: rgba(143, 163, 255, 0.45);
+  --color-r5-focus: #8fa3ff;
   --shadow-r5-control: 0 1px 2px rgba(0, 0, 0, 0.25);
   --shadow-r5-raised: 0 1px 2px rgba(0, 0, 0, 0.35), 0 12px 28px -6px rgba(0, 0, 0, 0.48);
 
@@ -284,6 +284,8 @@
 }
 
 .reader-inline-retry {
+  position: relative;
+  flex-shrink: 0;
   border: 0;
   background: none;
   padding: 0 2px;
@@ -293,6 +295,13 @@
   text-decoration: underline;
   text-underline-offset: 2px;
   cursor: pointer;
+}
+
+/* The text stays small; the touch area doesn't. */
+.reader-inline-retry::after {
+  position: absolute;
+  inset: -15px -6px;
+  content: "";
 }
 
 .reader-inline-retry:hover {
@@ -426,7 +435,7 @@
   padding-bottom: max(24px, env(safe-area-inset-bottom, 0px));
 }
 
-.reader-display-dialog button {
+.reader-display-dialog button:not([role="checkbox"]) {
   min-height: 44px;
 }
 
@@ -595,6 +604,10 @@
   margin: 4px 0 0;
   font-size: 12px;
   color: var(--color-r5-fg-muted);
+}
+
+.reader-loading-cancel {
+  margin-top: 10px;
 }
 
 .reader-loading-progress {
@@ -1166,6 +1179,11 @@
   border: 1px solid rgb(0 0 0 / 0.14);
 }
 
+.reader-selection-color.is-selected {
+  border-color: var(--color-r5-fg);
+  box-shadow: inset 0 0 0 1px var(--color-r5-fg);
+}
+
 .reader-selection-color:hover {
   border-color: var(--color-r5-border);
   background: var(--color-r5-muted);
@@ -1174,6 +1192,74 @@
 .reader-selection-color:focus-visible {
   outline: none;
   box-shadow: 0 0 0 3px var(--color-r5-focus);
+}
+
+/* ---------------------------- undo ---------------------------- */
+
+.reader-undo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 44px;
+  padding: 6px 8px 6px 14px;
+  border: 1px solid var(--color-r5-border);
+  border-radius: var(--radius-r5-lg);
+  background: var(--color-r5-raised);
+  color: var(--color-r5-fg);
+  box-shadow: var(--shadow-r5-raised);
+  font-size: 13.5px;
+}
+
+.reader-undo-slot {
+  position: fixed;
+  left: 50%;
+  bottom: calc(108px + env(safe-area-inset-bottom, 0px));
+  z-index: 27;
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  transform: translateX(-50%);
+}
+
+.annotation-body + [role="status"] .reader-undo {
+  margin: 8px 12px 12px;
+}
+
+/* ---------------------------- way out of fullscreen ---------------------------- */
+
+.reader-leave-fullscreen {
+  display: none;
+}
+
+@media (any-pointer: coarse) {
+  /* Stays tappable a moment after the controls return: the tap itself can bring them back. */
+  .reader-immersive .reader-leave-fullscreen {
+    position: fixed;
+    top: calc(8px + env(safe-area-inset-top, 0px));
+    right: calc(8px + env(safe-area-inset-right, 0px));
+    z-index: 40;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    border: 1px solid var(--color-r5-border-strong);
+    border-radius: 50%;
+    background: var(--color-r5-raised);
+    color: var(--color-r5-fg);
+    visibility: hidden;
+    transition: visibility 0s 400ms;
+  }
+
+  .reader-immersive.chrome-hidden .reader-leave-fullscreen {
+    visibility: visible;
+    transition: none;
+  }
+
+  .reader-leave-fullscreen svg {
+    width: 18px;
+    height: 18px;
+  }
 }
 
 .reader-selection-dismiss {
@@ -1273,7 +1359,7 @@
   text-align: center;
 }
 
-.reader-state-box h1 {
+.reader-state-box h2 {
   margin: 2px 0 0;
   font-family: var(--font-r5-sans);
   font-size: 18px;
@@ -1341,10 +1427,19 @@
 
 /* ---------------------------- responsive ---------------------------- */
 
-.reader-shell button:focus-visible,
-.reader-display-menu button:focus-visible {
+/* A gap keeps the ring visible around buttons that are filled with the accent. */
+[data-reader-theme] :is(button, a):focus-visible,
+.reader-shell :is(button, a):focus-visible {
   outline: none;
-  box-shadow: 0 0 0 3px var(--color-r5-focus);
+  box-shadow:
+    0 0 0 2px var(--color-r5-bg),
+    0 0 0 4px var(--color-r5-focus);
+}
+
+/* Segmented tracks clip or touch their neighbours, so the ring goes inside. */
+[data-reader-theme] :is(.reader-view-options, .annotation-tabs, .contents-tabs) button:focus-visible,
+[data-reader-theme] :is(.reader-outline-item, .reader-search-hit):focus-visible {
+  box-shadow: inset 0 0 0 2px var(--color-r5-focus);
 }
 
 .reader-tools-menu {
@@ -1385,7 +1480,8 @@
   }
 }
 
-@media (max-width: 768px) {
+/* Phones, also turned sideways. */
+@media (max-width: 768px), (pointer: coarse) and (max-height: 500px) {
   /* One compact bottom strip: progress + place on top, view controls + page turns below. */
   .reader-bottom-chrome {
     position: relative;
@@ -1445,8 +1541,8 @@
   }
 
   .reader-view-options button {
-    min-width: 40px;
-    min-height: 34px;
+    min-width: 44px;
+    min-height: 44px;
     padding: 0 8px;
     font-size: 12px;
   }
@@ -1493,13 +1589,42 @@
     display: none;
   }
 
-  .reader-topbar button,
+  .reader-topbar :is(button, a):not(.reader-inline-retry),
   .reader-footer button,
-  .reader-display-menu button,
+  .reader-fullscreen-button,
+  .reader-display-menu button:not([role="checkbox"]),
+  .reader-selection-action,
   .reader-selection-color,
-  .reader-selection-dismiss {
+  .reader-selection-dismiss,
+  .reader-search-clear,
+  .reader-banner-slot :is(button, a),
+  .reader-state-actions :is(button, a),
+  .reader-loading-cancel,
+  .reader-undo button,
+  .reader-note-dialog [data-slot="dialog-footer"] button,
+  .contents-tab {
     min-width: 44px;
     min-height: 44px;
+  }
+
+  .reader-more-menu [role="menuitem"],
+  .reader-outline-item {
+    min-height: 44px;
+  }
+
+  .reader-search-row {
+    height: 44px;
+    padding-right: 0;
+  }
+
+  /* 16px stops iPhones from zooming the page when a field gets focus. */
+  .reader-search-row input,
+  .reader-note-textarea {
+    font-size: 16px;
+  }
+
+  .reader-undo-slot {
+    bottom: calc(150px + env(safe-area-inset-bottom, 0px));
   }
 
   .reader-title {
@@ -1589,24 +1714,32 @@
   }
 }
 
-@media (max-width: 360px) {
+/* No room for two pages here, so that choice gives its space to full-size buttons. */
+@media (max-width: 374px) {
+  .reader-view-options + .reader-view-options {
+    display: none;
+  }
+
   .reader-view-controls {
     gap: 4px;
   }
+}
 
-  .reader-view-options button {
-    min-width: 32px;
-    padding: 0 6px;
-    font-size: 11.5px;
+/* Tablets and touch laptops keep the wide layout with full-size targets. */
+@media (pointer: coarse) {
+  .reader-topbar :is(button, a):not(.reader-inline-retry),
+  .reader-view-options button,
+  .reader-view-controls > button,
+  .reader-footer-right button,
+  .reader-selection-action,
+  .reader-selection-color,
+  .reader-selection-dismiss {
+    min-width: 44px;
+    min-height: 44px;
   }
 
-  .reader-fullscreen-button {
-    min-width: 36px;
-    padding-inline: 8px;
-  }
-
-  .reader-footer-right {
-    gap: 0;
+  .reader-selection-toolbar {
+    width: auto !important;
   }
 }
 

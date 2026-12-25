@@ -1,8 +1,6 @@
 "use client";
 
-import { useQueryClient } from "@tanstack/react-query";
 import { CircleAlert, LogOut, RefreshCw } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { ShowcasePanel } from "@/components/settings/showcase-panel";
 import { SecurityPanel } from "@/components/settings/security-panel";
 import {
@@ -12,20 +10,13 @@ import {
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
-import { authClient } from "@/lib/auth-client";
+import { useSignOut } from "@/hooks/use-sign-out";
 import { formatBytes, formatDate } from "@/lib/format";
 import { useMe } from "@/lib/queries";
 
 export function AccountPanel() {
   const me = useMe();
-  const router = useRouter();
-  const queryClient = useQueryClient();
-
-  async function signOut() {
-    await authClient.signOut();
-    queryClient.clear();
-    router.replace("/");
-  }
+  const { signOut, pending: signingOut } = useSignOut();
 
   if (me.isPending) {
     return (
@@ -96,7 +87,7 @@ export function AccountPanel() {
           description={
             user.emailVerified
               ? "Verified. Uploads are enabled."
-              : "Not verified yet. Connect Google in Sign-in methods below to verify this email and enable uploads."
+              : "Not verified yet, so uploads are off. Choose Connect Google under Sign-in methods below to turn them on."
           }
         >
           <p className="text-[14px] break-all text-r5-fg sm:text-right">{user.email}</p>
@@ -132,10 +123,12 @@ export function AccountPanel() {
             variant="outline"
             size="sm"
             className="min-h-11 w-full sm:min-h-8 sm:w-auto"
+            disabled={signingOut}
+            aria-busy={signingOut || undefined}
             onClick={() => void signOut()}
           >
             <LogOut strokeWidth={1.75} aria-hidden="true" />
-            Sign out
+            {signingOut ? "Signing out…" : "Sign out"}
           </Button>
         </SettingsRow>
       </SettingsPanel>
@@ -143,7 +136,7 @@ export function AccountPanel() {
       <div>
         <h3 className="font-sans text-[14px] font-semibold text-r5-fg">Sign-in methods</h3>
         <p className="mt-1 mb-4 max-w-[60ch] text-[13px] leading-[1.55] text-r5-fg-muted">
-          Use email and password, Google, or both — same shelf either way.
+          Use Google, email and password, or both. They open the same shelf.
         </p>
         <SecurityPanel />
       </div>
@@ -152,7 +145,8 @@ export function AccountPanel() {
         <h3 className="font-sans text-[14px] font-semibold text-r5-fg">Public shelf</h3>
         <p className="mt-1 mb-4 max-w-[60ch] text-[13px] leading-[1.55] text-r5-fg-muted">
           Your shelf is private unless you turn this on. Sharing shows only the books you choose,
-          their covers, and reading progress. Notes and highlights stay private.
+          with their reading progress. Reading activity has its own switch. Notes and highlights stay
+          private.
         </p>
         <ShowcasePanel />
       </div>

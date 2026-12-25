@@ -64,7 +64,7 @@ export default function LandingPage() {
       <header className="border-r5-border bg-r5-bg sticky top-0 z-40 h-[72px] border-b">
         <div className="mx-auto grid h-full w-full max-w-[1200px] grid-cols-[1fr_auto] items-center gap-4 px-5 sm:px-8 lg:grid-cols-[1fr_auto_1fr] lg:px-10">
           <div className="justify-self-start">
-            <Brand />
+            <Brand className="min-h-11" />
           </div>
 
           <LandingNav />
@@ -214,7 +214,7 @@ export default function LandingPage() {
                   </h3>
                   <p className="text-r5-fg-muted mt-1.5 text-[14px] leading-[1.6]">
                     It&apos;s off until you turn it on, then you pick each book that appears.
-                    Visitors see the cover and your progress. Highlights and notes are never shown.
+                    Visitors see the title and your progress. Highlights and notes are never shown.
                   </p>
                 </div>
               </div>
@@ -276,19 +276,19 @@ export default function LandingPage() {
           </p>
           <nav aria-label="Legal" className="text-r5-fg-muted flex items-center gap-6">
             <Link
-              className="rounded-r5-sm hover:text-r5-fg inline-flex min-h-11 items-center transition-colors duration-150 focus-visible:shadow-[0_0_0_3px_var(--color-r5-focus)] focus-visible:outline-none sm:min-h-0"
+              className="rounded-r5-sm hover:text-r5-fg inline-flex min-h-11 min-w-11 items-center transition-colors duration-150 focus-visible:shadow-[0_0_0_3px_var(--color-r5-focus)] focus-visible:outline-none sm:min-h-0"
               href="/terms"
             >
               Terms
             </Link>
             <Link
-              className="rounded-r5-sm hover:text-r5-fg inline-flex min-h-11 items-center transition-colors duration-150 focus-visible:shadow-[0_0_0_3px_var(--color-r5-focus)] focus-visible:outline-none sm:min-h-0"
+              className="rounded-r5-sm hover:text-r5-fg inline-flex min-h-11 min-w-11 items-center transition-colors duration-150 focus-visible:shadow-[0_0_0_3px_var(--color-r5-focus)] focus-visible:outline-none sm:min-h-0"
               href="/privacy"
             >
               Privacy
             </Link>
             <Link
-              className="rounded-r5-sm hover:text-r5-fg inline-flex min-h-11 items-center transition-colors duration-150 focus-visible:shadow-[0_0_0_3px_var(--color-r5-focus)] focus-visible:outline-none sm:min-h-0"
+              className="rounded-r5-sm hover:text-r5-fg inline-flex min-h-11 min-w-11 items-center transition-colors duration-150 focus-visible:shadow-[0_0_0_3px_var(--color-r5-focus)] focus-visible:outline-none sm:min-h-0"
               href="/report"
             >
               Report

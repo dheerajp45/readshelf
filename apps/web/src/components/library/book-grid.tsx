@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { memo, startTransition, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   BookOpen,
@@ -37,7 +37,6 @@ import {
   SheetDescription,
   SheetHeader,
   SheetTitle,
-  SheetTrigger,
 } from "@/components/ui/sheet";
 import type { Book } from "@/lib/api";
 import { getDownloadUrl } from "@/lib/queries";
@@ -50,10 +49,52 @@ type Props = {
   view?: "grid" | "list";
 };
 
+type BookAction = (book: Book) => void;
+type OpenMenu = (book: Book, button: HTMLButtonElement) => void;
+
+const FIRST_BOOKS = 24;
+const MORE_BOOKS = 24;
+/** Remembered for this visit, so coming back to the shelf is tall enough to restore the scroll. */
+let shownBefore = FIRST_BOOKS;
+
+/**
+ * Shows the first books at once and adds the rest in small steps while the browser is free. Every
+ * book ends up on the page, so find-in-page, Tab and the scrollbar work as if they were always there.
+ */
+function useShownCount(total: number): number {
+  const [shown, setShown] = useState(() => shownBefore);
+  useEffect(() => {
+    if (shown >= total) {
+      return;
+    }
+    const more = () =>
+      startTransition(() => {
+        shownBefore = shown + MORE_BOOKS;
+        setShown(shownBefore);
+      });
+    if (typeof requestIdleCallback !== "function") {
+      const timer = setTimeout(more, 50); // Safari
+      return () => clearTimeout(timer);
+    }
+    const idle = requestIdleCallback(more, { timeout: 500 });
+    return () => cancelIdleCallback(idle);
+  }, [shown, total]);
+  return Math.min(shown, total);
+}
+
 export function BookGrid({ books, onUpload, canUpload, view = "grid" }: Props) {
   const [editing, setEditing] = useState<Book | null>(null);
   const [deleting, setDeleting] = useState<Book | null>(null);
   const [logging, setLogging] = useState<Book | null>(null);
+  const [menu, setMenu] = useState<MenuTarget | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const shown = useShownCount(books.length);
+
+  const openMenu = useCallback<OpenMenu>((book, button) => {
+    setMenu({ book, button, rect: button.getBoundingClientRect() });
+    setMenuOpen(true);
+  }, []);
+  const menuBookId = menuOpen ? menu?.book.id : undefined;
 
   if (books.length === 0) {
     return (
@@ -83,13 +124,13 @@ export function BookGrid({ books, onUpload, canUpload, view = "grid" }: Props) {
     <>
       {view === "grid" ? (
         <ul aria-label="Books" className="library-grid">
-          {books.map((book) => (
+          {books.slice(0, shown).map((book) => (
             <BookGridItem
               key={book.id}
               book={book}
-              onEdit={() => setEditing(book)}
-              onDelete={() => setDeleting(book)}
-              onLog={() => setLogging(book)}
+              onLog={setLogging}
+              onMenu={openMenu}
+              menuOpen={menuBookId === book.id}
             />
           ))}
         </ul>
@@ -106,19 +147,27 @@ export function BookGrid({ books, onUpload, canUpload, view = "grid" }: Props) {
             <span />
           </div>
           <ul aria-label="Books" className="divide-y divide-r5-border md:border-t md:border-r5-border">
-            {books.map((book) => (
+            {books.slice(0, shown).map((book) => (
               <BookListItem
                 key={book.id}
                 book={book}
-                onEdit={() => setEditing(book)}
-                onDelete={() => setDeleting(book)}
-                onLog={() => setLogging(book)}
+                onLog={setLogging}
+                onMenu={openMenu}
+                menuOpen={menuBookId === book.id}
               />
             ))}
           </ul>
         </div>
       )}
 
+      <BookMenu
+        target={menu}
+        open={menuOpen}
+        onOpenChange={setMenuOpen}
+        onEdit={setEditing}
+        onDelete={setDeleting}
+        onLog={setLogging}
+      />
       <EditBookDialog book={editing} onOpenChange={(open) => !open && setEditing(null)} />
       <DeleteBookDialog book={deleting} onOpenChange={(open) => !open && setDeleting(null)} />
       {logging ? (
@@ -153,17 +202,14 @@ function formatMeta(book: Book): string {
   return "PDF";
 }
 
-function BookGridItem({
+type BookItemProps = { book: Book; onLog: BookAction; onMenu: OpenMenu; menuOpen: boolean };
+
+const BookGridItem = memo(function BookGridItem({
   book,
-  onEdit,
-  onDelete,
   onLog,
-}: {
-  book: Book;
-  onEdit: () => void;
-  onDelete: () => void;
-  onLog: () => void;
-}) {
+  onMenu,
+  menuOpen,
+}: BookItemProps) {
   const status = getBookStatus(book);
   const finishedDate = status.kind === "finished" ? formatShortDate(book.progressUpdatedAt) : null;
 
@@ -188,7 +234,7 @@ function BookGridItem({
           <h3>
             <Link
               href={`/read/${book.id}`}
-              className="block truncate rounded-[4px] text-[14px] leading-[1.35] font-medium text-r5-fg hover:underline focus-visible:shadow-[0_0_0_3px_var(--color-r5-focus)] focus-visible:outline-none"
+              className="block truncate rounded-[4px] text-[14px] max-md:-my-3 max-md:py-3 leading-[1.35] font-medium text-r5-fg hover:underline focus-visible:shadow-[0_0_0_3px_var(--color-r5-focus)] focus-visible:outline-none"
               title={book.title}
             >
               {book.title}
@@ -227,29 +273,18 @@ function BookGridItem({
             )}
           </div>
         </div>
-        <BookMenu
-          book={book}
-          onEdit={onEdit}
-          onDelete={onDelete}
-          onLog={onLog}
-          className="-mt-0.5 -mr-1.5"
-        />
+        <MenuButton book={book} onMenu={onMenu} open={menuOpen} className="-mt-0.5 -mr-1.5" />
       </div>
     </li>
   );
-}
+});
 
-function BookListItem({
+const BookListItem = memo(function BookListItem({
   book,
-  onEdit,
-  onDelete,
   onLog,
-}: {
-  book: Book;
-  onEdit: () => void;
-  onDelete: () => void;
-  onLog: () => void;
-}) {
+  onMenu,
+  menuOpen,
+}: BookItemProps) {
   const status = getBookStatus(book);
   const lastRead = formatLastRead(book.progressUpdatedAt);
 
@@ -269,7 +304,7 @@ function BookListItem({
             <h3>
               <Link
                 href={`/read/${book.id}`}
-                className="block truncate rounded-[4px] text-[14px] leading-[1.35] font-medium text-r5-fg hover:underline focus-visible:shadow-[0_0_0_3px_var(--color-r5-focus)] focus-visible:outline-none"
+                className="block truncate rounded-[4px] text-[14px] max-md:-my-3 max-md:py-3 leading-[1.35] font-medium text-r5-fg hover:underline focus-visible:shadow-[0_0_0_3px_var(--color-r5-focus)] focus-visible:outline-none"
                 title={book.title}
               >
                 {book.title}
@@ -342,12 +377,12 @@ function BookListItem({
         {/* More actions */}
         <div className="flex shrink-0 items-center justify-end gap-1">
           <LogButton book={book} onLog={onLog} />
-          <BookMenu book={book} onEdit={onEdit} onDelete={onDelete} onLog={onLog} />
+          <MenuButton book={book} onMenu={onMenu} open={menuOpen} />
         </div>
       </div>
     </li>
   );
-}
+});
 
 /** One-tap offline log on every book (D114). */
 function LogButton({
@@ -356,7 +391,7 @@ function LogButton({
   className,
 }: {
   book: Book;
-  onLog: () => void;
+  onLog: BookAction;
   className?: string;
 }) {
   return (
@@ -365,7 +400,7 @@ function LogButton({
       size="icon-sm"
       aria-label={`Log reading for ${book.title}`}
       title="Log reading"
-      onClick={onLog}
+      onClick={() => onLog(book)}
       className={cn("size-9 shrink-0 rounded-full! max-md:size-11", className)}
     >
       <ClockPlus strokeWidth={1.75} />
@@ -376,50 +411,109 @@ function LogButton({
 const TILE =
   "flex min-h-[76px] flex-col items-center justify-center gap-1.5 rounded-[18px] px-2 text-[14px] font-medium transition-colors duration-150";
 
-function BookMenu({
+function MenuButton({
   book,
-  onEdit,
-  onDelete,
-  onLog,
+  onMenu,
+  open,
   className,
 }: {
   book: Book;
-  onEdit: () => void;
-  onDelete: () => void;
-  onLog: () => void;
+  onMenu: OpenMenu;
+  open: boolean;
   className?: string;
 }) {
-  const isMobile = useIsMobile();
-  const [sheetOpen, setSheetOpen] = useState(false);
-
-  async function download() {
-    try {
-      const url = await getDownloadUrl(book.id);
-      window.open(url, "_blank", "noopener,noreferrer");
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Couldn't get the file.");
-    }
-  }
-
-  const trigger = (
+  return (
     <Button
       variant="ghost"
       size="icon-sm"
       aria-label={`Options for ${book.title}`}
+      aria-haspopup="menu"
+      aria-expanded={open}
+      onClick={(event) => onMenu(book, event.currentTarget)}
+      onKeyDown={(event) => {
+        if (event.key === "ArrowDown") {
+          event.preventDefault();
+          onMenu(book, event.currentTarget);
+        }
+      }}
       className={cn(
-        "relative size-8 shrink-0 rounded-full! text-r5-fg-muted hover:text-r5-fg max-md:size-11",
+        "size-8 shrink-0 rounded-full! text-r5-fg-muted hover:text-r5-fg max-md:size-11",
         className,
       )}
     >
       <MoreVertical strokeWidth={1.75} />
     </Button>
   );
+}
+
+type MenuTarget = { book: Book; button: HTMLButtonElement; rect: DOMRect };
+
+async function download(book: Book) {
+  try {
+    const url = await getDownloadUrl(book.id);
+    window.open(url, "_blank", "noopener,noreferrer");
+  } catch (error) {
+    toast.error(error instanceof Error ? error.message : "Couldn't get the file.");
+  }
+}
+
+const SHEET_ROW =
+  "flex min-h-12 items-center gap-3 rounded-[16px] px-3 text-left text-[15px] font-medium transition-colors duration-150";
+
+/** One menu for the whole shelf, opened at the button that asked for it. */
+function BookMenu({
+  target,
+  open,
+  onOpenChange,
+  onEdit,
+  onDelete,
+  onLog,
+}: {
+  target: MenuTarget | null;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onEdit: BookAction;
+  onDelete: BookAction;
+  onLog: BookAction;
+}) {
+  const isMobile = useIsMobile();
+  // The next dialog takes focus itself; otherwise it goes back to the button.
+  const openedDialog = useRef(false);
+
+  if (!target) {
+    // Mounted early: the menu must see the first key press to know it was opened by keyboard.
+    return isMobile ? null : (
+      <DropdownMenu open={false}>
+        <DropdownMenuTrigger asChild>
+          <span hidden />
+        </DropdownMenuTrigger>
+      </DropdownMenu>
+    );
+  }
+  const { book, button, rect } = target;
+
+  function choose(action: BookAction) {
+    openedDialog.current = true;
+    onOpenChange(false);
+    action(book);
+  }
+  function restoreFocus(event: Event) {
+    event.preventDefault();
+    if (!openedDialog.current) {
+      button.focus({ preventScroll: true });
+    }
+    openedDialog.current = false;
+  }
 
   if (isMobile) {
     return (
-      <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
-        <SheetTrigger asChild>{trigger}</SheetTrigger>
-        <SheetContent side="bottom" showCloseButton={false} className="gap-0 px-2 pt-0">
+      <Sheet open={open} onOpenChange={onOpenChange}>
+        <SheetContent
+          side="bottom"
+          showCloseButton={false}
+          className="gap-0 px-2 pt-0"
+          onCloseAutoFocus={restoreFocus}
+        >
           <SheetHeader className="px-3 pt-4 pb-3 text-left">
             <SheetTitle className="truncate text-[16px]">{book.title}</SheetTitle>
             <SheetDescription className="truncate">
@@ -428,33 +522,27 @@ function BookMenu({
           </SheetHeader>
           <div className="flex flex-col px-1 pb-2">
             <div className="mb-2 grid grid-cols-2 gap-2">
-            <Link
-              href={`/read/${book.id}`}
-              onClick={() => setSheetOpen(false)}
-              className={cn(TILE, "bg-r5-accent text-r5-on-accent active:bg-r5-accent-hover")}
-            >
-              <BookOpen className="size-5" strokeWidth={1.75} />
-              Read
-            </Link>
-            <button
-              type="button"
-              onClick={() => {
-                setSheetOpen(false);
-                onLog();
-              }}
-              className={cn(TILE, "bg-r5-muted text-r5-fg active:bg-r5-border/70")}
-            >
-              <ClockPlus className="size-5" strokeWidth={1.75} />
-              Log reading
-            </button>
+              <Link
+                href={`/read/${book.id}`}
+                onClick={() => onOpenChange(false)}
+                className={cn(TILE, "bg-r5-accent text-r5-on-accent active:bg-r5-accent-hover")}
+              >
+                <BookOpen className="size-5" strokeWidth={1.75} />
+                Read
+              </Link>
+              <button
+                type="button"
+                onClick={() => choose(onLog)}
+                className={cn(TILE, "bg-r5-muted text-r5-fg active:bg-r5-border/70")}
+              >
+                <ClockPlus className="size-5" strokeWidth={1.75} />
+                Log reading
+              </button>
             </div>
             <button
               type="button"
-              onClick={() => {
-                setSheetOpen(false);
-                onEdit();
-              }}
-              className="flex min-h-12 items-center gap-3 rounded-[16px] px-3 text-left text-[15px] font-medium text-r5-fg transition-colors duration-150 active:bg-r5-muted"
+              onClick={() => choose(onEdit)}
+              className={cn(SHEET_ROW, "text-r5-fg active:bg-r5-muted")}
             >
               <Pencil className="size-4 shrink-0 text-r5-fg-muted" strokeWidth={1.75} />
               Edit details
@@ -462,21 +550,18 @@ function BookMenu({
             <button
               type="button"
               onClick={() => {
-                setSheetOpen(false);
-                void download();
+                onOpenChange(false);
+                void download(book);
               }}
-              className="flex min-h-12 items-center gap-3 rounded-[16px] px-3 text-left text-[15px] font-medium text-r5-fg transition-colors duration-150 active:bg-r5-muted"
+              className={cn(SHEET_ROW, "text-r5-fg active:bg-r5-muted")}
             >
               <Download className="size-4 shrink-0 text-r5-fg-muted" strokeWidth={1.75} />
               Download file
             </button>
             <button
               type="button"
-              onClick={() => {
-                setSheetOpen(false);
-                onDelete();
-              }}
-              className="flex min-h-12 items-center gap-3 rounded-[16px] px-3 text-left text-[15px] font-medium text-r5-danger transition-colors duration-150 active:bg-r5-danger-soft"
+              onClick={() => choose(onDelete)}
+              className={cn(SHEET_ROW, "text-r5-danger active:bg-r5-danger-soft")}
             >
               <Trash2 className="size-4 shrink-0" strokeWidth={1.75} />
               Delete
@@ -488,9 +573,22 @@ function BookMenu({
   }
 
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-[248px] rounded-[24px] p-2">
+    <DropdownMenu open={open} onOpenChange={onOpenChange}>
+      {/* Not a control: it only marks where the menu opens. */}
+      <DropdownMenuTrigger asChild>
+        <span
+          aria-hidden="true"
+          tabIndex={-1}
+          className="pointer-events-none fixed"
+          style={{ left: rect.left, top: rect.top, width: rect.width, height: rect.height }}
+        />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        align="end"
+        aria-label={`Options for ${book.title}`}
+        className="w-[248px] rounded-[24px] p-2"
+        onCloseAutoFocus={restoreFocus}
+      >
         <div className="mb-1.5 grid grid-cols-2 gap-1.5">
           <DropdownMenuItem
             asChild
@@ -504,19 +602,19 @@ function BookMenu({
             </Link>
           </DropdownMenuItem>
           <DropdownMenuItem
-            onSelect={onLog}
+            onSelect={() => choose(onLog)}
             className={cn(TILE, "bg-r5-muted focus:bg-r5-border/70")}
           >
             <ClockPlus className="size-5" strokeWidth={1.75} /> Log reading
           </DropdownMenuItem>
         </div>
-        <DropdownMenuItem onSelect={onEdit}>
+        <DropdownMenuItem onSelect={() => choose(onEdit)}>
           <Pencil strokeWidth={1.75} /> Edit details
         </DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => void download()}>
+        <DropdownMenuItem onSelect={() => void download(book)}>
           <Download strokeWidth={1.75} /> Download file
         </DropdownMenuItem>
-        <DropdownMenuItem variant="destructive" onSelect={onDelete}>
+        <DropdownMenuItem variant="destructive" onSelect={() => choose(onDelete)}>
           <Trash2 strokeWidth={1.75} /> Delete
         </DropdownMenuItem>
       </DropdownMenuContent>

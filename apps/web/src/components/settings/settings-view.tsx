@@ -47,7 +47,7 @@ function subscribeHash(callback: () => void) {
 export function SettingsView({ section }: { section?: SettingsSlug }) {
   const router = useRouter();
   const params = useSearchParams();
-  // The app shell renders a skeleton until the session loads, so this never runs on the server.
+  // The app shell renders a skeleton until hydration, so this never runs on the server.
   const desktop = useSyncExternalStore(
     subscribeDesktop,
     () => window.matchMedia(DESKTOP_QUERY).matches,

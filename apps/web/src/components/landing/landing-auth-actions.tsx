@@ -54,7 +54,7 @@ export function LandingClosingSignInNote() {
 
   return (
     <p className="mt-5 text-[14px]">
-      Already have an account?{" "}
+      New accounts use Google. Already have an account?{" "}
       <Link
         href="/sign-in"
         className="rounded-r5-sm inline-flex min-h-11 items-center font-medium underline underline-offset-4 hover:no-underline focus-visible:shadow-[0_0_0_3px_var(--color-r5-focus)] focus-visible:outline-none sm:min-h-0"

@@ -1,72 +1,55 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { Book } from "@/lib/api";
 import { hashToIndex } from "@/lib/format";
-import { getCoverUrl, queryKeys } from "@/lib/queries";
+import { getCoverUrl, isSameCover, queryKeys } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 
 const COVER_TINTS = ["tint-blue", "tint-green", "tint-yellow", "tint-pink"] as const;
 
+/** Reserves the 2:3 box before the picture arrives. CSS decides the final size. */
+const IMAGE_SIZE = {
+  thumb: { width: 40, height: 60 },
+  preview: { width: 80, height: 120 },
+  grid: { width: 240, height: 360 },
+} as const;
+
 type BookCoverProps = {
-  book: Pick<Book, "id" | "title" | "author" | "hasCover">;
+  book: Pick<Book, "id" | "title" | "author" | "hasCover"> & { coverUrl?: string | null };
   /** Compact thumbnail (list view / small preview). */
   size?: "thumb" | "preview" | "grid";
   className?: string;
 };
 
 /**
- * Round 5 book cover: typographic tint by default, lazily upgrading to the
- * extracted EPUB cover image when `book.hasCover` is true.
+ * Round 5 book cover: typographic tint by default, with the cover image on top when
+ * `book.hasCover` is true. The link comes with the book list; a fresh one is asked for
+ * only when it is missing or has expired.
  */
 export function BookCover({ book, size = "grid", className }: BookCoverProps) {
-  const containerRef = useRef<HTMLDivElement>(null);
-  const [inView, setInView] = useState(
-    () => typeof window !== "undefined" && typeof IntersectionObserver === "undefined",
-  );
   const [loadedUrl, setLoadedUrl] = useState<string | null>(null);
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
 
-  const shouldObserve = Boolean(book.hasCover) && !inView;
-
-  useEffect(() => {
-    if (!shouldObserve) {
-      return;
-    }
-    const node = containerRef.current;
-    if (!node || typeof IntersectionObserver === "undefined") {
-      return;
-    }
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) {
-          setInView(true);
-          observer.disconnect();
-        }
-      },
-      { rootMargin: "200px" },
-    );
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, [shouldObserve]);
-
-  const coverQuery = useQuery({
+  const listUrl = (book.hasCover && book.coverUrl) || null;
+  const needsFresh = Boolean(book.hasCover) && (!listUrl || failedUrl === listUrl);
+  const fresh = useQuery({
     queryKey: queryKeys.coverUrl(book.id),
     queryFn: () => getCoverUrl(book.id),
-    enabled: Boolean(book.hasCover) && inView,
-    staleTime: 4 * 60 * 1000,
+    enabled: needsFresh,
+    // One try per cover: if the new link fails too, the typographic cover stays.
+    staleTime: Number.POSITIVE_INFINITY,
     retry: false,
   });
 
-  const url = coverQuery.data?.url ?? null;
-  const showImage = Boolean(url) && failedUrl !== url;
-  const imageLoaded = Boolean(url) && loadedUrl === url;
+  const latestUrl = needsFresh ? (fresh.data?.url ?? null) : listUrl;
+  // Links get a new signature every hour. Keep a picture that is already on screen.
+  const url = loadedUrl && latestUrl && isSameCover(loadedUrl, latestUrl) ? loadedUrl : latestUrl;
   const tint = COVER_TINTS[hashToIndex(book.id, COVER_TINTS.length)];
 
   return (
     <div
-      ref={containerRef}
       data-cover-tint={tint}
       className={cn(
         "r5-cover",
@@ -82,20 +65,20 @@ export function BookCover({ book, size = "grid", className }: BookCoverProps) {
         ) : null}
       </div>
 
-      {showImage ? (
+      {url && failedUrl !== url ? (
         // Short-lived presigned S3 URLs cannot go through Next.js image optimization.
         // eslint-disable-next-line @next/next/no-img-element
         <img
-          src={url!}
-          alt=""
+          key={url}
+          // Before src, so the browser knows not to fetch it early
           loading="lazy"
           decoding="async"
+          src={url}
+          alt=""
+          {...IMAGE_SIZE[size]}
           onLoad={() => setLoadedUrl(url)}
           onError={() => setFailedUrl(url)}
-          className={cn(
-            "r5-cover-img",
-            imageLoaded ? "opacity-100" : "opacity-0",
-          )}
+          className={cn("r5-cover-img", loadedUrl === url ? "opacity-100" : "opacity-0")}
         />
       ) : null}
     </div>

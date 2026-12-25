@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import type { ReactNode } from "react";
+import Link from "next/link";
 import {
   Bookmark as BookmarkIcon,
   Check,
@@ -22,13 +23,19 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { useAnnotations } from "@/hooks/use-annotations";
-import { api } from "@/lib/api";
 import type { Highlight, HighlightColor } from "@/lib/api";
 import { HIGHLIGHT_DOT, HIGHLIGHT_LABEL, HIGHLIGHT_ORDER } from "@/lib/highlight-colors";
-import { newIdempotencyKey } from "@/lib/idempotency";
+import { SubmissionKeys } from "@/lib/idempotency";
 import { formatPlaceLabel, positionFromUnknown } from "@/lib/progress";
 import type { ProgressPosition } from "@/lib/progress";
 import { cn } from "@/lib/utils";
+import { errorText, isSignedOutError, readerApi, signInHref } from "./reader-api";
+import { keepNoteDraft, readNoteDraft } from "./reader-note-drafts";
+import { pendingDeletes } from "./reader-pending-deletes";
+import type { AnnotationKind } from "./reader-pending-deletes";
+import { useReaderPlace } from "./reader-place-store";
+import type { ReaderPlaceStore } from "./reader-place-store";
+import { ReaderUndoBar } from "./reader-undo-bar";
 import "./annotations-panel.css";
 
 export type AnnotationsTab = "notes" | "highlights" | "bookmarks";
@@ -50,8 +57,8 @@ type Props = {
   onJump?: (position: ProgressPosition) => void;
   /** Chapter labels keyed by spine index, so rows read “The Margin as a Workspace”. */
   spineLabels?: Readonly<Record<number, string>>;
-  /** Current reading place, so “Add note” lands where the reader is. */
-  currentPosition?: ProgressPosition | null;
+  /** Live reading place, so “Add note” says where it lands. */
+  place: ReaderPlaceStore;
   /** Add a note at the current place (opens the shell's note editor). */
   onAddNote?: () => void;
   /** Add a bookmark at the current place. */
@@ -72,7 +79,7 @@ export function AnnotationsPanel({
   onTabChange,
   onJump,
   spineLabels,
-  currentPosition,
+  place: placeStore,
   onAddNote,
   onAddBookmark,
   onAddHighlightNote,
@@ -81,12 +88,18 @@ export function AnnotationsPanel({
 }: Props) {
   const query = useAnnotations(bookId);
   const { highlights, bookmarks, notes } = query;
-  const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
-  const [noteDraft, setNoteDraft] = useState("");
-  const [noteError, setNoteError] = useState<string | null>(null);
+  // An edit that wasn't saved before signing out or reloading comes back open.
+  const [keptEdit] = useState(() => {
+    const draft = readNoteDraft(bookId);
+    return draft?.kind === "edit" ? draft : null;
+  });
+  const [editingNoteId, setEditingNoteId] = useState<string | null>(keptEdit?.noteId ?? null);
+  const [noteDraft, setNoteDraft] = useState(keptEdit?.body ?? "");
+  const [noteError, setNoteError] = useState<{ message: string; signedOut: boolean } | null>(null);
   const [noteSaving, setNoteSaving] = useState(false);
   const [mutationBusy, setMutationBusy] = useState(false);
   const mutationLock = useRef(false);
+  const [keys] = useState(() => new SubmissionKeys());
   const [editingBookmarkId, setEditingBookmarkId] = useState<string | null>(null);
   const [bookmarkDraft, setBookmarkDraft] = useState("");
 
@@ -96,7 +109,6 @@ export function AnnotationsPanel({
   async function runMutation(
     request: () => Promise<unknown>,
     fallbackError: string,
-    successMessage?: string,
   ) {
     if (mutationLock.current) {
       return false;
@@ -105,13 +117,10 @@ export function AnnotationsPanel({
     setMutationBusy(true);
     try {
       await request();
-      if (successMessage) {
-        toast.success(successMessage);
-      }
       await query.invalidate();
       return true;
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : fallbackError);
+      toast.error(errorText(error, fallbackError));
       return false;
     } finally {
       mutationLock.current = false;
@@ -119,52 +128,43 @@ export function AnnotationsPanel({
     }
   }
 
-  function deleteHighlight(id: string) {
-    return runMutation(
-      () => api(`/highlights/${id}`, { method: "DELETE", idempotencyKey: newIdempotencyKey() }),
-      "Couldn't remove the highlight.",
-      "Highlight removed",
+  /** Hidden at once; the request waits until Undo has expired. */
+  function remove(kind: AnnotationKind, id: string) {
+    pendingDeletes.add({ bookId, kind, id });
+    // The pressed button is gone; keep keyboard focus in the list.
+    document.getElementById("annotation-tab-content")?.focus();
+  }
+
+  function patch<T extends object>(path: string, body: T) {
+    return keys.send([path, body], (idempotencyKey) =>
+      readerApi(path, { method: "PATCH", body, idempotencyKey }),
     );
   }
 
   function setColor(id: string, color: HighlightColor) {
     return runMutation(
-      () =>
-        api(`/highlights/${id}`, {
-          method: "PATCH",
-          body: { color },
-          idempotencyKey: newIdempotencyKey(),
-        }),
+      () => patch(`/highlights/${id}`, { color }),
       "Couldn't change the highlight color.",
-    );
-  }
-
-  function deleteBookmark(id: string) {
-    return runMutation(
-      () => api(`/bookmarks/${id}`, { method: "DELETE", idempotencyKey: newIdempotencyKey() }),
-      "Couldn't delete the bookmark.",
-      "Bookmark removed",
     );
   }
 
   function renameBookmark(id: string, label: string) {
     return runMutation(
-      () =>
-        api(`/bookmarks/${id}`, {
-          method: "PATCH",
-          body: { label: label.trim() || null },
-          idempotencyKey: newIdempotencyKey(),
-        }),
+      () => patch(`/bookmarks/${id}`, { label: label.trim() || null }),
       "Couldn't rename the bookmark.",
     );
   }
 
-  function deleteNote(id: string) {
-    return runMutation(
-      () => api(`/notes/${id}`, { method: "DELETE", idempotencyKey: newIdempotencyKey() }),
-      "Couldn't delete the note.",
-      "Note deleted",
-    );
+  function changeNoteDraft(id: string, body: string) {
+    setNoteDraft(body);
+    keepNoteDraft(bookId, { kind: "edit", noteId: id, body });
+  }
+
+  function stopEditingNote() {
+    keepNoteDraft(bookId, null);
+    setEditingNoteId(null);
+    setNoteDraft("");
+    setNoteError(null);
   }
 
   /** Draft survives a failed save; Retry re-sends the same text. */
@@ -176,17 +176,15 @@ export function AnnotationsPanel({
     setNoteSaving(true);
     setNoteError(null);
     try {
-      await api(`/notes/${id}`, {
-        method: "PATCH",
-        body: { body },
-        idempotencyKey: newIdempotencyKey(),
-      });
-      setEditingNoteId(null);
-      setNoteDraft("");
+      await patch(`/notes/${id}`, { body });
+      stopEditingNote();
       toast.success("Note saved");
       await query.invalidate();
     } catch (error) {
-      setNoteError(error instanceof Error ? error.message : "Couldn't save the note.");
+      setNoteError({
+        message: errorText(error, "Couldn't save the note."),
+        signedOut: isSignedOutError(error),
+      });
     } finally {
       setNoteSaving(false);
     }
@@ -276,8 +274,7 @@ export function AnnotationsPanel({
               <button
                 type="button"
                 className="annotation-link is-danger"
-                disabled={mutationBusy}
-                onClick={() => void deleteHighlight(h.id)}
+                onClick={() => remove("highlights", h.id)}
               >
                 <Trash2 aria-hidden="true" /> Remove
               </button>
@@ -338,8 +335,7 @@ export function AnnotationsPanel({
                     type="button"
                     className="annotation-icon-button is-danger"
                     aria-label={`Delete bookmark at ${label}`}
-                    disabled={mutationBusy}
-                    onClick={() => void deleteBookmark(b.id)}
+                    onClick={() => remove("bookmarks", b.id)}
                   >
                     <Trash2 aria-hidden="true" />
                   </button>
@@ -455,19 +451,25 @@ export function AnnotationsPanel({
                     className="annotation-textarea"
                     value={noteDraft}
                     maxLength={NOTE_MAX}
-                    onChange={(event) => setNoteDraft(event.target.value)}
+                    onChange={(event) => changeNoteDraft(n.id, event.target.value)}
                   />
                   {noteError ? (
                     <p className="annotation-inline-error" role="alert">
-                      <span>{noteError} Your draft is kept.</span>
-                      <button
-                        type="button"
-                        className="annotation-link"
-                        disabled={noteSaving}
-                        onClick={() => void saveNote(n.id)}
-                      >
-                        Try again
-                      </button>
+                      <span>{noteError.message} Your draft is kept.</span>
+                      {noteError.signedOut ? (
+                        <Link className="annotation-link" href={signInHref(bookId)}>
+                          Sign in
+                        </Link>
+                      ) : (
+                        <button
+                          type="button"
+                          className="annotation-link"
+                          disabled={noteSaving}
+                          onClick={() => void saveNote(n.id)}
+                        >
+                          Try again
+                        </button>
+                      )}
                     </p>
                   ) : null}
                   <div className="annotation-editor-actions">
@@ -475,10 +477,7 @@ export function AnnotationsPanel({
                       type="button"
                       variant="outline"
                       size="sm"
-                      onClick={() => {
-                        setEditingNoteId(null);
-                        setNoteError(null);
-                      }}
+                      onClick={stopEditingNote}
                       disabled={noteSaving}
                     >
                       Cancel
@@ -511,8 +510,7 @@ export function AnnotationsPanel({
                     <button
                       type="button"
                       className="annotation-link is-danger"
-                      disabled={mutationBusy}
-                      onClick={() => void deleteNote(n.id)}
+                      onClick={() => remove("notes", n.id)}
                     >
                       <Trash2 aria-hidden="true" /> Delete
                     </button>
@@ -619,15 +617,7 @@ export function AnnotationsPanel({
 
   const subbar = (
     <div className="annotation-subbar">
-      <span className="annotation-subbar-hint">
-        {tab === "bookmarks"
-          ? currentPosition
-            ? `Saving at ${place(currentPosition)}`
-            : "Saved places in this book"
-          : currentPosition
-            ? `At ${place(currentPosition)}`
-            : "This book"}
-      </span>
+      <PlaceHint place={placeStore} bookmarks={tab === "bookmarks"} spineLabels={spineLabels} />
       {addAction ? (
         <Button type="button" variant="outline" size="sm" onClick={addAction.run}>
           <Plus /> {addAction.label}
@@ -667,10 +657,12 @@ export function AnnotationsPanel({
           className="annotation-body"
           id="annotation-tab-content"
           role="tabpanel"
+          tabIndex={-1}
           aria-labelledby={`annotation-tab-${tab}`}
         >
           {content}
         </div>
+        <ReaderUndoBar />
       </aside>
     );
   }
@@ -696,12 +688,39 @@ export function AnnotationsPanel({
           className="annotation-body"
           id="annotation-tab-content"
           role="tabpanel"
+          tabIndex={-1}
           aria-labelledby={`annotation-tab-${tab}`}
         >
           {content}
         </div>
+        <ReaderUndoBar />
       </SheetContent>
     </Sheet>
+  );
+}
+
+/** Follows every move, so it subscribes on its own instead of re-rendering the list. */
+function PlaceHint({
+  place,
+  bookmarks,
+  spineLabels,
+}: {
+  place: ReaderPlaceStore;
+  bookmarks: boolean;
+  spineLabels?: Readonly<Record<number, string>>;
+}) {
+  const { position } = useReaderPlace(place);
+  const label = position ? formatPlaceLabel(position, spineLabels) : null;
+  return (
+    <span className="annotation-subbar-hint">
+      {bookmarks
+        ? label
+          ? `Saving at ${label}`
+          : "Saved places in this book"
+        : label
+          ? `At ${label}`
+          : "This book"}
+    </span>
   );
 }
 

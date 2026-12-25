@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api } from "@/lib/api";
+import { readerApi } from "@/components/reader/reader-api";
 
 /** Serializes book preference writes; leaving the reader flushes the latest change. */
 export function useReaderDisplaySaver(bookId: string) {
@@ -23,7 +23,7 @@ export function useReaderDisplaySaver(bookId: string) {
     const version = revision.current;
     chain.current = chain.current.then(async () => {
       try {
-        await api(`/books/${bookId}/settings`, {
+        await readerApi(`/books/${bookId}/settings`, {
           method: "PUT",
           body: { preferences },
           keepalive: true,
