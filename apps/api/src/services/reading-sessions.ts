@@ -1,6 +1,6 @@
 /**
  * Checkpointed reading sessions (D109).
- * Server timestamps only; credit lastConfirmedAt; gaps > 90s close the session.
+ * Server timestamps only; credit lastConfirmedAt; gaps > 150s close the session.
  * Mutations serialize on user (start) or session row (checkpoint/end).
  */
 
@@ -8,7 +8,8 @@ import type { Prisma } from "../generated/prisma/client.js";
 import { AppError } from "../errors.js";
 import { recordEvent } from "./events.js";
 
-export const CHECKPOINT_GAP_MS = 90_000;
+/** Check-ins come every 60 s, so one can be missed without ending the session. */
+export const CHECKPOINT_GAP_MS = 150_000;
 
 type Tx = Prisma.TransactionClient;
 

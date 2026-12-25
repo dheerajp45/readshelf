@@ -2,10 +2,10 @@ import type { NextFunction, Request, Response } from "express";
 import { AppError } from "../errors.js";
 import { currentUser } from "./session.js";
 import {
+  claimIdempotency,
   fingerprintRequest,
-  lookupIdempotency,
   requireIdempotencyKey,
-  saveIdempotency,
+  settleIdempotency,
 } from "../services/idempotency.js";
 
 /**
@@ -17,7 +17,7 @@ export async function withIdempotency(req: Request, res: Response, next: NextFun
     const user = currentUser(req);
     const key = requireIdempotencyKey(req.headers["idempotency-key"]);
     const fingerprint = fingerprintRequest(req.method, req.originalUrl, req.body ?? null);
-    const hit = await lookupIdempotency(user.id, key, fingerprint);
+    const hit = await claimIdempotency(user.id, key, fingerprint);
 
     if (hit.kind === "conflict") {
       throw new AppError(
@@ -31,19 +31,23 @@ export async function withIdempotency(req: Request, res: Response, next: NextFun
       return;
     }
 
+    if (hit.kind === "in_progress") {
+      throw new AppError(
+        409,
+        "IDEMPOTENCY_IN_PROGRESS",
+        "This request is still being saved. Try again in a moment.",
+      );
+    }
+
     (req as Request & { idempotencyKey?: string }).idempotencyKey = key;
 
     const originalJson = res.json.bind(res);
     res.json = ((body: unknown) => {
-      const status = res.statusCode || 200;
-      void saveIdempotency({
-        userId: user.id,
-        key,
-        fingerprint,
-        status,
-        body: (body ?? null) as never,
-      }).catch((error) => console.error("[idempotency] save failed", error));
-      return originalJson(body);
+      // Store the answer first: a retry that arrives right after it must find it
+      void settleIdempotency(hit.id, res.statusCode || 200, (body ?? {}) as never)
+        .catch((error: unknown) => console.error("[idempotency] save failed", error))
+        .finally(() => originalJson(body));
+      return res;
     }) as typeof res.json;
 
     next();

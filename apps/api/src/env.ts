@@ -40,6 +40,18 @@ const schema = z.object({
     .enum(["true", "false"])
     .default("true")
     .transform((v) => v === "true"),
+
+  /** Webhooks stay off until the owner turns them on (D118). */
+  WEBHOOKS_ENABLED: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((v) => v === "true"),
+
+  /**
+   * Shared with the web app (same value there). When set, only requests carrying it are served, so
+   * nobody can skip the web origin and fake their IP (D119). Required in production.
+   */
+  PROXY_SHARED_SECRET: z.string().min(32, "Use 32+ random characters").optional(),
 });
 
 // Empty strings in .env mean "not set".
@@ -58,3 +70,8 @@ if (!parsed.success) {
 
 export const env = parsed.data;
 export const isProduction = env.NODE_ENV === "production";
+
+if (isProduction && !env.PROXY_SHARED_SECRET) {
+  console.error("PROXY_SHARED_SECRET must be set in production (same value as on the web app).");
+  process.exit(1);
+}

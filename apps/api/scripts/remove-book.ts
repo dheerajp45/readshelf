@@ -11,6 +11,9 @@ import { confirm, performer, readArgs, required } from "./lib.js";
 
 const USAGE = 'npm run admin:remove-book -w api -- --book <bookId> --reason "..." [--complaint REF] [--yes]';
 
+/** When to disable a repeat offender (D068). */
+const REPEAT_LIMIT = 3;
+
 const args = readArgs({
   book: { type: "string" },
   reason: { type: "string" },
@@ -42,7 +45,7 @@ await confirm(
   args.yes === true,
 );
 
-await deleteBook(book.userId, book.id);
+const removed = await deleteBook(book.userId, book.id);
 await prisma.moderationAction.create({
   data: {
     action: "book_removed",
@@ -55,6 +58,16 @@ await prisma.moderationAction.create({
   },
 });
 
-console.log(`Removed. Valid complaints on record for this owner: ${previous + 1}.`);
+console.log(
+  removed?.filesDeleted === false
+    ? "Removed from the library, but STORAGE DELETE FAILED. It is queued: the API retries it every few minutes. Check again before telling the complainant it is gone."
+    : "Removed from the library and from storage.",
+);
+console.log(`Valid complaints on record for this owner: ${previous + 1}.`);
+if (previous + 1 >= REPEAT_LIMIT) {
+  console.log(
+    `\nREPEAT OFFENDER (${REPEAT_LIMIT}+). The policy is to disable the account (D068):\n  npm run admin:disable-user -w api -- --user ${book.userId} --reason "${previous + 1} valid complaints"`,
+  );
+}
 console.log("Remember to notify the owner when appropriate (D068).");
 await prisma.$disconnect();

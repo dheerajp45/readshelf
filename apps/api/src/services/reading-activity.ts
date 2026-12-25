@@ -3,7 +3,7 @@
  * Credits confirmed browser intervals (overlap de-duped) + paper-log minutes.
  */
 
-import { calendarDateInZone, zonedMidnightUtc } from "./timezone.js";
+import { addCalendarDays, calendarDateInZone, zonedMidnightUtc } from "./timezone.js";
 
 export type SessionIntervalInput = {
   id: string;
@@ -199,13 +199,9 @@ export function aggregateByCalendarDay(
     const end = slice.endMs;
     while (cursor < end) {
       const date = calendarDateInZone(new Date(cursor), timeZone);
-      const [ys, ms, ds] = date.split("-");
-      const y = Number(ys);
-      const m = Number(ms);
-      const d = Number(ds);
-      const nextDate = new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10);
-      const nextMidnight = zonedMidnightUtc(nextDate, timeZone).getTime();
-      const segmentEnd = Math.min(end, nextMidnight);
+      const nextMidnight = zonedMidnightUtc(addCalendarDays(date, 1), timeZone).getTime();
+      // Always move forward, whatever the timezone data says
+      const segmentEnd = Math.min(end, Math.max(nextMidnight, cursor + 1000));
       addBrowser(date, slice.bookId, Math.floor((segmentEnd - cursor) / 1000));
       cursor = segmentEnd;
     }
@@ -238,7 +234,7 @@ export function computeStreaks(
   let run = 0;
   let prev: string | null = null;
   for (const date of dates) {
-    if (prev && nextDay(prev) === date) {
+    if (prev && addCalendarDays(prev, 1) === date) {
       run += 1;
     } else {
       run = 1;
@@ -248,7 +244,7 @@ export function computeStreaks(
   }
 
   // Current streak may end today or yesterday.
-  const yesterday = prevDay(today);
+  const yesterday = addCalendarDays(today, -1);
   let current = 0;
   let cursor: string | null = null;
   if ((dayTotals.get(today) ?? 0) >= STREAK_MIN_SECONDS) {
@@ -258,26 +254,10 @@ export function computeStreaks(
   }
   while (cursor && (dayTotals.get(cursor) ?? 0) >= STREAK_MIN_SECONDS) {
     current += 1;
-    cursor = prevDay(cursor);
+    cursor = addCalendarDays(cursor, -1);
   }
 
   return { currentStreak: current, longestStreak: longest };
-}
-
-function nextDay(dateStr: string): string {
-  const [ys, ms, ds] = dateStr.split("-");
-  const y = Number(ys);
-  const m = Number(ms);
-  const d = Number(ds);
-  return new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10);
-}
-
-function prevDay(dateStr: string): string {
-  const [ys, ms, ds] = dateStr.split("-");
-  const y = Number(ys);
-  const m = Number(ms);
-  const d = Number(ds);
-  return new Date(Date.UTC(y, m - 1, d - 1)).toISOString().slice(0, 10);
 }
 
 export { STREAK_MIN_SECONDS };

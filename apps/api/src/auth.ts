@@ -8,20 +8,19 @@ import {
   getSessionFromCtx,
 } from "better-auth/api";
 import { prisma } from "./db.js";
+import { CLIENT_IP_HEADER } from "./services/client-ip.js";
 import { env, isProduction } from "./env.js";
 import { deleteAllUserObjects, scheduleDelayedUserSweep, sweepUserObjects } from "./services/books.js";
 
 import {
   FRESH_SESSION_SECONDS,
+  MAX_NAME_LENGTH,
   MIN_PASSWORD_LENGTH,
   validateUserProvisioning,
   requireSameGoogleUser,
   requireTermsAcceptance,
   TOS_VERSION,
 } from "./auth-policy.js";
-
-/** Internal header carrying the client IP that Express resolved. Set in app.ts; clients can't spoof it. */
-export const CLIENT_IP_HEADER = "x-client-ip";
 
 if (!env.BETTER_AUTH_SECRET || env.BETTER_AUTH_SECRET.length < 32) {
   console.error(
@@ -34,8 +33,9 @@ if (!env.BETTER_AUTH_SECRET || env.BETTER_AUTH_SECRET.length < 32) {
  * Better Auth (D039 / D106) mounted on Express at /api/auth/*.
  * The browser reaches it through the Next.js /api rewrite, so the session cookie is first-party (D080).
  *
- * Sign-in methods: email/password and Google. Google-only users can set a password in Settings;
- * password users can connect Google in Settings. Implicit email-based merges are disabled.
+ * New accounts are Google-only (D117): Google proves the email is theirs, so nobody can block
+ * someone else's address. Password sign-in still works; Google users can set one in Settings and
+ * password users can connect Google. Implicit email-based merges are disabled.
  */
 export const auth = betterAuth({
   appName: "Readshelf",
@@ -58,9 +58,9 @@ export const auth = betterAuth({
 
   emailAndPassword: {
     enabled: true,
+    disableSignUp: true,
     minPasswordLength: MIN_PASSWORD_LENGTH,
     // No SMTP in this release (D103/D106). Password reset stays disabled.
-    // Duplicate-email signup returns a clear error rather than a silent second account.
   },
 
   socialProviders: {
@@ -102,12 +102,6 @@ export const auth = betterAuth({
   onAPIError: { errorURL: `${env.WEB_ORIGIN}/sign-in` },
   hooks: {
     before: createAuthMiddleware(async (ctx) => {
-      if (ctx.path === "/sign-up/email") {
-        // Zod strips unknown body fields; the web client sends this trusted header instead.
-        requireTermsAcceptance(ctx.headers?.get("x-terms-accepted") === "true");
-        return;
-      }
-
       if (ctx.path === "/link-social") {
         if (ctx.headers?.get("origin") !== env.WEB_ORIGIN) {
           throw new APIError("FORBIDDEN", {
@@ -231,8 +225,21 @@ export const auth = betterAuth({
           if (state) {
             requireTermsAcceptance(state?.serverContext?.termsAccepted);
           }
-          // Email/password signup already passed the before-hook terms check.
-          return { data: { ...user, tosAcceptedAt: new Date(), tosVersion: TOS_VERSION } };
+          return {
+            data: {
+              ...user,
+              name: user.name.slice(0, MAX_NAME_LENGTH),
+              tosAcceptedAt: new Date(),
+              tosVersion: TOS_VERSION,
+            },
+          };
+        },
+      },
+      update: {
+        before: async (user) => {
+          return typeof user.name === "string"
+            ? { data: { ...user, name: user.name.trim().slice(0, MAX_NAME_LENGTH) } }
+            : undefined;
         },
       },
     },

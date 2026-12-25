@@ -8,13 +8,8 @@ import { prisma } from "../db.js";
 import { AppError } from "../errors.js";
 import { currentUser, requireSession } from "../middleware/session.js";
 import { mutationLimiter } from "../middleware/rate-limit.js";
-import {
-  aggregateByCalendarDay,
-  attributeOverlappingIntervals,
-  computeStreaks,
-  sessionToInterval,
-} from "../services/reading-activity.js";
-import type { DaySeconds } from "../services/reading-activity.js";
+import { buildDayMapFromRows, loadActivityRows } from "../services/activity-rows.js";
+import { computeStreaks } from "../services/reading-activity.js";
 import { buildActivityBooks } from "../services/reading-analytics.js";
 import {
   addCalendarDays,
@@ -24,6 +19,7 @@ import {
   listCalendarDays,
   normalizeTimeZone,
   weekBoundsContaining,
+  zonedDayBounds,
 } from "../services/timezone.js";
 
 export const activityRouter = Router();
@@ -42,62 +38,6 @@ async function loadUserActivityContext(userId: string) {
   return user;
 }
 
-type SessionSelect = {
-  id: string;
-  bookId: string;
-  startedAt: Date;
-  endedAt: Date | null;
-  durationSeconds: number | null;
-  lastConfirmedAt: Date | null;
-};
-
-type PaperSelect = {
-  bookId: string;
-  loggedAt: Date;
-  minutes: number | null;
-};
-
-/** One aggregation pass for a user's sessions + paper logs (D109). */
-export function buildDayMapFromRows(
-  sessions: Array<SessionSelect>,
-  paperLogs: Array<PaperSelect>,
-  timeZone: string,
-): Map<string, DaySeconds> {
-  const intervals: Array<NonNullable<ReturnType<typeof sessionToInterval>>> = [];
-  for (const session of sessions) {
-    const interval = sessionToInterval(session);
-    if (interval) {
-      intervals.push(interval);
-    }
-  }
-  const slices = attributeOverlappingIntervals(intervals);
-  return aggregateByCalendarDay(slices, paperLogs, timeZone);
-}
-
-async function loadAllActivityRows(userId: string): Promise<{
-  sessions: Array<SessionSelect>;
-  paperLogs: Array<PaperSelect>;
-}> {
-  const [sessions, paperLogs] = await Promise.all([
-    prisma.readingSession.findMany({
-      where: { userId },
-      select: {
-        id: true,
-        bookId: true,
-        startedAt: true,
-        endedAt: true,
-        durationSeconds: true,
-        lastConfirmedAt: true,
-      },
-    }),
-    prisma.offlineLog.findMany({
-      where: { userId, minutes: { not: null, gt: 0 } },
-      select: { bookId: true, loggedAt: true, minutes: true },
-    }),
-  ]);
-  return { sessions, paperLogs };
-}
-
 /** GET /activity/summary — totals, streaks, 365-day heatmap from one dataset */
 activityRouter.get("/summary", async (req, res) => {
   const user = currentUser(req);
@@ -108,7 +48,7 @@ activityRouter.get("/summary", async (req, res) => {
   const fromDate = addCalendarDays(today, -364);
   const week = weekBoundsContaining(today, timeZone);
 
-  const { sessions, paperLogs } = await loadAllActivityRows(user.id);
+  const { sessions, paperLogs } = await loadActivityRows(user.id);
   const dayMap = buildDayMapFromRows(sessions, paperLogs, timeZone);
 
   let todaySeconds = 0;
@@ -163,7 +103,7 @@ activityRouter.get("/days/:date", async (req, res) => {
   const date = parsed.data;
   const account = await loadUserActivityContext(user.id);
   const timeZone = normalizeTimeZone(account.readingTimezone);
-  const { sessions, paperLogs } = await loadAllActivityRows(user.id);
+  const { sessions, paperLogs } = await loadActivityRows(user.id, zonedDayBounds(date, timeZone));
   const dayMap = buildDayMapFromRows(sessions, paperLogs, timeZone);
   const day = dayMap.get(date);
 

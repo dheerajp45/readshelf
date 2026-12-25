@@ -82,6 +82,13 @@ showcaseRouter.patch("/", mutationLimiter, async (req, res) => {
   });
 
   if (body.enabled === true) {
+    if (!user.emailVerified) {
+      throw new AppError(
+        403,
+        "EMAIL_NOT_VERIFIED",
+        "Connect Google in Settings to confirm your email before sharing a public page.",
+      );
+    }
     const effective = username !== undefined ? username : current.showcaseUsername;
     if (!effective) {
       throw new AppError(

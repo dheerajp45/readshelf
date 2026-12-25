@@ -1,5 +1,6 @@
 import type { Prisma } from "../generated/prisma/client.js";
 import { prisma } from "../db.js";
+import { env } from "../env.js";
 
 export type ActivityType =
   | "progress.updated"
@@ -40,6 +41,8 @@ export async function recordEvent(
       idempotencyKey: args.idempotencyKey ?? null,
     },
   });
+
+  if (!env.WEBHOOKS_ENABLED) {return event;}
 
   const endpoints = await tx.webhookEndpoint.findMany({
     where: {

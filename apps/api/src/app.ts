@@ -1,14 +1,16 @@
 import express from "express";
 import helmet from "helmet";
 import { toNodeHandler } from "better-auth/node";
-import { auth, CLIENT_IP_HEADER } from "./auth.js";
+import { auth } from "./auth.js";
 import { env } from "./env.js";
 import { errorHandler, notFoundHandler } from "./errors.js";
 import { readDeviceHeader } from "./middleware/device.js";
+import { apiLimiter } from "./middleware/rate-limit.js";
+import { rejectNullCharacters, requireSameOrigin } from "./middleware/request-guards.js";
 import { accountRouter } from "./routes/account.js";
 import { activityRouter } from "./routes/activity.js";
 import { annotationsRouter, bookAnnotationsRouter } from "./routes/annotations.js";
-import { booksRouter } from "./routes/books.js";
+import { booksRouter } from "./routes/books/index.js";
 import { devicesRouter } from "./routes/devices.js";
 import { meRouter } from "./routes/me.js";
 import { bookSettingsRouter, settingsRouter } from "./routes/settings.js";
@@ -16,6 +18,11 @@ import { syncRouter } from "./routes/sync.js";
 import { publicShowcaseRouter } from "./routes/public-showcase.js";
 import { showcaseRouter } from "./routes/showcase.js";
 import { webhooksRouter } from "./routes/webhooks.js";
+import { trustedProxy } from "./services/client-ip.js";
+import { logAuthFailures } from "./services/security-log.js";
+
+/** Sign-in bodies are tiny; anything bigger is abuse. */
+const AUTH_BODY_LIMIT = "32kb";
 
 /**
  * Express app (D036). Everything public lives under /api so the Next.js rewrite can forward it 1:1 (D080):
@@ -31,24 +38,28 @@ export function createApp() {
   app.disable("x-powered-by");
   app.use(helmet({ crossOriginResourcePolicy: { policy: "same-site" } }));
 
-  // One trusted client IP for every rate limiter (D064): Express derives it from the socket +
-  // TRUST_PROXY hops, then overwrites x-client-ip so a client can never supply its own.
-  app.use((req, _res, next) => {
-    req.headers[CLIENT_IP_HEADER] = req.ip ?? req.socket.remoteAddress ?? "";
-    next();
-  });
-
-  // Better Auth reads the raw body itself — mount it BEFORE express.json()
-  app.all("/api/auth/{*splat}", toNodeHandler(auth));
-
-  app.use(express.json({ limit: "100kb" }));
-  app.use(readDeviceHeader);
-
   const health = (_req: express.Request, res: express.Response) => {
     res.json({ ok: true, service: "api", time: new Date().toISOString() });
   };
+  // The host's own health checks don't pass through the web app
   app.get("/health", health);
+
+  // Everything below must come through the web app, with one trusted client IP (D064, D119)
+  app.use(trustedProxy());
+
+  // Better Auth has no body limit of its own, so read the body here first
+  app.all(
+    "/api/auth/{*splat}",
+    logAuthFailures,
+    express.text({ type: () => true, limit: AUTH_BODY_LIMIT }),
+    toNodeHandler(auth),
+  );
+
   app.get("/api/v1/health", health);
+  app.use("/api/v1", apiLimiter, requireSameOrigin);
+  app.use(express.json({ limit: "100kb" }));
+  app.use(rejectNullCharacters);
+  app.use(readDeviceHeader);
 
   app.use("/api/v1/me", meRouter);
   app.use("/api/v1/account", accountRouter);

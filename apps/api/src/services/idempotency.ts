@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import type { Prisma } from "../generated/prisma/client.js";
 import { prisma } from "../db.js";
 import { AppError } from "../errors.js";
@@ -20,45 +20,71 @@ function stableStringify(value: unknown): string {
   return `{${keys.map((k) => `${JSON.stringify(k)}:${stableStringify(obj[k])}`).join(",")}}`;
 }
 
-export type IdempotencyHit =
-  | { kind: "miss" }
-  | { kind: "replay"; status: number; body: unknown }
-  | { kind: "conflict" };
+/** `responseStatus` while the first request is still running. */
+const IN_PROGRESS = 0;
+/** A claim older than this belongs to a request that died with the server; the key may be used again. */
+export const CLAIM_STALE_MS = 60_000;
 
-/** Look up a prior response for this user+key. */
-export async function lookupIdempotency(
+export type IdempotencyClaim =
+  | { kind: "claimed"; id: string }
+  | { kind: "replay"; status: number; body: unknown }
+  | { kind: "conflict" }
+  | { kind: "in_progress" };
+
+/**
+ * Reserve user+key before doing any work, so two simultaneous requests can't both run (D045, D087).
+ * The unique index decides the winner.
+ */
+export async function claimIdempotency(
   userId: string,
   key: string,
   fingerprint: string,
-): Promise<IdempotencyHit> {
-  const row = await prisma.idempotencyRecord.findUnique({
-    where: { userId_key: { userId, key } },
+  now = new Date(),
+): Promise<IdempotencyClaim> {
+  const where = { userId_key: { userId, key } };
+  const claim = {
+    requestFingerprint: fingerprint,
+    responseStatus: IN_PROGRESS,
+    responseBody: {},
+    createdAt: now,
+  };
+  const id = randomUUID();
+  const created = await prisma.idempotencyRecord.createMany({
+    data: [{ id, userId, key, ...claim }],
+    skipDuplicates: true,
   });
-  if (!row) {return { kind: "miss" };}
+  if (created.count === 1) {return { kind: "claimed", id };}
+
+  const row = await prisma.idempotencyRecord.findUnique({ where });
+  // Released between the two statements: the caller retries with the same key
+  if (!row) {return { kind: "in_progress" };}
   if (row.requestFingerprint !== fingerprint) {return { kind: "conflict" };}
-  return { kind: "replay", status: row.responseStatus, body: row.responseBody };
+  if (row.responseStatus !== IN_PROGRESS) {
+    return { kind: "replay", status: row.responseStatus, body: row.responseBody };
+  }
+  if (now.getTime() - row.createdAt.getTime() < CLAIM_STALE_MS) {return { kind: "in_progress" };}
+  // A new id on takeover, so the abandoned request can no longer write its answer here
+  const takenOver = await prisma.idempotencyRecord.updateMany({
+    where: { id: row.id, responseStatus: IN_PROGRESS },
+    data: { id, ...claim },
+  });
+  return takenOver.count === 1 ? { kind: "claimed", id } : { kind: "in_progress" };
 }
 
-export async function saveIdempotency(args: {
-  userId: string;
-  key: string;
-  fingerprint: string;
-  status: number;
-  body: Prisma.InputJsonValue;
-}) {
-  await prisma.idempotencyRecord.upsert({
-    where: { userId_key: { userId: args.userId, key: args.key } },
-    create: {
-      userId: args.userId,
-      key: args.key,
-      requestFingerprint: args.fingerprint,
-      responseStatus: args.status,
-      responseBody: args.body,
-    },
-    update: {
-      // Same key + same fingerprint already returned; keep first response.
-    },
-  });
+/** Keep successful answers for replay. Anything else is forgotten, so a retry really tries again. */
+export async function settleIdempotency(
+  id: string,
+  status: number,
+  body: Prisma.InputJsonValue,
+): Promise<void> {
+  if (status >= 200 && status < 300) {
+    await prisma.idempotencyRecord.updateMany({
+      where: { id },
+      data: { responseStatus: status, responseBody: body },
+    });
+    return;
+  }
+  await prisma.idempotencyRecord.deleteMany({ where: { id } });
 }
 
 export function requireIdempotencyKey(header: string | Array<string> | undefined): string {
