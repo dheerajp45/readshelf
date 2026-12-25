@@ -4,7 +4,7 @@ Conceptual schema for V1. The real models live in `apps/api/prisma/schema.prisma
 
 All public ids: **UUID**. Soft deletes where sync needs tombstones.
 
-**Built so far (milestone 1, migration `20261125000000_init`, applied to Neon):** User, Session, Account, Verification, Book, PendingUpload, PendingObjectDelete, ModerationAction. Everything else below arrives with its milestone.
+**`apps/api/prisma/schema.prisma` is the source of truth.** First migration: User, Session, Account, Verification, Book, PendingUpload, PendingObjectDelete, ModerationAction. Everything else below arrives with its milestone.
 
 ## Core entities
 
@@ -119,7 +119,7 @@ All public ids: **UUID**. Soft deletes where sync needs tombstones.
 - User global defaults + optional per-book overrides (D026)
 - EPUB theme/font/margins; PDF zoom/fit prefs
 
-### OfflineLog (or only as ActivityEvent)
+### OfflineLog, webhook link
 - May be represented solely as `offline_log.created` + progress update; optional dedicated table for query UX
 - A log behind `currentPosition` moves current back only when the user ticked "move back" (D091)
 
@@ -138,7 +138,7 @@ Book 1──1 ReadingProgress (per user)
 Book 1──* Highlight | Bookmark | Note | ReadingSession
 User 1──* WebhookEndpoint
 User 1──* ApiKey
-User 1──* ModerationAction (as target)
+User ┄┄* ModerationAction (id only, no foreign key, so records survive account deletion)
 ActivityEvent → fan-out Outbox → WebhookEndpoint
 ```
 

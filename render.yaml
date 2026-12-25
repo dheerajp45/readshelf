@@ -7,11 +7,18 @@ services:
     name: readshelf-api
     runtime: node
     plan: free
+    # Same city as the Neon database. A service's region can NEVER be changed later.
+    region: singapore
     branch: main
-    autoDeploy: true
-    # Workspaces: install at the repo root, build only the API.
-    buildCommand: npm ci --include=dev && npm run build -w api
-    startCommand: npm run start -w api
+    # Deploy only after GitHub's checks pass on that commit.
+    autoDeployTrigger: checksPass
+    healthCheckPath: /health
+    # Install at the repo root and build only the API, then update the database before the new code
+    # starts. Migrations must stay compatible with the version still running (docs/DEPLOYMENT.md).
+    buildCommand: npm ci --include=dev && npm run build -w api && npm run db:deploy -w api
+    # The memory limit leaves room for book checking inside the free plan's 512 MB. Set here, not as
+    # an environment variable, because those also apply to the build.
+    startCommand: NODE_OPTIONS=--max-old-space-size=256 npm run start -w api
     envVars:
       - key: NODE_VERSION
         value: "24"
@@ -19,10 +26,16 @@ services:
         value: production
       - key: JOBS_ENABLED
         value: "true"
+      # Off for launch (D118)
+      - key: WEBHOOKS_ENABLED
+        value: "false"
       # One proxy in front of Express (Render's own edge).
       - key: TRUST_PROXY
         value: "1"
       # --- Set these in the dashboard (never commit values) ---
+      # 32+ random characters, the same value as PROXY_SHARED_SECRET on Vercel. Only the web app may call the API.
+      - key: PROXY_SHARED_SECRET
+        sync: false
       # Public origin of the Vercel web app, e.g. https://readshelf.vercel.app
       - key: WEB_ORIGIN
         sync: false

@@ -33,8 +33,8 @@ Limit sensitive routes: login, upload/presign, mutations, webhook tests, public 
 
 - Each limit ships **with the milestone that creates the risk**, not in a final pass (D090)
 - Express sits behind the Next.js `/api` proxy, so it must trust the proxy and read the client IP from `X-Forwarded-For` (D080)
-- **Client IP must not be spoofable** (found 2026-11-25): Next.js rewrites pass a client's own `X-Forwarded-For` through and don't add one. So `apps/web/src/proxy.ts` strips it on `/api` (kept on Vercel, whose edge sets it), Express resolves one IP via `TRUST_PROXY` and hands it to Better Auth as `x-client-ip` (overwriting any client value). Both rate limiters key on that same IP
-- **Before deploy:** set `TRUST_PROXY` to the real proxy hop count, and stop callers from reaching Express directly with a fake header (shared secret header from Next → Express, or private networking)
+- **One trusted visitor address (D119):** the web app's proxy adds a shared secret and Vercel's own visitor address; the API refuses requests without the secret and overwrites `x-client-ip` with that address. Every limiter uses it
+- Sign-in bodies are limited to 32 KB; changes must come from our own origin
 
 ## Double-submit (D065)
 
@@ -69,7 +69,7 @@ Exact legal wording = P007. Required operable steps:
 
 ## Account deletion (D094)
 
-- Self-serve in Settings; requires fresh Google sign-in (five-minute session window), same-origin request and account-email confirmation (D103)
+- Self-serve in Settings; requires the password or a fresh Google sign-in (five minutes), a same-origin request and the account email (D103, D106)
 - Deletes storage objects first, then the User row (cascade), then all sessions
 - Every new user-owned table must cascade from User — check this when adding tables
 - Showcase is off by default and books are opt-in one by one (D095), so nothing becomes public without a choice  
@@ -82,14 +82,40 @@ Exact legal wording = P007. Required operable steps:
 - Credentials we only verify (public API keys, D098) stored **hashed** when that feature ships; full key shown once, never logged  
 - Google OAuth client secret lives only in server environment settings; no SMTP credentials are needed (D103)  
 
-## Google-only authentication (D103)
+## Sign-in (D103, D106, D117)
 
-- Only Google authorization-code sign-in with identity/email/profile scopes; no inbox access.
-- Explicit signup and terms acceptance; returning sign-in cannot silently create users.
-- Provider email must be verified. Implicit account linking also requires the existing local email to be verified.
-- OAuth state/PKCE and same-origin initiation protect callbacks; deletion reauthentication is bound to the original user.
-- Password/reset/verification-email and direct public delete endpoints are disabled. No auth emails or SMTP.
-- Google credentials and callback URLs must be configured; see [DEPLOYMENT.md](DEPLOYMENT.md).
+- New accounts: Google authorization-code sign-in only, with a verified email and accepted terms. No inbox access.
+- Existing password accounts still work. Google users may set a password after a fresh sign-in. Hashes only; no reset emails.
+- Matching emails are never merged on their own: a signed-in user must choose Connect Google.
+- OAuth state/PKCE and same-origin start protect callbacks; deletion needs a fresh sign-in or the password.
+- Settings lists the real sessions, and ending one works at once (D122).
+
+## Books are untrusted files (D120)
+
+- Checked in a separate worker thread, one at a time, with limits on size, unpacked size, entries and time.
+- In the reader, book pages can't run scripts, load outside files or lead anywhere except book pages and safe web links.
+
+## Browser rules (`apps/web/security-headers.ts`)
+
+- A Content-Security-Policy limits scripts, files, frames and form targets to our own site and the storage host. HTTPS is enforced on the live site.
+- **Trade-off:** inline scripts are allowed, because prerendered pages can't carry a per-request code. Book pages have their own policy that allows none.
+
+## If something goes wrong (runbook)
+
+The API writes one JSON line per security event. In Render → Logs, search `"security"`:
+
+| Search | Means | Do |
+|---|---|---|
+| `auth_failed` | Failed sign-ins (4xx) | Many from one network: someone is guessing. Limits already slow them down |
+| `rate_limited` | A sign-in limit was hit | Same as above |
+| `proxy_rejected` | Someone called the API directly | Harmless alone. If the site itself fails, the two `PROXY_SHARED_SECRET` values differ |
+| `origin_rejected` | A change came from another site | Check `WEB_ORIGIN` if real users are affected |
+| `session_revoked` | A reader signed out another browser | Nothing |
+
+- **One account is taken over:** `npm run admin:disable-user -w api` signs it out everywhere. Re-enable after talking to the owner.
+- **A secret leaked:** change it at its provider first, then in Render/Vercel, then redeploy. A new `BETTER_AUTH_SECRET` signs everyone out. A new `PROXY_SHARED_SECRET` must be set on both hosts. A new `WEBHOOK_ENCRYPTION_KEY` makes saved webhook secrets unreadable.
+- **Personal data may have been seen:** write down what, when and who; stop the cause; then tell the people affected and check your legal duty to report it. Get professional advice.
+- **Copyright complaint:** `npm run admin:remove-book -w api`. It says when the file is really gone, and when an owner reaches 3 complaints.
 
 ## Checklist for implementers (reviewed 2026-12-08)
 
@@ -99,7 +125,7 @@ Exact legal wording = P007. Required operable steps:
 - [x] Buttons disable in-flight; idempotency on mutates  
 - [x] Webhook URL validation (https, no private IPs — checked at send time, no redirects)  
 - [x] Webhook secrets encrypted at rest, encryption key only in env  
-- [x] No password or verification-email endpoints (Google-only, D103)  
+- [x] No email sign-up, reset or verification-email endpoints (D117)  
 - [x] Abandoned uploads cleaned up; oversized objects deleted at finalize (D088)  
 - [x] Delivery timeouts  
 - [x] Report/takedown path documented (`/report`, [LEGAL.md](LEGAL.md), SECURITY) — set `NEXT_PUBLIC_ABUSE_EMAIL` when you go public  
@@ -109,14 +135,14 @@ Exact legal wording = P007. Required operable steps:
 - [x] Moderation scripts write a `ModerationAction` record and are never run by agents against production (D097)  
 - [~] API keys (D098) — **deferred**; N/A until shipped  
 - [x] Public showcase exposes no storage keys / files / highlight quotes (D095 / D006)  
-- [ ] **Deploy-time:** `TRUST_PROXY` hop count + block direct Express abuse of `X-Forwarded-For` (see Rate limiting)  
+- [ ] **Deploy-time:** same `PROXY_SHARED_SECRET` on Vercel and Render (D119)  
 
 ## Open before / at deploy
 
 | Item | Notes |
 |---|---|
 | Abuse inbox | `NEXT_PUBLIC_ABUSE_EMAIL` on `/report` |
-| TRUST_PROXY + API exposure | D080 / D064 |
+| `PROXY_SHARED_SECRET` on both hosts | D119 |
 | Google OAuth credentials + callback | D103; live Google round trip pending |
 | Hosting vendors | P001 |
 | Counsel (optional) | P007 waived for launch; revisit only if you want |

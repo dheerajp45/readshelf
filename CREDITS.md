@@ -3,13 +3,13 @@
 This project is built on open-source work. Thank you to everyone below.
 **Rule for contributors and agents:** when you add a library, component, font, icon set, or design resource, add a row here (name, link, license, where it's used).
 
-_Last updated: 2026-11-27 (M2 readers: PDF.js + epub.js)_
+_Last updated: 2026-12-25_
 
 ## UI components and design
 
 | What | Link | License | Used for |
 |---|---|---|---|
-| shadcn/ui (components copied into `apps/web/src/components/ui`: button, input, label, card, dialog, alert-dialog, dropdown-menu, progress, sonner, checkbox, separator, badge, skeleton, tooltip, sheet) | https://ui.shadcn.com | MIT | All app UI building blocks |
+| shadcn/ui (components copied into `apps/web/src/components/ui`: button, input, label, dialog, alert-dialog, dropdown-menu, progress, sonner, checkbox, skeleton, tooltip, sheet) | https://ui.shadcn.com | MIT | All app UI building blocks |
 | shadcn `cn` | https://github.com/shadcn-ui/cn | MIT | Merging Tailwind class names |
 | Radix UI Primitives | https://radix-ui.com/primitives | MIT | Accessible dialogs, menus, checkbox, etc. (under shadcn); reader Display popover |
 | Lucide icons (`lucide-react`) | https://lucide.dev | ISC | All icons |
@@ -25,7 +25,10 @@ _Last updated: 2026-11-27 (M2 readers: PDF.js + epub.js)_
 | Font | Link | License | Used for |
 |---|---|---|---|
 | Literata (TypeTogether for Google) | https://fonts.google.com/specimen/Literata | SIL Open Font License 1.1 | Headings and book titles; embedded in the design review prototype (`docs/design/mockups.html`, license under `docs/design/font-licenses/`) |
-| Source Sans 3 (Adobe) | https://fonts.google.com/specimen/Source+Sans+3 | SIL Open Font License 1.1 | Interface text; embedded in the design review prototype (license under `docs/design/font-licenses/`) |
+| Source Sans 3 (Adobe) | https://fonts.google.com/specimen/Source+Sans+3 | SIL Open Font License 1.1 | Design review prototype only (license under `docs/design/font-licenses/`) |
+| Geist and Geist Mono (Vercel) | https://vercel.com/font | SIL Open Font License 1.1 | Interface text |
+| PDF.js runtime files (served from `/pdfjs/`, licences in the same folders) | https://github.com/mozilla/pdf.js | OpenJPEG BSD-2-Clause · JBIG2 and Foxit fonts (PDFium) BSD-3-Clause · qcms MIT · Adobe CMaps BSD-3-Clause · colour profile CC0 · Liberation fonts GPL-2.0 with font exception | Scanned pages, CJK text, standard fonts and colours in PDFs |
+| Vercel Analytics (`@vercel/analytics`) | https://github.com/vercel/analytics | MIT | Page view counts |
 
 ## Web app (`apps/web`)
 
@@ -49,7 +52,7 @@ _Last updated: 2026-11-27 (M2 readers: PDF.js + epub.js)_
 | node-postgres (`pg`) | https://github.com/brianc/node-postgres | MIT | Postgres driver (Neon) |
 | AWS SDK for JavaScript v3 (S3 client + presigner) | https://github.com/aws/aws-sdk-js-v3 | Apache-2.0 | S3-compatible storage, signed upload/download URLs |
 | PDF.js (`pdfjs-dist`) | https://mozilla.github.io/pdf.js | Apache-2.0 | Counting PDF pages, detecting password-protected PDFs |
-| fflate | https://github.com/101arrowz/fflate | MIT | Unzipping EPUB files |
+| fflate | https://github.com/101arrowz/fflate | MIT | Making test EPUB files |
 | fast-xml-parser | https://github.com/NaturalIntelligence/fast-xml-parser | MIT | Reading EPUB package files |
 | Zod | https://zod.dev | MIT | Input validation |
 | express-rate-limit | https://github.com/express-rate-limit/express-rate-limit | MIT | Rate limits |

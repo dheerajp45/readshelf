@@ -1,7 +1,26 @@
 # Google sign-in and a free public beta
 
-Google-only auth is approved in D103. This guide distinguishes required setup from hosting proposals.
-No infrastructure is provisioned by the auth PR. No secret belongs in this document or a PR.
+No secret belongs in this document or a PR.
+
+## Do these in this order
+
+1. **Separate databases first.** Make a `dev` branch in Neon for your computer; keep `production` for the live site (see "Keep development separate").
+2. **Render region.** `render.yaml` says `singapore`, next to the database. It can never be changed after the service is created.
+3. **Secrets.** Make new ones for the live site; don't reuse local ones. `PROXY_SHARED_SECRET` must be the same on Render and Vercel.
+4. **Merge to `main`** with all GitHub checks green. Render then builds, updates the database, and starts the new version. If the database update fails, the old version keeps running.
+5. **Vercel**, then Google's redirect address, then the bucket's CORS.
+6. **Try it on a real iPhone and Android phone** before telling anyone.
+7. **Set up backups** (below).
+
+**Changing the database later:** the old version still runs while the database is updated, so a migration must work with both. Add new columns first; remove old ones in a later release. To go back, redeploy the previous commit in Render; don't undo the migration.
+
+## Backups
+
+Neon's free plan can only go back a few hours, and it does not cover the book files.
+
+- **Weekly, and before every release:** with the PostgreSQL tools installed, run `pg_dump --format=custom --file=readshelf-YYYY-MM-DD.dump "<direct connection string>"`. Keep the file somewhere private and encrypted: it contains everyone's notes and emails. Keep the last 4 and delete older ones.
+- **Try a restore once before launch:** make a temporary Neon branch and run `pg_restore --clean --if-exists --no-owner --dbname="<that branch's direct string>" <file>`.
+- **Book files:** R2 has no undo for deletes. Copy the bucket now and then with `rclone sync` to a private disk or second bucket, or tell readers to keep their own copies.
 
 ## Google setup (required before login works)
 
@@ -23,7 +42,7 @@ No infrastructure is provisioned by the auth PR. No secret belongs in this docum
    testing limit, not an application access-control list. Readshelf still permits public registration. A
    server-side tester allowlist needs a separate decision.
 8. Test Create account with terms checked, returning sign-in, denied consent, sign-out, reload, uploads,
-   and account deletion. A missing configuration produces a readable sign-in error; no password fallback exists.
+   and account deletion. A missing configuration produces a readable sign-in error.
 
 **Verified locally 2026-12-08:** with the owner's Web-application client in `apps/api/.env`, `POST
 /api/auth/sign-in/social` (direct to Express and through the Next.js `/api` rewrite) returns a real
@@ -36,8 +55,7 @@ cannot be automated here.
 Account linking preserves a verified local user's ID when the verified Google email matches. Unverified local
 accounts cannot be silently claimed. The owner reports deleting the sole test account; the 2026-12-08 read-only
 inspection confirmed zero users/books/pending rows and zero bucket objects. No data migration or wipe was run.
-The optional `Account.password` column stays because it is part of Better Auth's standard schema, not an enabled
-login method. Existing credentials, if any in another environment, cannot be used through the disabled endpoints.
+Password sign-in works for accounts that have a password (D106); new accounts need Google (D117).
 
 Deletion requires a session younger than five minutes plus the current account email. The UI starts another
 Google flow, bound server-side to the original user, and then asks for explicit confirmation. Google may reuse
@@ -76,15 +94,16 @@ S3 API (`S3_*` env vars). Cloudflare does not offer a Postgres database; Postgre
 1. Render → New → **Blueprint** → pick this repo. It reads `render.yaml` (free plan, `readshelf-api`).
 2. In the service's Environment tab, fill every `sync: false` variable. Generate fresh secrets for
    `BETTER_AUTH_SECRET` and `WEBHOOK_ENCRYPTION_KEY` - do not reuse local ones.
-3. Apply the committed migrations once against the deployed database (with its `DATABASE_URL` and
-   `DIRECT_URL`): `npm run db:deploy -w api`. Render Free has no pre-deploy command, so this is manual.
+3. Migrations run during each build (`npm run db:deploy`), after the code compiles and before the new version starts.
+   Deploys wait for GitHub's checks (`autoDeployTrigger: checksPass`).
 4. `WEB_ORIGIN` must be the final Vercel URL (and `TRUST_PROXY=1` behind Render's edge).
 
 ### Vercel setup
 
 1. Import the repo, **Root Directory** `apps/web`.
 2. Environment variables: `API_URL` = the Render API URL (build-time - the rewrite target),
-   `NEXT_PUBLIC_APP_URL` = the Vercel URL, `NEXT_PUBLIC_ABUSE_EMAIL` = owner's contact address.
+   `PROXY_SHARED_SECRET` = the same value as on Render, `STORAGE_ORIGINS` = the same address as
+   `S3_ENDPOINT` (needed at build time: browsers may only load files from there), `NEXT_PUBLIC_APP_URL` = the Vercel URL, `NEXT_PUBLIC_ABUSE_EMAIL` = owner's contact address.
 3. Google console: add `https://<vercel-host>` as an authorized origin and
    `https://<vercel-host>/api/auth/callback/google` as a redirect URI (the callback reaches Next.js,
    which forwards it to Express).
@@ -141,10 +160,8 @@ production credentials only in the deployment; point local work at a separate `d
 
 1. Inspect the project's branch settings in Neon. Use an empty/schema-only development branch once production
    has real users, unless copying personal data is explicitly needed and approved.
-2. **Before creating a persistent dev branch, fix its expiry policy:** the current `neon.ts` assigns a seven-day
-   TTL to every new non-default branch. A permanent `dev` branch must not inherit that expiry. Short-lived
-   feature/test branches may still expire. Review the policy change separately; this PR does not apply it.
-3. Once that policy is ready, create/select `dev` with Neon CLI/Console, then pull its environment into the local
+2. `neon.ts` never expires the branch named `dev`; other new branches still expire after 7 days.
+3. Create/select `dev` with Neon CLI/Console, then pull its environment into the local
    gitignored environment file. Check for older `DATABASE_URL`/`S3_*` entries in `apps/api/.env`: those take
    precedence over the root `.env.local` and can accidentally keep local code pointed at production.
 4. Neon Object Storage branches with the database. **External R2 does not:** create private `readshelf-dev`
@@ -158,8 +175,7 @@ No live branches, buckets, CORS rules or credentials are changed by this PR.
 
 ## Other launch checks
 
-- Configure the real proxy chain and stop direct Express callers forging client IP headers (SECURITY.md).
-- Check database restore retention, file recovery and a code rollback procedure.
+- On GitHub: Settings → Branches → protect `main`: require a pull request and the four CI checks.
 - Test Google sign-in through the deployed web origin, then upload → read → save → reopen; test two-device
   progress, private-data isolation, deletion retries and webhook wake-up behavior.
 - Start small, watch compute/storage/egress, and decide whether an application tester allowlist is desired.
