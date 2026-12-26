@@ -375,7 +375,7 @@ test("Reader mobile tools log a page behind without moving back", async ({ page,
   await expect(page.locator('.pdf-page[data-page="2"] canvas')).toHaveCount(1, { timeout: 20_000 });
 
   await page.getByRole("button", { name: "Open reader tools" }).click();
-  await page.getByRole("menuitem", { name: "Log reading" }).click();
+  await page.getByRole("button", { name: "Log reading" }).click();
   const dialog = logDialog(page);
   await expect(dialog).toBeVisible();
   await expect(dialog.getByLabel(PAGE)).toHaveValue("2");
@@ -583,7 +583,7 @@ test("A long title never pushes Save log out of reach at 320px with 200% text", 
   await page.goto("/read/reader-test");
   await expect(page.locator('.pdf-page[data-page="2"] canvas')).toHaveCount(1, { timeout: 30_000 });
   await page.getByRole("button", { name: "Open reader tools" }).click();
-  await page.getByRole("menuitem", { name: "Log reading" }).click();
+  await page.getByRole("button", { name: "Log reading" }).click();
   const dialog = logDialog(page);
   await expect(dialog).toBeVisible();
   await dialog.evaluate((root) => {

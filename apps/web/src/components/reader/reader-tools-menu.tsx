@@ -1,13 +1,13 @@
 "use client";
 
 import { useRef } from "react";
+import type { ReactNode } from "react";
 import {
   BookOpen,
   BookmarkPlus,
   List,
   Moon,
   NotebookPen,
-  Save,
   ScanSearch,
   SlidersHorizontal,
   StickyNote,
@@ -15,16 +15,18 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
 import type { ReadingIntent } from "@/hooks/use-progress-saver";
 
-/** Phones: one floating button for everything that doesn't fit the top bar. */
+/**
+ * Phones: one floating button opens one sheet with every reader tool, in three groups.
+ * Save lives in the top bar, so it isn't repeated here.
+ */
 export function ReaderToolsMenu({
   open,
   onOpenChange,
@@ -38,7 +40,6 @@ export function ReaderToolsMenu({
   onToggleDark,
   onAddNote,
   onBookmark,
-  onSave,
   onIntentChange,
   onLog,
 }: {
@@ -54,76 +55,141 @@ export function ReaderToolsMenu({
   onToggleDark: () => void;
   onAddNote: () => void;
   onBookmark: () => void;
-  onSave: () => void;
   onIntentChange: (intent: ReadingIntent) => void;
   onLog: () => void;
 }) {
-  /** Dialogs open after the menu has given focus back. */
+  /** The next sheet or dialog opens once this one has handed focus back. */
   const afterClose = useRef<(() => void) | null>(null);
+  const run = (action: () => void, { later = false } = {}) => {
+    if (later) {
+      afterClose.current = action;
+      onOpenChange(false);
+    } else {
+      onOpenChange(false);
+      action();
+    }
+  };
+
   return (
     <div className="reader-fab-wrap">
-      <DropdownMenu open={open} onOpenChange={onOpenChange}>
-        <DropdownMenuTrigger asChild>
-          <Button type="button" className="reader-fab" aria-label="Open reader tools">
-            <SlidersHorizontal />
-            <span className="reader-fab-label">Reader tools</span>
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent
-          align="end"
-          side="top"
-          className="reader-tools-menu"
+      <Button
+        type="button"
+        className="reader-fab"
+        aria-label="Open reader tools"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        onClick={() => onOpenChange(true)}
+      >
+        <SlidersHorizontal />
+        <span className="reader-fab-label">Reader tools</span>
+      </Button>
+      <Sheet open={open} onOpenChange={onOpenChange}>
+        <SheetContent
+          side="bottom"
+          className="reader-sheet reader-tools-sheet gap-0"
           data-reader-theme={readerDark ? "dark" : "light"}
           onCloseAutoFocus={(event) => {
-            if (afterClose.current) {
+            const action = afterClose.current;
+            if (action) {
               event.preventDefault();
-              const action = afterClose.current;
               afterClose.current = null;
               requestAnimationFrame(action);
             }
           }}
         >
-          <DropdownMenuLabel>Reader tools</DropdownMenuLabel>
-          <DropdownMenuItem onSelect={onContents}>
-            <List /> Contents and search
-          </DropdownMenuItem>
-          <DropdownMenuItem onSelect={onAnnotations}>
-            <NotebookPen /> Annotations
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            onSelect={() => {
-              afterClose.current = onDisplay;
-            }}
-          >
-            <SlidersHorizontal /> Display settings
-          </DropdownMenuItem>
-          <DropdownMenuItem onSelect={onToggleDark}>
-            {readerDark ? <Sun /> : <Moon />}{" "}
-            {readerDark ? "Switch to light mode" : "Switch to dark mode"}
-          </DropdownMenuItem>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem onSelect={onAddNote} disabled={!ready}>
-            <StickyNote /> Add note here
-          </DropdownMenuItem>
-          <DropdownMenuItem onSelect={onBookmark} disabled={bookmarkBusy || !ready}>
-            <BookmarkPlus /> Bookmark here
-          </DropdownMenuItem>
-          <DropdownMenuItem onSelect={onSave} disabled={!ready}>
-            <Save /> Save progress
-          </DropdownMenuItem>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem onSelect={() => onIntentChange(intent === "read" ? "skim" : "read")}>
-            <ScanSearch /> {intent === "read" ? "Switch to Skim" : "Return to Read"}
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            onSelect={() => {
-              afterClose.current = onLog;
-            }}
-          >
-            <BookOpen /> Log reading
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+          <SheetHeader className="reader-panel-head">
+            <SheetTitle className="font-sans text-[15px] font-semibold text-r5-fg">
+              Reader tools
+            </SheetTitle>
+            <SheetDescription className="sr-only">
+              Find your way, change the view, or mark this place.
+            </SheetDescription>
+          </SheetHeader>
+          <div className="reader-tools-groups">
+            <ToolGroup label="Find your way">
+              <Tool icon={<List />} label="Contents and search" onClick={() => run(onContents)} />
+              <Tool icon={<NotebookPen />} label="Annotations" onClick={() => run(onAnnotations)} />
+            </ToolGroup>
+            <ToolGroup label="View">
+              <Tool
+                icon={<SlidersHorizontal />}
+                label="Display and zoom"
+                onClick={() => run(onDisplay, { later: true })}
+              />
+              <Tool
+                icon={readerDark ? <Sun /> : <Moon />}
+                label={readerDark ? "Light mode" : "Dark mode"}
+                onClick={() => run(onToggleDark)}
+              />
+              <Tool
+                icon={<ScanSearch />}
+                label={intent === "read" ? "Switch to Skim" : "Return to Read"}
+                detail={
+                  intent === "read"
+                    ? "Browse without moving your progress"
+                    : "Your progress follows you again"
+                }
+                onClick={() => run(() => onIntentChange(intent === "read" ? "skim" : "read"))}
+              />
+            </ToolGroup>
+            <ToolGroup label="This place">
+              <Tool
+                icon={<BookmarkPlus />}
+                label="Bookmark here"
+                disabled={bookmarkBusy || !ready}
+                onClick={() => run(onBookmark)}
+              />
+              <Tool
+                icon={<StickyNote />}
+                label="Add note here"
+                disabled={!ready}
+                onClick={() => run(onAddNote)}
+              />
+              <Tool
+                icon={<BookOpen />}
+                label="Log reading"
+                detail="Pages you read away from the app"
+                onClick={() => run(onLog, { later: true })}
+              />
+            </ToolGroup>
+          </div>
+        </SheetContent>
+      </Sheet>
     </div>
+  );
+}
+
+function ToolGroup({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <section className="reader-tools-group" aria-label={label}>
+      <h3 className="reader-tools-group-label">{label}</h3>
+      <div className="reader-tools-list">{children}</div>
+    </section>
+  );
+}
+
+function Tool({
+  icon,
+  label,
+  detail,
+  disabled,
+  onClick,
+}: {
+  icon: ReactNode;
+  label: string;
+  detail?: string;
+  disabled?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button type="button" className="reader-tool-row" disabled={disabled} onClick={onClick}>
+      <span className="reader-tool-row-icon" aria-hidden="true">
+        {icon}
+      </span>
+      <span className="reader-tool-row-text">
+        <span>{label}</span>
+        {detail ? <span className="reader-tool-row-detail">{detail}</span> : null}
+      </span>
+    </button>
   );
 }

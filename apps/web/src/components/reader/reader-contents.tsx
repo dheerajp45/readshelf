@@ -22,7 +22,7 @@ import type {
   ReaderSearchResult,
 } from "./reader-contract";
 import type { PdfEngine } from "./reader-engine";
-import { pageOf } from "./reader-place";
+import { currentOutlineId, pageOf, printedPage } from "./reader-place";
 import type { ReaderBook } from "./reader-place";
 import { useReaderPlace } from "./reader-place-store";
 import type { ReaderPlaceStore } from "./reader-place-store";
@@ -77,6 +77,8 @@ type ContentsProps = {
   pageLayout: PageLayout;
   place: ReaderPlaceStore;
   pdfDoc: PDFDocumentProxy | null;
+  /** Printed page numbers, when the PDF has them. */
+  pageLabels: ReadonlyArray<string> | null;
   ready: boolean;
   /** Chosen PDF view; null follows the default (outline when the PDF has one). */
   view: ContentsView | null;
@@ -85,6 +87,21 @@ type ContentsProps = {
   /** After a jump; the phone sheet closes so the page is visible. */
   onJumped: () => void;
 };
+
+function OutlinePage({ page, printed }: { page: number; printed: string | null }) {
+  return (
+    <span className="reader-outline-page font-mono">
+      p. {page}
+      {printed ? (
+        <span className="reader-outline-printed">
+          <span aria-hidden="true"> · </span>
+          <span className="sr-only">, printed page </span>
+          {printed}
+        </span>
+      ) : null}
+    </span>
+  );
+}
 
 /** Docked beside the book on wide screens, a bottom sheet on phones. */
 export function ReaderContents({
@@ -147,6 +164,7 @@ function ContentsPanel({
   pageLayout,
   place,
   pdfDoc,
+  pageLabels,
   ready,
   view: chosenView,
   onViewChange,
@@ -158,6 +176,8 @@ function ContentsPanel({
   const { query: searchQuery, result: searchResult, searching, change } = useReaderSearch(readerApi);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const view = chosenView ?? (outline.length > 0 ? "outline" : "pages");
+  const currentChapter = currentOutlineId(outline, currentPage);
+  const currentChapterRef = useRef<HTMLButtonElement>(null);
   const PdfThumbnailGrid = engine?.PdfThumbnailGrid;
 
   useEffect(() => {
@@ -176,6 +196,15 @@ function ContentsPanel({
 
   const query = searchQuery.trim();
   const showingSearch = query.length >= 2;
+  const outlineShown = view === "outline" && !showingSearch;
+  // Open at the chapter you're reading, not at the start of the list.
+  useEffect(() => {
+    if (outlineShown) {
+      currentChapterRef.current?.scrollIntoView({ block: "center" });
+    }
+    // Only when the list appears; following every page turn would pull the list from under you.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [outlineShown, outline.length > 0]);
   const showTabs = book.format === "pdf" && !showingSearch;
   const jumpToPage = (page: number) =>
     onJumpOutline({ id: `page-${page}`, label: `Page ${page}`, depth: 0, page });
@@ -286,14 +315,16 @@ function ContentsPanel({
                       type="button"
                       className={cn(
                         "reader-outline-item",
-                        item.page !== undefined && item.page === currentPage && "is-current",
+                        item.id === currentChapter && "is-current",
                       )}
+                      ref={item.id === currentChapter ? currentChapterRef : undefined}
+                      aria-current={item.id === currentChapter ? "location" : undefined}
                       style={{ paddingLeft: 8 + item.depth * 24 }}
                       onClick={() => onJumpOutline(item)}
                     >
                       <span className="truncate">{item.label}</span>
                       {item.page ? (
-                        <span className="reader-outline-page font-mono">p. {item.page}</span>
+                        <OutlinePage page={item.page} printed={printedPage(pageLabels, item.page)} />
                       ) : null}
                     </button>
                   </li>

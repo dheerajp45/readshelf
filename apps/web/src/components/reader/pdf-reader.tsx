@@ -21,7 +21,7 @@ import type {
   PdfFit,
   PdfReadMode,
 } from "@/components/reader/reader-contract";
-import { PDF_ZOOM_MAX } from "@/components/reader/reader-contract";
+import { PDF_ZOOM_MAX, PDF_ZOOM_MIN } from "@/components/reader/reader-contract";
 import {
   shouldIgnoreReaderKey,
   pageTurnFor,
@@ -54,6 +54,8 @@ type Props = {
   pageLayout: PageLayout;
   zoom: number;
   onZoomChange: (zoom: number) => void;
+  /** Two-finger pinch finished: the zoom the reader asked for. */
+  onPinchZoom?: (zoom: number) => void;
   fit: PdfFit;
   darkRender: boolean;
   onPageCount?: (count: number) => void;
@@ -162,6 +164,7 @@ export function PdfReader({
   pageLayout,
   zoom,
   onZoomChange,
+  onPinchZoom,
   fit,
   darkRender,
   onPageCount,
@@ -560,6 +563,71 @@ export function PdfReader({
       root.removeEventListener("touchcancel", onCancel);
     };
   }, [canSwipe, pageCount, pageLayout]);
+
+  // Pinch to zoom: the pages scale live under the fingers, and the real zoom is set on release.
+  // The stage's touch-action keeps the browser from zooming the whole screen instead.
+  const pinchRef = useRef({ scale: currentScale, onPinchZoom });
+  useLayoutEffect(() => {
+    pinchRef.current = { scale: currentScale, onPinchZoom };
+  });
+  useEffect(() => {
+    const root = scrollRef.current;
+    if (!root) {
+      return;
+    }
+    let pinch: { distance: number; scale: number; ratio: number; content: HTMLElement } | null =
+      null;
+    const spread = (touches: TouchList) =>
+      Math.hypot(touches[0]!.clientX - touches[1]!.clientX, touches[0]!.clientY - touches[1]!.clientY);
+    const finish = () => {
+      if (!pinch) {
+        return;
+      }
+      const { content, scale, ratio } = pinch;
+      pinch = null;
+      content.style.transform = "";
+      content.style.transformOrigin = "";
+      if (Math.abs(ratio - 1) > 0.03) {
+        pinchRef.current.onPinchZoom?.(Math.round(scale * ratio * 100) / 100);
+      }
+    };
+    const onStart = (event: TouchEvent) => {
+      const content = root.firstElementChild;
+      if (event.touches.length !== 2 || !(content instanceof HTMLElement)) {
+        return;
+      }
+      const box = content.getBoundingClientRect();
+      const midX = (event.touches[0]!.clientX + event.touches[1]!.clientX) / 2;
+      const midY = (event.touches[0]!.clientY + event.touches[1]!.clientY) / 2;
+      content.style.transformOrigin = `${midX - box.left}px ${midY - box.top}px`;
+      pinch = { distance: spread(event.touches), scale: pinchRef.current.scale, ratio: 1, content };
+    };
+    const onMove = (event: TouchEvent) => {
+      if (!pinch || event.touches.length !== 2) {
+        return;
+      }
+      event.preventDefault();
+      const wanted = spread(event.touches) / pinch.distance;
+      pinch.ratio = Math.min(PDF_ZOOM_MAX / pinch.scale, Math.max(PDF_ZOOM_MIN / pinch.scale, wanted));
+      pinch.content.style.transform = `scale(${pinch.ratio})`;
+    };
+    const onEnd = (event: TouchEvent) => {
+      if (event.touches.length < 2) {
+        finish();
+      }
+    };
+    root.addEventListener("touchstart", onStart, { passive: true });
+    root.addEventListener("touchmove", onMove, { passive: false });
+    root.addEventListener("touchend", onEnd, { passive: true });
+    root.addEventListener("touchcancel", finish, { passive: true });
+    return () => {
+      root.removeEventListener("touchstart", onStart);
+      root.removeEventListener("touchmove", onMove);
+      root.removeEventListener("touchend", onEnd);
+      root.removeEventListener("touchcancel", finish);
+      finish();
+    };
+  }, []);
 
   const goToPage = useCallback(
     (raw: number | string) => {

@@ -221,8 +221,9 @@ export function EpubDisplayControls({
           Scroll, Pages, and the one- or two-page view are in the reading bar below the book. New
           books inherit your account reading defaults; changes here apply only to this book.
         </p>
-        <p className="font-mono text-[11.5px]">← → or PageUp PageDown: turn pages</p>
-        <p className="font-mono text-[11.5px]">F: fullscreen · Esc: exit</p>
+        {/* Keyboard tips mean nothing on a touch screen. */}
+        <p className="reader-key-tips font-mono text-[11.5px]">← → or PageUp PageDown: turn pages</p>
+        <p className="reader-key-tips font-mono text-[11.5px]">F: fullscreen · Esc: exit</p>
       </div>
     </div>
   );
@@ -261,6 +262,27 @@ export function PdfDisplayControls({
 
   return (
     <div className="grid gap-[18px]">
+      <ControlGroup label="Zoom">
+        <Stepper
+          label="zoom"
+          valueLabel={`${Math.round(zoom * 100)}%`}
+          decreaseDisabled={zoom <= PDF_ZOOM_MIN}
+          increaseDisabled={zoom >= PDF_ZOOM_MAX}
+          onDecrease={() => onZoomChange(Math.round((zoom - 0.1) * 10) / 10)}
+          onIncrease={() => onZoomChange(Math.round((zoom + 0.1) * 10) / 10)}
+        />
+        <Segmented
+          label="Page fit"
+          value={fit}
+          options={[
+            { value: "width", label: "Fit width" },
+            { value: "page", label: "Fit page" },
+          ]}
+          onChange={onFitChange}
+          className="mt-1.5"
+        />
+      </ControlGroup>
+
       <ControlGroup label="Page navigation">
         <div className="flex w-full items-center justify-center gap-1.5">
           <Button
@@ -314,27 +336,6 @@ export function PdfDisplayControls({
         </div>
       </ControlGroup>
 
-      <ControlGroup label="Zoom">
-        <Stepper
-          label="zoom"
-          valueLabel={`${Math.round(zoom * 100)}%`}
-          decreaseDisabled={zoom <= PDF_ZOOM_MIN}
-          increaseDisabled={zoom >= PDF_ZOOM_MAX}
-          onDecrease={() => onZoomChange(Math.round((zoom - 0.1) * 10) / 10)}
-          onIncrease={() => onZoomChange(Math.round((zoom + 0.1) * 10) / 10)}
-        />
-        <Segmented
-          label="Page fit"
-          value={fit}
-          options={[
-            { value: "width", label: "Fit width" },
-            { value: "page", label: "Fit page" },
-          ]}
-          onChange={onFitChange}
-          className="mt-1.5"
-        />
-      </ControlGroup>
-
       <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 text-[13.5px]">
         <span className="text-r5-fg font-medium">Dark reading room</span>
         <Checkbox
@@ -349,11 +350,13 @@ export function PdfDisplayControls({
 
       <div className="border-r5-border text-r5-fg-muted grid gap-1.5 border-t pt-3 text-[12px] leading-[1.5]">
         <p>
-          PDF pages are fixed. Zoom and fit change the view only, not the document. Scroll, Pages,
-          and the one- or two-page view are in the reading bar below the book.
+          PDF pages are fixed, so text can&apos;t reflow to fit a phone. Pinch or use Zoom to make
+          it bigger; Fit width usually reads best. Scroll, Pages, and the one- or two-page view are
+          in the reading bar below the book.
         </p>
-        <p className="font-mono text-[11.5px]">← → or PageUp PageDown: turn pages</p>
-        <p className="font-mono text-[11.5px]">F: fullscreen · Esc: exit</p>
+        {/* Keyboard tips mean nothing on a touch screen. */}
+        <p className="reader-key-tips font-mono text-[11.5px]">← → or PageUp PageDown: turn pages</p>
+        <p className="reader-key-tips font-mono text-[11.5px]">F: fullscreen · Esc: exit</p>
       </div>
     </div>
   );
