@@ -329,6 +329,8 @@ for (const theme of ["light", "dark"]) {
     await expect(page.locator(".epub-host")).toHaveAttribute("aria-busy", "false", {
       timeout: 30_000,
     });
+    // The Next dev badge covers the bottom row of the tools sheet in CI.
+    await page.addStyleTag({ content: "nextjs-portal { display: none }" });
     for (const width of [375, 768, 1024, 1440]) {
       await page.setViewportSize({ width, height: 900 });
       await expect(page.getByRole("button", { name: "Save progress", exact: true })).toBeVisible();
