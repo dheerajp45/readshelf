@@ -18,7 +18,7 @@ Where we are and the exact next step. What is built: [STATUS.md](STATUS.md).
 
 ## Do not do yet
 
-- Catalog, API keys, note search, exports, collections, books kept on the device: not approved
+- Catalog, collections, books kept on the device: not approved (exports and highlight search are now D124, D125)
 - Forced dependency upgrades (`npm audit fix --force`)
 - "Forgot password" and confirmation emails, until the owner asks
 

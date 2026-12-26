@@ -1551,6 +1551,74 @@ Format:
 
 ---
 
+## D123 — Daily review of your own highlights (Home)
+
+- **Status:** approved by human, 2026-12-27 ("yes do these")
+- **Choice:** Home shows a "Today's highlights" card with up to **5** of the reader's own highlights each day (their timezone, D109). Picked by the server, the same set all day on every device.
+  - **How they are picked:** each book's chance follows its share of the reader's highlights; a highlight shown recently is much less likely to come back; discarded highlights and books set to "never" are skipped. Deleted highlights never appear.
+  - **Card actions:** Keep (next card), Discard (never in review again; the highlight stays in the book), Favourite (star), Less from this book / Never from this book, Open in book (jumps to the passage).
+  - **Done for today:** after the last card, a calm "That's today's review" message. Nothing else to do; no email, no push, no extra streak.
+  - **Empty state:** fewer than 1 highlight → a short line explaining that highlights made while reading show up here.
+- **Data:** per-highlight review state (last shown day, times shown, discarded, favourite) and a per-book review frequency (normal / less / never). Scoped by `userId`.
+- **Why:** the best-loved Readwise feature, built from data Readshelf already stores, at no running cost.
+
+---
+
+## D124 — Export highlights and notes
+
+- **Status:** approved by human, 2026-12-27. Resolves part of P022 (full JSON account export stays later).
+- **Choice:** per book: **Copy as Markdown**, **Download Markdown (.md)**, **Download CSV**. From Settings: the same for **all books** in one file.
+  - **Contents:** title, author, then highlights in reading order with colour, place (page or chapter, printed page when known), the note attached to each, then page notes and bookmarks.
+  - Markdown is plain and Obsidian/Notion friendly; CSV has one row per item with a header row.
+- **API:** generated on the server, scoped by `userId`, rate limited. Deleted items are never exported.
+
+---
+
+## D125 — One page with all highlights
+
+- **Status:** approved by human, 2026-12-27
+- **Choice:** a **Highlights** page in the app menu. Every highlight from every book, newest first, loaded in pages.
+  - **Find:** search the highlight text and attached notes; filter by colour, book and favourites.
+  - **Each row:** text, colour, book, place, note; actions Open in book, Favourite, Copy.
+  - Uses the same favourite as D123.
+
+---
+
+## D126 — "Back to where I was" button, with auto-save paused
+
+- **Status:** approved by human, 2026-12-27 (amends D050, D102 for this case only)
+- **Choice:** after one **big jump** (more than about 2 pages, or another chapter) made with Contents, a bookmark, an annotation, a search result, a link or the page slider, the reader shows **"Back to page N"** (EPUB: chapter or %).
+  - **While it shows, auto-save is paused:** continue point, furthest point and library % do not change.
+  - **It goes away and auto-save resumes when:** the reader taps it (goes back; that place stays saved), reads on about 3 page turns where they landed, closes it with ×, or presses **Save progress**.
+  - **Save progress always works** (D108) and hides the button.
+  - Closing the book while it shows reopens at the old place.
+- **Why:** peeking ahead or checking an earlier page must not count as "read up to here".
+
+---
+
+## D127 — Reader keyboard shortcuts
+
+- **Status:** approved by human, 2026-12-27
+- **Choice:** desktop keys in the reader, ignored while typing in a field: **H** highlight the selection (last used colour), **N** note on the selection, **B** bookmark this place, **/** search in the book, **?** open the shortcut list. Existing keys (arrows, page keys) stay. The list is also reachable from the Display panel, so it can be found without knowing `?`.
+
+---
+
+## D128 — Easier-to-read text options
+
+- **Status:** approved by human, 2026-12-27 (extends D026)
+- **Choice:** two more EPUB font choices, self-hosted, both open licence: **Atkinson Hyperlegible** ("Easy read") and **OpenDyslexic** ("Dyslexia friendly"). Plus a **text width** choice (narrow / medium / wide line length) where Margins does not already cover it. Line spacing already exists.
+
+---
+
+## D129 — Yearly reading goal
+
+- **Status:** approved by human, 2026-12-27. The reading streak already exists (D109) and is unchanged.
+- **Choice:** the reader may set one goal per calendar year: a number of **books** or **hours**. Home shows it with a progress bar: "9 of 24 books in 2027" and a gentle "on track" / "2 behind" line. No goal set → a small "Set a yearly goal" link. Can be changed or removed any time in Settings or from the card.
+  - **A book counts** in the year its furthest point first reaches the end. Hours come from the reading time already recorded (app sessions and paper logs).
+- **Data:** goal per user per year; the day a book was first finished. Scoped by `userId`.
+
+---
+
 ## Notes on older decisions (2026-12-25)
 
 - D114 wins over D023 and D109 (an offline timer exists) and over D091 (editing or deleting a log may restore an earlier furthest place).
@@ -1577,7 +1645,7 @@ Reader implementation authorization (2026-12-10, D105): the owner supplied `Down
 | P017 | HMAC header names + timestamp skew window (e.g. 5 min) | Implement |
 | P018 | Exact rate limit numbers (incl. per API key) + max webhooks per user + max API keys per user + delivery timeout seconds | Implement |
 | P020 | Exact Expo reader libraries when mobile starts | Post-V1 mobile |
-| P022 | User data export (e.g. JSON/Markdown of highlights + notes) — deferred by D094 | After V1 |
+| P022 | Full account data export (JSON). Markdown/CSV export of highlights and notes is D124 | After V1 |
 
 ---
 
