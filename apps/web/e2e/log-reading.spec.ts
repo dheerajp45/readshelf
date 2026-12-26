@@ -373,9 +373,11 @@ test("Reader mobile tools log a page behind without moving back", async ({ page,
   await page.setViewportSize({ width: 375, height: 800 });
   await page.goto("/read/reader-test");
   await expect(page.locator('.pdf-page[data-page="2"] canvas')).toHaveCount(1, { timeout: 20_000 });
+  // The Next dev badge covers the bottom row of the tools sheet in CI.
+  await page.addStyleTag({ content: "nextjs-portal { display: none }" });
 
   await page.getByRole("button", { name: "Open reader tools" }).click();
-  await page.getByRole("menuitem", { name: "Log reading" }).click();
+  await page.getByRole("button", { name: "Log reading" }).click();
   const dialog = logDialog(page);
   await expect(dialog).toBeVisible();
   await expect(dialog.getByLabel(PAGE)).toHaveValue("2");
@@ -582,8 +584,10 @@ test("A long title never pushes Save log out of reach at 320px with 200% text", 
   await page.setViewportSize({ width: 320, height: 600 });
   await page.goto("/read/reader-test");
   await expect(page.locator('.pdf-page[data-page="2"] canvas')).toHaveCount(1, { timeout: 30_000 });
+  // The Next dev badge covers the bottom row of the tools sheet in CI.
+  await page.addStyleTag({ content: "nextjs-portal { display: none }" });
   await page.getByRole("button", { name: "Open reader tools" }).click();
-  await page.getByRole("menuitem", { name: "Log reading" }).click();
+  await page.getByRole("button", { name: "Log reading" }).click();
   const dialog = logDialog(page);
   await expect(dialog).toBeVisible();
   await dialog.evaluate((root) => {

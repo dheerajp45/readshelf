@@ -7,7 +7,7 @@ import { useSaveState } from "@/hooks/use-progress-saver";
 import { pdfSpreadPages } from "./page-layout";
 import type { PageLayout } from "./page-layout";
 import type { PageDirection } from "./reader-keys";
-import { describePlace, pageOf } from "./reader-place";
+import { describePlace, pageOf, printedPage } from "./reader-place";
 import type { ReaderBook } from "./reader-place";
 import { useReaderPlace } from "./reader-place-store";
 import type { ReaderPlaceStore } from "./reader-place-store";
@@ -22,6 +22,7 @@ export function ReaderBottomBar({
   viewControls,
   modeLabel,
   pageCount,
+  pageLabels,
   pageLayout,
   turnsChapters,
   direction,
@@ -37,6 +38,8 @@ export function ReaderBottomBar({
   modeLabel: string;
   /** PDF only: where Previous and Next stop. */
   pageCount: number;
+  /** PDF only: printed page numbers, when the file has them. */
+  pageLabels?: ReadonlyArray<string> | null;
   pageLayout: PageLayout;
   /** EPUB scroll mode moves by chapter instead of by page. */
   turnsChapters: boolean;
@@ -48,6 +51,7 @@ export function ReaderBottomBar({
   const live = useReaderPlace(place);
   const { lastSaved } = useSaveState(queue);
   const { label, percent, furthestPercent, furthestAhead } = describePlace(book, live, lastSaved);
+  const printed = printedPage(pageLabels, pageOf(live.position));
   const unit = turnsChapters ? "chapter" : "page";
   const shown = pdfSpreadPages(pageOf(live.position), pageCount, pageLayout);
   const atEdge = {
@@ -69,6 +73,7 @@ export function ReaderBottomBar({
           <div className="reader-footer-left">
             <span className="reader-footer-place font-mono tabular-nums">
               {label || "Ready to read"}
+              {printed ? <span className="reader-printed-page"> · printed {printed}</span> : null}
             </span>
             {furthestAhead ? (
               <span

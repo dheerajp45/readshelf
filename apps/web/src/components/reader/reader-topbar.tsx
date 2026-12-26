@@ -320,7 +320,7 @@ export function ReaderTopbar({
               variant="ghost"
               size="icon-sm"
               aria-label="More reading actions"
-              className="reader-tool-button"
+              className="reader-tool-button reader-more-trigger"
             >
               <MoreHorizontal />
             </Button>

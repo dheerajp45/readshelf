@@ -19,6 +19,15 @@ Everything in milestones 1–7, the Round 5 design (D111–D116) and the audit f
 - **PDF:** canvas memory is capped (`pdf-canvas.ts`). Decoders and fonts for scanned and CJK PDFs are copied to `public/pdfjs/` by `scripts/copy-pdf-assets.mjs`, so start with `npm run dev`, not `npx next dev`.
 - **Web:** security headers (`security-headers.ts`), no service-worker interception, smaller fonts, the library loads in steps, outage and signed-out states are different things.
 
+### Phone reader fixes (2026-12-26, owner's UX review, in review as a pull request)
+
+- One tools sheet on phones, in three groups (Find your way, View, This place); the top **⋯** menu is hidden there and Save stays in the top bar only.
+- Annotations is a full-width bottom sheet with three equal, fully labelled tabs.
+- Display is a low sheet over a clear overlay, zoom first, so the page shows each change; keyboard tips are hidden on touch screens.
+- PDFs: pinch to zoom the book (not the screen), a zoom button in the reading bar, and a plainer note on fixed pages.
+- Contents marks and scrolls to the chapter you're inside; PDFs with printed page numbers show both ("Page 195 · printed 176").
+- Not done: margin cropping (later).
+
 **Known limits of the security headers:** `script-src` allows inline scripts, because prerendered pages can't carry a per-request code. It still blocks scripts from other sites. Chapters have their own policy that allows no scripts at all.
 
 ## 2. Checks

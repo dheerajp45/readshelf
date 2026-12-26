@@ -35,6 +35,23 @@
   display: none;
 }
 
+/* Three equal tabs with full names: the sheet is full width on phones. */
+.annotation-sheet .annotation-tabs {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  overflow: visible;
+}
+
+.annotation-sheet .annotation-tab {
+  min-width: 0;
+  padding: 0 4px;
+}
+
+@media (max-width: 400px) {
+  .annotation-sheet .annotation-tab svg {
+    display: none;
+  }
+}
+
 .annotation-tab {
   display: inline-flex;
   align-items: center;

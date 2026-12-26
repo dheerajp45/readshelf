@@ -1,6 +1,6 @@
 "use client";
 
-import { Maximize, Minimize } from "lucide-react";
+import { Maximize, Minimize, ZoomIn } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { PageLayout } from "./page-layout";
 
@@ -13,6 +13,7 @@ export function ReaderViewControls({
   fullscreen,
   fullscreenBusy,
   onFullscreen,
+  zoom,
 }: {
   mode: "scroll" | "pages";
   onModeChange: (mode: "scroll" | "pages") => void;
@@ -22,6 +23,8 @@ export function ReaderViewControls({
   fullscreen: boolean;
   fullscreenBusy: boolean;
   onFullscreen: () => void;
+  /** PDF only: the shown zoom, and how to change it. */
+  zoom?: { percent: number; onOpen: () => void };
 }) {
   return (
     <div className="reader-view-controls">
@@ -79,6 +82,19 @@ export function ReaderViewControls({
         {fullscreen ? <Minimize /> : <Maximize />}
         <span>{fullscreen ? "Exit fullscreen" : "Fullscreen"}</span>
       </Button>
+      {zoom ? (
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="reader-zoom-button font-mono tabular-nums"
+          aria-label={`Zoom ${zoom.percent}%. Change zoom and fit`}
+          onClick={zoom.onOpen}
+        >
+          <ZoomIn />
+          {zoom.percent}%
+        </Button>
+      ) : null}
     </div>
   );
 }

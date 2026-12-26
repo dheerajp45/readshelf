@@ -89,7 +89,7 @@ test("PDF keeps exact page targets and turns only to available spreads", async (
     page.locator(".reader-view-controls").getByRole("button", { name: "2 pages" }),
   ).toBeDisabled();
   await page.getByRole("button", { name: "Open reader tools" }).click();
-  await page.getByRole("menuitem", { name: "Display settings" }).click();
+  await page.getByRole("button", { name: "Display and zoom" }).click();
   await expect(page.getByRole("dialog").getByRole("textbox", { name: "Go to page" })).toBeVisible();
 });
 
@@ -299,7 +299,7 @@ test("PDF Contents page thumbnails jump through normal navigation and auto-save 
   await page.getByRole("button", { name: "Close contents" }).click();
   await page.setViewportSize({ width: 375, height: 800 });
   await page.getByRole("button", { name: "Open reader tools" }).click();
-  await page.getByRole("menuitem", { name: "Contents and search" }).click();
+  await page.getByRole("button", { name: "Contents and search" }).click();
   const sheet = page.getByRole("dialog", { name: "Contents" });
   await expect(sheet.getByRole("tab", { name: "Pages" })).toHaveAttribute("aria-selected", "true");
   const sheetGrid = sheet.getByRole("list", { name: /^Pages/ });
@@ -308,8 +308,11 @@ test("PDF Contents page thumbnails jump through normal navigation and auto-save 
     "aria-current",
     "page",
   );
+  // The tools sheet's closing animation is cancelled when Contents replaces it; that's fine.
   await page.evaluate(() =>
-    Promise.all(document.getAnimations().map((animation) => animation.finished)),
+    Promise.all(
+      document.getAnimations().map((animation) => animation.finished.catch(() => undefined)),
+    ),
   );
   await page.screenshot({ path: "test-results/reader-pdf-thumbnails-375.png" });
   await sheetGrid.getByRole("button", { name: "Page 2", exact: true }).click();
@@ -326,6 +329,8 @@ for (const theme of ["light", "dark"]) {
     await expect(page.locator(".epub-host")).toHaveAttribute("aria-busy", "false", {
       timeout: 30_000,
     });
+    // The Next dev badge covers the bottom row of the tools sheet in CI.
+    await page.addStyleTag({ content: "nextjs-portal { display: none }" });
     for (const width of [375, 768, 1024, 1440]) {
       await page.setViewportSize({ width, height: 900 });
       await expect(page.getByRole("button", { name: "Save progress", exact: true })).toBeVisible();
@@ -336,7 +341,7 @@ for (const theme of ["light", "dark"]) {
         await expect(page.locator(".reader-fab")).toBeVisible();
         await expect(page.getByRole("button", { name: "Annotations", exact: true })).toBeHidden();
         await page.getByRole("button", { name: "Open reader tools" }).click();
-        await page.getByRole("menuitem", { name: "Annotations" }).click();
+        await page.getByRole("button", { name: "Annotations" }).click();
       } else {
         await page.getByRole("button", { name: "Annotations", exact: true }).click();
       }
@@ -354,13 +359,13 @@ for (const theme of ["light", "dark"]) {
     }
     await page.setViewportSize({ width: 375, height: 760 });
     await page.getByRole("button", { name: "Open reader tools" }).click();
-    await page.getByRole("menuitem", { name: "Display settings" }).click();
+    await page.getByRole("button", { name: "Display and zoom" }).click();
     await expect(page.getByRole("group", { name: "Book paper theme" })).toBeVisible();
     await page.getByRole("button", { name: "Night", exact: true }).click();
     await page.screenshot({ path: `test-results/reader-display-${theme}-mobile.png` });
     await page.keyboard.press("Escape");
     await page.getByRole("button", { name: "Open reader tools" }).click();
-    await page.getByRole("menuitem", { name: "Switch to Skim" }).click();
+    await page.getByRole("button", { name: "Switch to Skim" }).click();
     await expect(page.locator(".reader-footer-mode")).toContainText("Skim");
   });
 }
@@ -665,11 +670,11 @@ test.describe("on a phone", () => {
     await expect(page.locator(".reader-restoring")).toHaveCount(0);
     const tools = page.getByRole("button", { name: "Open reader tools" });
     await tools.tap();
-    await page.getByRole("menuitem", { name: "Bookmark here" }).tap();
+    await page.getByRole("button", { name: "Bookmark here" }).tap();
     await expect(page.getByText("Bookmarked Page 2")).toBeVisible();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await tools.tap();
-    await page.getByRole("menuitem", { name: "Annotations" }).tap();
+    await page.getByRole("button", { name: "Annotations" }).tap();
     await page.getByRole("tab", { name: /Bookmarks/ }).tap();
     const saved = page.getByRole("button", { name: "Return to the garden" });
     await page.getByRole("button", { name: "Delete bookmark at Page 3" }).tap();
@@ -677,6 +682,80 @@ test.describe("on a phone", () => {
     await page.getByRole("button", { name: "Undo" }).tap();
     await expect(saved).toBeVisible();
     expect(state.deletes).toEqual([]);
+  });
+
+  test("one tools sheet, full annotation tabs and a low display sheet", async ({ page, context }) => {
+    await mockReader(context, "pdf");
+    await page.goto("/read/reader-test");
+    await expect(page.locator(".pdf-page canvas").first()).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator(".reader-restoring")).toHaveCount(0);
+    // A single menu on phones: the top bar's ⋯ menu is gone.
+    await expect(page.getByRole("button", { name: "More reading actions" })).toBeHidden();
+    await page.getByRole("button", { name: "Open reader tools" }).tap();
+    const sheet = page.getByRole("dialog", { name: "Reader tools" });
+    for (const group of ["Find your way", "View", "This place"]) {
+      await expect(sheet.getByRole("region", { name: group })).toBeVisible();
+    }
+    // Save stays in the top bar only.
+    await expect(sheet.getByRole("button", { name: /Save progress/ })).toHaveCount(0);
+    await sheet.getByRole("button", { name: "Annotations" }).tap();
+
+    const tabs = page.getByRole("tab");
+    await expect(tabs).toHaveCount(3);
+    const width = page.viewportSize()!.width;
+    for (const tab of await tabs.all()) {
+      const fits = await tab.evaluate(
+        (el) => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().right <= innerWidth,
+      );
+      expect(fits).toBe(true);
+      expect((await tab.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    }
+    expect((await page.getByRole("dialog").boundingBox())!.width).toBeGreaterThanOrEqual(width - 1);
+    await page.keyboard.press("Escape");
+
+    // The zoom button opens a low Display sheet with no keyboard tips, page still in view.
+    await page.getByRole("button", { name: /^Zoom \d+%/ }).tap();
+    const display = page.getByRole("dialog", { name: "Display" });
+    await expect(display.getByRole("button", { name: "Fit page" })).toBeVisible();
+    const box = (await display.boundingBox())!;
+    expect(box.height).toBeLessThanOrEqual(page.viewportSize()!.height * 0.55);
+    await expect(display.getByText(/PageUp/)).toBeHidden();
+    const shown = display.getByText(/^\d+%$/);
+    const before = await shown.innerText();
+    await display.getByRole("button", { name: "Increase zoom" }).tap();
+    await expect(shown).not.toHaveText(before);
+  });
+
+  test("pinching zooms the book, not the screen", async ({ page, context, browserName }) => {
+    test.skip(browserName !== "chromium", "Multi-touch is sent through Chromium's DevTools protocol");
+    await mockReader(context, "pdf");
+    await page.goto("/read/reader-test");
+    await expect(page.locator(".pdf-page canvas").first()).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator(".reader-restoring")).toHaveCount(0);
+    const zoom = page.getByRole("button", { name: /^Zoom \d+%/ });
+    const before = Number(/(\d+)%/.exec((await zoom.getAttribute("aria-label"))!)![1]);
+    const cdp = await context.newCDPSession(page);
+    const touch = (type: "touchStart" | "touchMove" | "touchEnd", spread: number) =>
+      cdp.send("Input.dispatchTouchEvent", {
+        type,
+        touchPoints:
+          type === "touchEnd"
+            ? []
+            : [
+                { x: 187 - spread, y: 300, id: 1 },
+                { x: 187 + spread, y: 300, id: 2 },
+              ],
+      });
+    await touch("touchStart", 40);
+    for (const spread of [55, 70, 85, 100]) {
+      await touch("touchMove", spread);
+    }
+    await touch("touchEnd", 0);
+    await expect
+      .poll(async () => Number(/(\d+)%/.exec((await zoom.getAttribute("aria-label"))!)![1]))
+      .toBeGreaterThan(before * 2);
+    // The screen itself didn't zoom.
+    expect(await page.evaluate(() => window.visualViewport?.scale ?? 1)).toBe(1);
   });
 
   test("fullscreen always shows a way out", async ({ page, context }) => {
@@ -721,7 +800,7 @@ test.describe("on a phone", () => {
         );
       expect(small).toEqual([]);
       await page.getByRole("button", { name: "Open reader tools" }).tap();
-      await page.getByRole("menuitem", { name: "Display settings" }).tap();
+      await page.getByRole("button", { name: "Display and zoom" }).tap();
       const box = await page.getByRole("dialog").getByRole("checkbox").boundingBox();
       expect(Math.abs(box!.width - box!.height)).toBeLessThan(0.5);
     });

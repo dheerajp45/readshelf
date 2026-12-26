@@ -5,12 +5,12 @@ import type { PDFDocumentProxy } from "pdfjs-dist";
 import { Minimize } from "lucide-react";
 import { toast } from "sonner";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
 import { useAnnotationActions } from "@/hooks/use-annotation-actions";
 import { useAnnotations, usePendingDeleteFlush } from "@/hooks/use-annotations";
 import { useNoteEditor } from "@/hooks/use-note-editor";
@@ -437,15 +437,37 @@ export function ReaderWorkspace({
     [jumpTo],
   );
 
+  const setManualZoom = (zoom: number) =>
+    updatePdf({ fit: "custom", zoom: Math.min(PDF_ZOOM_MAX, Math.max(PDF_ZOOM_MIN, zoom)) });
+
+  // Printed page numbers (e.g. "176" on PDF page 195), when the PDF has them.
+  const [labelled, setLabelled] = useState<{
+    doc: PDFDocumentProxy;
+    labels: Array<string> | null;
+  } | null>(null);
+  const pageLabels = labelled && labelled.doc === pdfDoc ? labelled.labels : null;
+  useEffect(() => {
+    let live = true;
+    pdfDoc
+      ?.getPageLabels()
+      .then((labels) => {
+        if (live) {
+          setLabelled({ doc: pdfDoc, labels });
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [pdfDoc]);
+
   const displayControls = isPdf ? (
     <PdfDisplayControls
       place={place}
       pageCount={pageCount}
       onGoToPage={(page) => readerApiRef.current?.goToPage?.(page)}
       zoom={pdf.zoom}
-      onZoomChange={(zoom) =>
-        updatePdf({ fit: "custom", zoom: Math.min(PDF_ZOOM_MAX, Math.max(PDF_ZOOM_MIN, zoom)) })
-      }
+      onZoomChange={setManualZoom}
       fit={pdf.fit}
       onFitChange={(fit) => updatePdf({ fit })}
       mode={pdf.mode}
@@ -537,6 +559,7 @@ export function ReaderWorkspace({
           pageLayout={pageLayout}
           place={place}
           pdfDoc={pdfDoc}
+          pageLabels={pageLabels}
           ready={ready}
           view={contentsView}
           onViewChange={setContentsView}
@@ -562,6 +585,7 @@ export function ReaderWorkspace({
                 pageLayout={pageLayout}
                 zoom={pdf.zoom}
                 onZoomChange={onZoomChange}
+                onPinchZoom={setManualZoom}
                 fit={pdf.fit}
                 darkRender={pdf.darkRender}
                 onPageCount={setPageCount}
@@ -665,7 +689,6 @@ export function ReaderWorkspace({
             onToggleDark={toggleReaderDark}
             onAddNote={addNoteHere}
             onBookmark={bookmarkHere}
-            onSave={() => void saveProgress()}
             onIntentChange={changeIntent}
             onLog={openLog}
           />
@@ -709,6 +732,11 @@ export function ReaderWorkspace({
             fullscreen={fullscreen.active}
             fullscreenBusy={fullscreen.busy}
             onFullscreen={() => void fullscreen.toggle()}
+            zoom={
+              isPdf
+                ? { percent: Math.round(pdf.zoom * 100), onOpen: () => setDisplayOpen(true) }
+                : undefined
+            }
           />
         }
         modeLabel={
@@ -717,6 +745,7 @@ export function ReaderWorkspace({
             : `${intent === "skim" ? "Skim" : "Read"} · ${viewLabel}`
         }
         pageCount={pageCount}
+        pageLabels={pageLabels}
         pageLayout={pageLayout}
         turnsChapters={!isPdf && mode === "scroll"}
         direction={direction}
@@ -741,15 +770,25 @@ export function ReaderWorkspace({
       ) : null}
 
       {isWide ? null : (
-        <Dialog open={displayOpen} onOpenChange={setDisplayOpen}>
-          <DialogContent className="reader-display-dialog" data-reader-theme={readerTheme}>
-            <DialogHeader>
-              <DialogTitle>Display</DialogTitle>
-              <DialogDescription>Adjust this book’s reading view.</DialogDescription>
-            </DialogHeader>
-            {displayControls}
-          </DialogContent>
-        </Dialog>
+        // A low sheet over a clear overlay: the page above it shows each change as it happens.
+        <Sheet open={displayOpen} onOpenChange={setDisplayOpen}>
+          <SheetContent
+            side="bottom"
+            overlayClassName="bg-transparent"
+            className="reader-sheet reader-display-dialog reader-display-sheet gap-0"
+            data-reader-theme={readerTheme}
+          >
+            <SheetHeader className="reader-panel-head">
+              <SheetTitle className="font-sans text-[15px] font-semibold text-r5-fg">
+                Display
+              </SheetTitle>
+              <SheetDescription className="text-r5-fg-muted text-[12.5px]">
+                {isPdf ? "Zoom and fit for this book" : "Text and page settings for this book"}
+              </SheetDescription>
+            </SheetHeader>
+            <div className="reader-display-sheet-body">{displayControls}</div>
+          </SheetContent>
+        </Sheet>
       )}
 
       <LogReadingDialog

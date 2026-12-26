@@ -1442,12 +1442,92 @@
   box-shadow: inset 0 0 0 2px var(--color-r5-focus);
 }
 
-.reader-tools-menu {
-  width: min(288px, calc(100vw - 24px));
+/* Phones: the one tools sheet (reader-tools-menu.tsx). */
+.reader-tools-groups {
+  display: grid;
+  gap: 12px;
+  padding: 8px 8px 4px;
 }
 
-.reader-tools-menu [role="menuitem"] {
-  min-height: 44px;
+.reader-tools-group-label {
+  padding: 0 12px 4px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--color-r5-fg-muted);
+}
+
+.reader-tools-list {
+  display: grid;
+}
+
+.reader-tool-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: var(--radius-r5-md);
+  background: transparent;
+  color: var(--color-r5-fg);
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 150ms var(--ease-r5);
+}
+
+.reader-tool-row:hover,
+.reader-tool-row:active {
+  background: var(--color-r5-muted);
+}
+
+.reader-tool-row:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--color-r5-focus);
+  outline: none;
+}
+
+.reader-tool-row:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.reader-tool-row-icon {
+  display: inline-flex;
+  color: var(--color-r5-fg-muted);
+}
+
+.reader-tool-row-icon svg {
+  width: 18px;
+  height: 18px;
+}
+
+.reader-tool-row-text {
+  display: grid;
+  gap: 1px;
+}
+
+.reader-tool-row-detail {
+  font-size: 12px;
+  color: var(--color-r5-fg-muted);
+}
+
+/* Phones: Display stays low, so the page above shows each change as it happens. */
+.reader-display-sheet {
+  max-height: min(52dvh, 460px);
+}
+
+.reader-display-sheet-body {
+  padding: 12px 16px 8px;
+  overflow-y: auto;
+}
+
+.reader-printed-page,
+.reader-outline-printed {
+  color: var(--color-r5-fg-muted);
+}
+
+.reader-zoom-button {
+  font-size: 12px;
 }
 
 .reader-footer-right {
@@ -1586,6 +1666,11 @@
   }
 
   .reader-desktop-tool {
+    display: none;
+  }
+
+  /* Phones use the one tools sheet instead of a second menu up here. */
+  .reader-more-trigger {
     display: none;
   }
 
@@ -1748,5 +1833,12 @@
   .reader-progress-current,
   .reader-linear-progress span {
     transition: none;
+  }
+}
+
+/* Keyboard tips mean nothing without a keyboard. */
+@media (pointer: coarse) {
+  .reader-key-tips {
+    display: none;
   }
 }

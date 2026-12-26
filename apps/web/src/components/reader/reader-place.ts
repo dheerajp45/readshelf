@@ -2,6 +2,7 @@ import type { Book } from "@/lib/api";
 import { formatProgressLabel, isPdfPosition, percentFromPosition } from "@/lib/progress";
 import type { ProgressPayload, ProgressPosition } from "@/lib/progress";
 import type { ReaderPlace } from "./reader-place-store";
+import type { ReaderOutlineItem } from "./reader-contract";
 
 export type ReaderBook = Book & { spineCharCounts?: Array<number> };
 
@@ -44,4 +45,27 @@ export function describePlace(
 
 export function pageOf(position: ProgressPosition | null): number {
   return position && isPdfPosition(position) ? position.page : 1;
+}
+
+/** The printed number for a PDF page, only when it differs from the page's own number. */
+export function printedPage(
+  labels: ReadonlyArray<string> | null | undefined,
+  page: number,
+): string | null {
+  const label = labels?.[page - 1]?.trim();
+  return label && label !== String(page) ? label : null;
+}
+
+/** The chapter you're inside: the last outline entry that starts on or before this page. */
+export function currentOutlineId(
+  outline: ReadonlyArray<ReaderOutlineItem>,
+  page: number,
+): string | null {
+  let best: { id: string; page: number } | null = null;
+  for (const item of outline) {
+    if (item.page !== undefined && item.page <= page && item.page >= (best?.page ?? 0)) {
+      best = { id: item.id, page: item.page };
+    }
+  }
+  return best?.id ?? null;
 }

@@ -670,8 +670,8 @@ export function AnnotationsPanel({
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
-        side="right"
-        className="annotation-sheet flex w-full flex-col gap-0 sm:max-w-md"
+        side="bottom"
+        className="annotation-sheet flex h-[85dvh] w-full flex-col gap-0"
         data-reader-theme={readerTheme}
       >
         <SheetHeader className="annotation-panel-header">
