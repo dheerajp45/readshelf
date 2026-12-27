@@ -48,6 +48,13 @@ export const SETTINGS_SECTIONS = [
     terms: ["Theme"],
   },
   {
+    slug: "export",
+    label: "Export",
+    summary: "Save all your highlights and notes",
+    description: "Keep your own copy of what you marked while reading.",
+    terms: ["Export all highlights and notes", "Download", "Markdown", "CSV"],
+  },
+  {
     slug: "devices",
     label: "Signed-in browsers",
     summary: "See and sign out other browsers",

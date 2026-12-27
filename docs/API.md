@@ -122,6 +122,15 @@ Public (no auth; `Cache-Control: no-store`):
 | GET | `/highlights` | Every book, newest first, 50 per page: `{ highlights, nextCursor }`. Pass `cursor=<nextCursor>` for the next page (null = last page; 400 `INVALID_CURSOR`). Filters, all optional and combined: `q` (max 200 characters; every word must be in the text or an attached note), `color`, `bookId`, `favourite=true` |
 | GET | `/highlights/books` | `{ books: [{ id, title, highlightCount, reviewFrequency }] }`: books with at least one highlight, by title |
 
+## Export highlights and notes (D124)
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/books/:id/export?format=md\|csv` | One book as a file; another user's book → 404 `BOOK_NOT_FOUND` |
+| GET | `/export?format=md\|csv` | Every book with something saved, in one file, by title |
+
+Answers are attachments (`Content-Type` `text/markdown` or `text/csv`, UTF-8; `Content-Disposition` with an ASCII name from the title; `Cache-Control: private, no-store`), 30 a minute per account. Deleted items are left out. Highlights are in reading order with colour, place (`Page N` for PDF, `Chapter N` for EPUB; printed page labels and chapter titles aren't stored) and their notes, then page notes and bookmarks. CSV has one row per highlight (with its notes), page note or bookmark under the header `Book,Author,Type,Place,Color,Highlight,Note`, RFC 4180 quoting, a byte order mark, and a leading `\'` on cells that start with `=`, `+`, `-`, `@`, tab or a newline so spreadsheets don't run them.
+
 ## Sync
 
 | Method | Path | Notes |

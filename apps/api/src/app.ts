@@ -13,6 +13,7 @@ import { annotationsRouter, bookAnnotationsRouter } from "./routes/annotations.j
 import { booksRouter } from "./routes/books/index.js";
 import { devicesRouter } from "./routes/devices.js";
 import { highlightsRouter } from "./routes/highlights.js";
+import { exportRouter } from "./routes/export.js";
 import { meRouter } from "./routes/me.js";
 import { readingGoalRouter } from "./routes/reading-goal.js";
 import { bookSettingsRouter, settingsRouter } from "./routes/settings.js";
@@ -77,6 +78,8 @@ export function createApp() {
   app.use("/api/v1/webhooks", webhooksRouter);
   // Daily review and all highlights: /review/today, /highlights, /highlights/:id/review (D123, D125)
   app.use("/api/v1", highlightsRouter);
+  // Highlights and notes as a file: /api/v1/export and /api/v1/books/:bookId/export (D124)
+  app.use("/api/v1", exportRouter);
   // Nested annotation lists + per-book settings: /api/v1/books/:bookId/...
   app.use("/api/v1/books/:bookId", bookAnnotationsRouter);
   app.use("/api/v1/books/:bookId", bookSettingsRouter);

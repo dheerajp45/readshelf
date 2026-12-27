@@ -23,6 +23,7 @@ class PendingDeletes {
   private hidden: ReadonlySet<string> = new Set();
   private readonly timers = new Map<string, ReturnType<typeof setTimeout>>();
   private readonly listeners = new Set<() => void>();
+  private readonly sending = new Set<Promise<void>>();
   onDeleted: ((item: PendingDelete) => void) | null = null;
 
   subscribe = (listener: () => void) => {
@@ -58,7 +59,20 @@ class PendingDeletes {
     this.waiting.forEach((item) => void this.commit(item));
   }
 
-  private async commit(item: PendingDelete) {
+  /** Send everything now and wait, so a file made next can't hold a removed item. */
+  settle(): Promise<unknown> {
+    this.flush();
+    return Promise.all(this.sending);
+  }
+
+  private commit(item: PendingDelete) {
+    const request = this.send(item);
+    this.sending.add(request);
+    void request.finally(() => this.sending.delete(request));
+    return request;
+  }
+
+  private async send(item: PendingDelete) {
     this.release(item.id);
     this.changed();
     try {
