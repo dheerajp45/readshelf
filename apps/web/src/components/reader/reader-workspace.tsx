@@ -311,7 +311,8 @@ export function ReaderWorkspace({
   // ---------- annotations ----------
   const annotations = useAnnotations(bookId);
   usePendingDeleteFlush();
-  useHighlightTarget(ready, annotations, jumpToPosition);
+  // Opening a passage from Home or Highlights is a look, not a move: the way back stays on offer (D126).
+  useHighlightTarget(ready, annotations, lookAt);
   const { highlights, bookmarks, notes, invalidate } = annotations;
   const { busy, addBookmark, addHighlight, changeColor } = useAnnotationActions(bookId, invalidate);
 

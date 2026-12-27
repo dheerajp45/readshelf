@@ -8,7 +8,7 @@ import type { ProgressPosition } from "@/lib/progress";
 
 /**
  * `/read/:id?highlight=:id` (Open in book, D123 and D125) jumps to that passage once the book is
- * open, the same way as choosing it in Annotations. The address is then cleaned, so a reload
+ * open, the same way as choosing it in Annotations (with "Back to page N", D126). The address is then cleaned, so a reload
  * returns to the reading place.
  */
 export function useHighlightTarget(
