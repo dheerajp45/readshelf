@@ -51,6 +51,12 @@ Everything in milestones 1–7, the Round 5 design (D111–D116) and the audit f
 - **No "Text width" control added:** Margins already sets the line length (narrow ≈ 808px, medium ≈ 676px, wide ≈ 516px of text in Scroll mode).
 - Checks: web unit tests, typecheck, lint, `e2e/reader-fonts.spec.ts` + `reader.spec.ts` + `security-headers.spec.ts` (Chromium) pass. Not checked: Firefox/WebKit, a real phone, a screen reader.
 
+### Reader keyboard shortcuts (D127, 2026-12-27, on a branch, not merged)
+
+- Desktop keys: **H** highlight the selection in the last colour used, **N** note on the selection (or on an open highlight), **B** bookmark, **/** search in the book, **?** the shortcut list. Each calls the same action as its button, so toasts and repeat protection match.
+- Paused while typing (note, search, page field), with Ctrl/⌘/Alt held, on key repeat, and while a dialog, menu or the Display panel is open. Nothing selected → a short hint instead.
+- The list also opens from the Display panel ("All keyboard shortcuts", hidden on touch screens). Code: `reader-shortcuts.ts`, `hooks/use-reader-shortcuts.ts`, `reader-shortcuts-dialog.tsx`; tests: `tests/reader-shortcuts.test.ts`, `e2e/reader-shortcuts.spec.ts`.
+
 **Known limits of the security headers:** `script-src` allows inline scripts, because prerendered pages can't carry a per-request code. It still blocks scripts from other sites. Chapters have their own policy that allows no scripts at all.
 
 ## 2. Checks

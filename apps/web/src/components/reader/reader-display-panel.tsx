@@ -14,6 +14,7 @@ import { pageOf } from "@/components/reader/reader-place";
 import { useReaderPlace } from "@/components/reader/reader-place-store";
 import type { ReaderPlaceStore } from "@/components/reader/reader-place-store";
 import { ReaderFontChoices } from "@/components/reader/reader-font-choices";
+import { ReaderKeyTips } from "@/components/reader/reader-shortcuts-dialog";
 import { READER_MARGIN_PRESETS, READER_THEME_PRESETS } from "@/lib/reader-preferences";
 import { SELECTED_CONTROL } from "@/lib/selected-control";
 import { cn } from "@/lib/utils";
@@ -140,9 +141,11 @@ const LINE_MAX = 160;
 export function EpubDisplayControls({
   display,
   onChange,
+  onShowShortcuts,
 }: {
   display: EpubDisplaySettings;
   onChange: (next: EpubDisplaySettings) => void;
+  onShowShortcuts: (returnFocusTo: HTMLElement | null) => void;
 }) {
   const themeOptions = READER_THEME_PRESETS.map((preset) => ({
     ...preset,
@@ -214,9 +217,7 @@ export function EpubDisplayControls({
           Scroll, Pages, and the one- or two-page view are in the reading bar below the book. New
           books inherit your account reading defaults; changes here apply only to this book.
         </p>
-        {/* Keyboard tips mean nothing on a touch screen. */}
-        <p className="reader-key-tips font-mono text-[11.5px]">← → or PageUp PageDown: turn pages</p>
-        <p className="reader-key-tips font-mono text-[11.5px]">F: fullscreen · Esc: exit</p>
+        <ReaderKeyTips onShowAll={onShowShortcuts} />
       </div>
     </div>
   );
@@ -235,6 +236,7 @@ export function PdfDisplayControls({
   canSpread,
   darkRender,
   onDarkRenderChange,
+  onShowShortcuts,
 }: {
   place: ReaderPlaceStore;
   pageCount: number;
@@ -248,6 +250,7 @@ export function PdfDisplayControls({
   canSpread: boolean;
   darkRender: boolean;
   onDarkRenderChange: (on: boolean) => void;
+  onShowShortcuts: (returnFocusTo: HTMLElement | null) => void;
 }) {
   const page = pageOf(useReaderPlace(place).position);
   const navLayout = mode === "pages" && canSpread ? pageLayout : "single";
@@ -347,9 +350,7 @@ export function PdfDisplayControls({
           it bigger; Fit width usually reads best. Scroll, Pages, and the one- or two-page view are
           in the reading bar below the book.
         </p>
-        {/* Keyboard tips mean nothing on a touch screen. */}
-        <p className="reader-key-tips font-mono text-[11.5px]">← → or PageUp PageDown: turn pages</p>
-        <p className="reader-key-tips font-mono text-[11.5px]">F: fullscreen · Esc: exit</p>
+        <ReaderKeyTips onShowAll={onShowShortcuts} />
       </div>
     </div>
   );
