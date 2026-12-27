@@ -3,7 +3,7 @@
 **Purpose:** what is built, what is checked, and what is still open. Never write secret values here.
 **Related:** [PROGRESS.md](PROGRESS.md) = next step · [DECISIONS.md](DECISIONS.md) = why · [STATUS_HISTORY.md](STATUS_HISTORY.md) = older notes.
 
-_Last updated: 2026-12-25_
+_Last updated: 2026-12-27_
 
 ## 1. What is built
 
@@ -27,6 +27,12 @@ Everything in milestones 1–7, the Round 5 design (D111–D116) and the audit f
 - PDFs: pinch to zoom the book (not the screen), a zoom button in the reading bar, and a plainer note on fixed pages.
 - Contents marks and scrolls to the chapter you're inside; PDFs with printed page numbers show both ("Page 195 · printed 176").
 - Not done: margin cropping (later).
+
+### Yearly reading goal (D129, 2026-12-27, on a branch)
+
+- Home shows the goal under This week, or a "Set a yearly goal" link (`home/goal-card.tsx`, `goal/goal-dialog.tsx`); Settings → Analytics has it too. Maths in `services/reading-goal.ts`, the finish day in `services/book-finish.ts`.
+- **Needs the migration** `20261227010000_d129_yearly_goal` before deploying: `npm run db:deploy -w api`. Without it, every page that reads books fails. Finish days of already finished books are a best guess (last progress save).
+- Checked with a throwaway local Postgres and Chromium. Not checked: real phones, a screen reader, Firefox, Safari's engine.
 
 **Known limits of the security headers:** `script-src` allows inline scripts, because prerendered pages can't carry a per-request code. It still blocks scripts from other sites. Chapters have their own policy that allows no scripts at all.
 

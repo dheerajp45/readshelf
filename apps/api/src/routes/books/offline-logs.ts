@@ -6,6 +6,7 @@ import { AppError } from "../../errors.js";
 import { idempotencyKeyOf, withIdempotency } from "../../middleware/idempotency.js";
 import { mutationLimiter } from "../../middleware/rate-limit.js";
 import { currentUser } from "../../middleware/session.js";
+import { correctBookFinish, markBookFinished } from "../../services/book-finish.js";
 import { touchDevice } from "../../services/devices.js";
 import { isBehind } from "../../services/epub-position.js";
 import { recordEvent } from "../../services/events.js";
@@ -134,6 +135,8 @@ offlineLogsRouter.post("/:id/offline-log", mutationLimiter, withIdempotency, asy
       },
       select: progressSelect,
     });
+    // The day of the reading, not of the typing: a December book logged in January counts for December
+    await markBookFinished(tx, { userId: user.id, bookId, percentComplete, finishedAt: loggedAt });
 
     await recordEvent(
       {
@@ -211,7 +214,7 @@ offlineLogsRouter.get("/:id/offline-logs", async (req, res) => {
         note: log.note,
         page: isPdfPosition(position) ? position.page : null,
         paperPage: paperPageOf(log.position),
-        percent: percentFromFurthest({ ...book, furthest: position }),
+        percent: percentAt(book, position),
       };
     }),
   });
@@ -246,10 +249,13 @@ offlineLogsRouter.patch("/:id/offline-logs/:logId", mutationLimiter, async (req,
     if (!log) {throw new AppError(404, LOG_NOT_FOUND.code, LOG_NOT_FOUND.message);}
     const logged = asPosition(log.position);
     const sameDay = !body.date || body.date === calendarDateInZone(log.loggedAt, timeZone);
+    const loggedAt = sameDay
+      ? log.loggedAt
+      : resolveOfflineLoggedAt({ date: body.date, timeZone });
     const data: Prisma.OfflineLogUpdateInput = {
       ...(body.minutes !== undefined && { minutes: body.minutes }),
       ...(body.note !== undefined && { note: body.note || null }),
-      ...(!sameDay && { loggedAt: resolveOfflineLoggedAt({ date: body.date, timeZone }) }),
+      loggedAt,
     };
     if (body.paperPages && body.paperPages !== book.paperPages) {
       await tx.book.update({ where: { id: bookId }, data: { paperPages: body.paperPages } });
@@ -273,6 +279,12 @@ offlineLogsRouter.patch("/:id/offline-logs/:logId", mutationLimiter, async (req,
       await writeLogProgress(tx, { userId: user.id, bookId, ...plan });
     }
     await tx.offlineLog.update({ where: { id: logId }, data });
+    await correctBookFinish(tx, {
+      userId: user.id,
+      bookId,
+      before: { loggedAt: log.loggedAt, percentComplete: percentAt(book, logged) },
+      after: { loggedAt, percentComplete: percentAt(book, nextPosition ?? logged) },
+    });
     return tx.readingProgress.findUnique({ where: { bookId }, select: progressSelect });
   });
   res.json({ progress });
@@ -292,6 +304,15 @@ offlineLogsRouter.delete("/:id/offline-logs/:logId", mutationLimiter, async (req
     if (!log) {throw new AppError(404, LOG_NOT_FOUND.code, LOG_NOT_FOUND.message);}
     await undoLogProgress(tx, { userId: user.id, bookId, book, log });
     await tx.offlineLog.delete({ where: { id: logId } });
+    await correctBookFinish(tx, {
+      userId: user.id,
+      bookId,
+      before: {
+        loggedAt: log.loggedAt,
+        percentComplete: percentAt(book, asPosition(log.position)),
+      },
+      after: null,
+    });
     return tx.readingProgress.findUnique({ where: { bookId }, select: progressSelect });
   });
   res.json({ progress });
@@ -299,6 +320,11 @@ offlineLogsRouter.delete("/:id/offline-logs/:logId", mutationLimiter, async (req
 
 type OwnedLog = Prisma.OfflineLogGetPayload<{ select: typeof logSelect }>;
 type LogBook = Prisma.BookGetPayload<{ select: typeof bookProgressSelect }>;
+
+/** Share of the book a place stands for, by the library's rule. */
+function percentAt(book: LogBook, position: ProgressPosition): number {
+  return percentFromFurthest({ ...book, furthest: position });
+}
 
 /** True when this log took the reader back on purpose and they are still at that place. */
 async function logMovedPlaceBack(

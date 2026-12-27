@@ -5,6 +5,7 @@ import { AccountPanel } from "@/components/settings/account-panel";
 import { AnalyticsPanel } from "@/components/settings/analytics-panel";
 import { AppearancePanel } from "@/components/settings/appearance-panel";
 import { DeleteAccountDialog } from "@/components/settings/delete-account-dialog";
+import { GoalPanel } from "@/components/settings/goal-panel";
 import { IntegrationsPanel } from "@/components/settings/integrations-panel";
 import { ReadingPanel } from "@/components/settings/reading-panel";
 import type { SettingsSlug } from "@/components/settings/sections";
@@ -54,7 +55,12 @@ export function SectionBody({ slug }: { slug: SettingsSlug }) {
     case "reading":
       return <ReadingPanel />;
     case "analytics":
-      return <AnalyticsPanel />;
+      return (
+        <div className="grid gap-4">
+          <AnalyticsPanel />
+          <GoalPanel />
+        </div>
+      );
     case "appearance":
       return <AppearancePanel />;
     case "devices":

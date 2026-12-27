@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "../../db.js";
 import { mutationLimiter } from "../../middleware/rate-limit.js";
 import { currentUser } from "../../middleware/session.js";
+import { markBookFinished } from "../../services/book-finish.js";
 import { touchDevice } from "../../services/devices.js";
 import { recordEvent } from "../../services/events.js";
 import { samePlace } from "../../services/offline-log.js";
@@ -114,6 +115,12 @@ progressRouter.put("/:id/progress", mutationLimiter, async (req, res) => {
         syncVersion,
       },
       select: progressSelect,
+    });
+    await markBookFinished(tx, {
+      userId: user.id,
+      bookId,
+      percentComplete,
+      finishedAt: new Date(),
     });
     // Meaningful saves only (D044) — Save button / flush with intentional, not every page tick
     if (body.intentional) {

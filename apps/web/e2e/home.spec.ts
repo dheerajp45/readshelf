@@ -128,6 +128,9 @@ async function mockApp(context: BrowserContext, options: Options = {}) {
     if (path === "/api/v1/activity/summary") {
       return state.failSummary ? fail("Couldn't load your reading time.") : json(summary);
     }
+    if (path === "/api/v1/activity/goal") {
+      return json({ year: 2026, goal: null, progress: null });
+    }
     if (path === "/api/v1/activity/settings") {
       return json({ readingTimezone: "Asia/Kolkata", shareReadingActivity: false, showcaseEnabled: false });
     }
