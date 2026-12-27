@@ -4,17 +4,16 @@ Where we are and the exact next step. What is built: [STATUS.md](STATUS.md).
 
 ## Current
 
-- **Phase:** audit fixes (D117–D122) are merged and deployed. `feat/email-sign-up` turns webhooks and email sign-up back on, and lets email accounts upload. In review as a pull request.
-- **Blocked:** nothing. The live shared secret matches; real sign-in and upload still need the owner's check.
-- **Last updated:** 2026-12-25
+- **Phase:** reading pack D123–D129 (daily review, export, Highlights page, Back to page N, shortcuts, easy-read fonts, yearly goal) built on `feat/reading-pack`, in review as a pull request.
+- **Blocked:** nothing.
+- **Last updated:** 2026-12-27
 
 ## Next exact step
 
-1. Owner: update the database this computer uses: `npm run db:deploy -w api` (adds `20261225000000_audit_hardening`). Until then, the library and uploads fail.
-2. Owner: try it with real books: upload, read, close, reopen; sign out another browser; an EPUB and a PDF on a real iPhone.
-3. Owner decides: public contact email (`NEXT_PUBLIC_ABUSE_EMAIL`), who runs Readshelf, country, minimum age, how long takedown records are kept.
-4. Owner: merge the `feat/email-sign-up` pull request once its GitHub checks pass.
-5. Deploy in the order in [DEPLOYMENT.md](DEPLOYMENT.md).
+1. Owner: review and merge the `feat/reading-pack` pull request once its checks pass.
+2. Owner: right after merging, apply the two new migrations to the live database: `npm run db:deploy -w api`. Until then, pages that read books fail.
+3. Owner: try it on a real phone: Today's highlights, Highlights page, export, Back to page N, fonts, yearly goal.
+4. Later, when the owner asks: forgot password and confirmation emails.
 
 ## Do not do yet
 
