@@ -24,6 +24,8 @@ export type SaveState = {
   error: string | null;
   /** The saved place as this reader last heard it from the server. */
   lastSaved: ProgressPayload | null;
+  /** The reader is looking around after a jump, so places on screen aren't saved (D126). */
+  paused: boolean;
 };
 
 type Deps = {
@@ -55,7 +57,12 @@ function isOutage(error: unknown): boolean {
  * never dropped for a later auto-save. Unconfirmed places stay in localStorage.
  */
 export class PlaceSaveQueue {
-  private state: SaveState = { status: "idle", error: null, lastSaved: null };
+  private state: SaveState = {
+    status: "idle",
+    error: null,
+    lastSaved: null,
+    paused: false,
+  };
   private readonly listeners = new Set<() => void>();
   private onScreen: { position: ProgressPosition; raiseFurthest: boolean } | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
@@ -142,6 +149,9 @@ export class PlaceSaveQueue {
 
   /** The place on screen changed: save it after a short pause (D022). */
   schedule(position: ProgressPosition, raiseFurthest: boolean) {
+    if (this.state.paused) {
+      return;
+    }
     this.clearTimer();
     const saved = this.state.lastSaved;
     if (
@@ -161,6 +171,23 @@ export class PlaceSaveQueue {
       this.set({ status: "pending" });
     }
     this.timer = setTimeout(() => void this.flush(), PROGRESS_DEBOUNCE_MS);
+  }
+
+  /**
+   * Stop auto-saving what is on screen (D126). The place read just before is sent first, so
+   * nothing is left for a later flush. An explicit Save still works.
+   */
+  pause() {
+    if (!this.state.paused) {
+      void this.flush();
+      this.set({ paused: true });
+    }
+  }
+
+  resume() {
+    if (this.state.paused) {
+      this.set({ paused: false });
+    }
   }
 
   /** Send the waiting place now. False means it could not be saved (it is kept). */

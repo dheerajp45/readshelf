@@ -85,6 +85,10 @@ type Props = {
   /** Page progression of the opened book, reported once it is known. */
   onDirection?: (direction: "ltr" | "rtl") => void;
   jumpTo?: { position: EpubPosition; token: number } | null;
+  /** The reader followed Contents, a search result or a link in the book. Not page turns. */
+  onJumpStart?: () => void;
+  /** The latest jump, `jumpTo` included, is over and its place has been reported. */
+  onJumpEnd?: () => void;
   apiRef?: RefObject<ReaderApi | null>;
 };
 
@@ -236,6 +240,8 @@ export function EpubReader({
   onHighlightActivate,
   onDirection,
   jumpTo,
+  onJumpStart,
+  onJumpEnd,
   apiRef,
 }: Props) {
   const hostRef = useRef<HTMLDivElement>(null);
@@ -263,6 +269,7 @@ export function EpubReader({
   const readerKeyRef = useRef(onReaderKey);
   const onHighlightActivateRef = useRef(onHighlightActivate);
   const onDirectionRef = useRef(onDirection);
+  const jumpCallbacksRef = useRef({ onJumpStart, onJumpEnd });
   const highlightsRef = useRef(highlights);
   const directionRef = useRef<"ltr" | "rtl">("ltr");
   const pushPositionRef = useRef<(() => void) | null>(null);
@@ -291,6 +298,10 @@ export function EpubReader({
     onHighlightActivate,
     onDirection,
   ]);
+
+  useEffect(() => {
+    jumpCallbacksRef.current = { onJumpStart, onJumpEnd };
+  }, [onJumpStart, onJumpEnd]);
 
   useEffect(() => {
     highlightsRef.current = highlights;
@@ -325,6 +336,33 @@ export function EpubReader({
       }
     }
   }, []);
+  const jumpRunRef = useRef(0);
+  /** Go somewhere, report the landing, then say the jump is over (unless a newer one began). */
+  const finishJump = useCallback(async (go: () => Promise<unknown>) => {
+    const run = ++jumpRunRef.current;
+    try {
+      await go();
+      // A resize may still be settling (a side panel just opened); nothing is reported until then.
+      while (openingRef.current && run === jumpRunRef.current) {
+        await new Promise<void>((resolve) => {
+          setTimeout(resolve, QUIET_MS);
+        });
+      }
+      pushPositionRef.current?.();
+    } catch {
+      // a stale target or a dead link: stays where it is
+    }
+    if (run === jumpRunRef.current) {
+      jumpCallbacksRef.current.onJumpEnd?.();
+    }
+  }, []);
+  const jump = useCallback(
+    (rendition: Rendition, target: string) => {
+      jumpCallbacksRef.current.onJumpStart?.();
+      void finishJump(() => rendition.display(target));
+    },
+    [finishJump],
+  );
   const layout = display.layout;
 
   useEffect(() => {
@@ -566,11 +604,7 @@ export function EpubReader({
           onSelection: (selected) => {
             onSelectionChangeRef.current?.(selected ? selectionInContents(contents) : null);
           },
-          onLink: (target) => {
-            void rendition.display(target).catch(() => {
-              // the link leads nowhere
-            });
-          },
+          onLink: (target) => jump(rendition, target),
           onTap: (x, y) => activateHighlight(contents, x, y),
         });
         bindSwipe(doc, swipe);
@@ -810,32 +844,27 @@ export function EpubReader({
     if (!rendition || !book) {
       return;
     }
-    void (async () => {
-      try {
-        const host = hostRef.current;
-        if (jumpTo.position.cfi || !host) {
-          const item = book.spine.get(jumpTo.position.spineIndex);
-          await rendition.display(jumpTo.position.cfi ?? item?.href ?? undefined);
-        } else {
-          // No cfi (e.g. a paper log converted from %): find the character in the chapter.
-          await moveQuietly(rendition, () =>
+    const { position } = jumpTo;
+    const host = hostRef.current;
+    void finishJump(() =>
+      position.cfi || !host
+        ? rendition.display(
+            position.cfi ?? book.spine.get(position.spineIndex)?.href ?? undefined,
+          )
+        : // No cfi (e.g. a paper log converted from %): find the character in the chapter.
+          moveQuietly(rendition, () =>
             restoreEpubPosition({
               rendition,
               book,
               host,
-              initial: jumpTo.position,
+              initial: position,
               resumeCfi: null,
               spineCharCounts: spineCountsRef.current,
               cancelled: () => renditionRef.current !== rendition,
             }),
-          );
-          pushPositionRef.current?.();
-        }
-      } catch {
-        // ignore
-      }
-    })();
-  }, [jumpTo, ready, moveQuietly]);
+          ),
+    );
+  }, [jumpTo, ready, moveQuietly, finishJump]);
 
   useEffect(() => {
     const rendition = renditionRef.current;
@@ -1012,18 +1041,14 @@ export function EpubReader({
           return;
         }
         lastCfiRef.current = hit.cfi;
-        void rendition.display(hit.cfi).catch(() => {
-          // stale result
-        });
+        jump(rendition, hit.cfi);
       },
       goToOutline: (item) => {
         const rendition = renditionRef.current;
         if (!rendition || !item.href) {
           return;
         }
-        void rendition.display(item.href).catch(() => {
-          // stale nav target
-        });
+        jump(rendition, item.href);
       },
       next: () => {
         void renditionRef.current?.next();
@@ -1044,7 +1069,7 @@ export function EpubReader({
         apiRef.current = null;
       }
     };
-  }, [apiRef]);
+  }, [apiRef, jump]);
 
   if (error) {
     return (

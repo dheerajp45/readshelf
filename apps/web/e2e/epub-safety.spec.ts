@@ -231,6 +231,8 @@ test("nothing in a hostile book runs, loads from outside or navigates", async ({
 
   await chapter(page).locator("#next").click();
   await expect(chapter(page).getByRole("heading", { name: "Second part" })).toBeVisible();
+  // A link into another chapter offers the way back (D126).
+  await expect(page.getByRole("button", { name: "Back to Part 1", exact: true })).toBeVisible();
   expect(new URL(page.url()).pathname).toBe("/read/reader-test");
   expect(await page.evaluate(() => (window as TestWindow).__ran ?? 0)).toBe(0);
   expect(outside).toEqual([]);

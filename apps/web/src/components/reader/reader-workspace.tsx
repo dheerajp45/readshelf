@@ -18,6 +18,7 @@ import type { OpenedBook } from "@/hooks/use-open-book";
 import type { ReadingIntent, useProgressSaver } from "@/hooks/use-progress-saver";
 import { useReaderDisplay } from "@/hooks/use-reader-display";
 import { useReaderFullscreen } from "@/hooks/use-reader-fullscreen";
+import { useReturnPoint } from "@/hooks/use-return-point";
 import { useReadingSession } from "@/hooks/use-reading-session";
 import { useSyncPoll } from "@/hooks/use-sync-poll";
 import type { Highlight, HighlightColor } from "@/lib/api";
@@ -56,6 +57,7 @@ import { ReaderNotices } from "./reader-notices";
 import { pendingDeletes } from "./reader-pending-deletes";
 import type { ReaderPlaceStore } from "./reader-place-store";
 import { HighlightToolbar, SelectionToolbar } from "./reader-selection-toolbar";
+import { ReaderReturnButton } from "./reader-return-button";
 import { ReaderToolsMenu } from "./reader-tools-menu";
 import { ReaderTopbar } from "./reader-topbar";
 import { ReaderUndoBar } from "./reader-undo-bar";
@@ -219,21 +221,46 @@ export function ReaderWorkspace({
   const skimReturn = useRef<ProgressPosition | null>(null);
   const [jumpTo, setJumpTo] = useState<{ position: ProgressPosition; token: number } | null>(null);
 
+  /** The way back after a big jump; auto-save is paused while it is offered (D126). */
+  const returnPoint = useReturnPoint(queue, place, {
+    reading: intent === "read",
+    outline,
+    pageLayout,
+    paged: mode === "pages",
+  });
+
   const onPosition = useCallback(
     (position: ProgressPosition) => {
       const reading = intentRef.current === "read";
-      place.moveTo(position, reading);
-      queue.schedule(position, reading);
+      const counts = returnPoint.arrive(position);
+      place.moveTo(position, reading && counts);
+      queue.schedule(position, reading); // does nothing while paused
     },
-    [intentRef, place, queue],
+    [intentRef, place, queue, returnPoint],
   );
 
-  const jumpToPosition = useCallback(
+  const showPosition = useCallback(
     (position: ProgressPosition) => {
       place.set({ position });
       setJumpTo({ position, token: Date.now() });
     },
     [place],
+  );
+  /** Move to a new reading place (another device, a log, leaving Skim). */
+  const jumpToPosition = useCallback(
+    (position: ProgressPosition) => {
+      returnPoint.clear();
+      showPosition(position);
+    },
+    [returnPoint, showPosition],
+  );
+  /** Look at a bookmark, highlight or note; the way back stays on offer. */
+  const lookAt = useCallback(
+    (position: ProgressPosition) => {
+      returnPoint.leaveFor(position);
+      showPosition(position);
+    },
+    [returnPoint, showPosition],
   );
 
   async function saveProgress() {
@@ -242,6 +269,7 @@ export function ReaderWorkspace({
       return;
     }
     setMenuOpen(false);
+    returnPoint.clear();
     try {
       const saved = await queue.saveNow(position);
       if (!saved) {
@@ -264,7 +292,8 @@ export function ReaderWorkspace({
     }
     setIntent(next);
     if (next === "skim") {
-      skimReturn.current = place.get().position;
+      // Skim takes over the way back: leaving it returns to where reading stopped.
+      skimReturn.current = returnPoint.clear() ?? place.get().position;
       return;
     }
     const back = skimReturn.current;
@@ -581,6 +610,7 @@ export function ReaderWorkspace({
                 bookmarkedPages={bookmarkedPages}
                 onPosition={onPosition}
                 jumpTo={pdfJump}
+                onJump={returnPoint.leaveFor}
                 mode={pdf.mode}
                 pageLayout={pageLayout}
                 zoom={pdf.zoom}
@@ -618,6 +648,8 @@ export function ReaderWorkspace({
                 onReady={onReady}
                 onError={onError}
                 jumpTo={epubJump}
+                onJumpStart={returnPoint.startJump}
+                onJumpEnd={returnPoint.endJump}
                 apiRef={readerApiRef}
               />
             )}
@@ -676,6 +708,15 @@ export function ReaderWorkspace({
 
           {panel === "annotations" ? null : <ReaderUndoBar className="reader-undo-slot" />}
 
+          <ReaderReturnButton
+            book={book}
+            place={place}
+            spineLabels={spineLabels}
+            point={returnPoint}
+            onBack={showPosition}
+            onStay={onPosition}
+          />
+
           <ReaderToolsMenu
             open={toolsOpen}
             onOpenChange={setToolsOpen}
@@ -702,7 +743,7 @@ export function ReaderWorkspace({
           onOpenChange={(open) => !open && closePanel()}
           tab={annotationsTab}
           onTabChange={setAnnotationsTab}
-          onJump={jumpToPosition}
+          onJump={lookAt}
           spineLabels={spineLabels}
           place={place}
           onAddNote={addNoteHere}

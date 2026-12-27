@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import type { Page } from "@playwright/test";
+import type { BrowserContext, Page } from "@playwright/test";
 import { mockReader } from "./reader-fixtures";
 
 test("PDF scroll tracks and saves pages taller than the viewport at high zoom", async ({
@@ -805,4 +805,222 @@ test.describe("on a phone", () => {
       expect(Math.abs(box!.width - box!.height)).toBeLessThan(0.5);
     });
   }
+});
+
+/** Longer than the save delay, so a save that was going to happen has happened. */
+const PAST_SAVE_DELAY = 4000;
+
+test.describe("back to where I was", () => {
+  test.beforeEach(async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+  });
+
+  /** A 40-page PDF open at page 2, with the Contents page grid showing. */
+  async function openLongPdf(page: Page, context: BrowserContext) {
+    const state = await mockReader(context, "pdf", { pdfPages: 40 });
+    state.preferences = pdfPages;
+    await page.goto("/read/reader-test");
+    await openPdfPage(page, 2);
+    await expect(page.locator(".reader-restoring")).toHaveCount(0);
+    await page.getByRole("button", { name: "Contents", exact: true }).click();
+    return state;
+  }
+  const tile = (page: Page, number: number) =>
+    page
+      .getByRole("list", { name: /^Pages/ })
+      .getByRole("button", { name: `Page ${number}`, exact: true });
+  const place = (page: Page) => page.locator(".reader-footer-place");
+  const next = (page: Page) => page.getByRole("button", { name: "Next page", exact: true });
+
+  test("PDF: a jump saves nothing, and the button returns", async ({ page, context }) => {
+    const state = await openLongPdf(page, context);
+    await tile(page, 9).click();
+    await expect(place(page)).toContainText("Page 9 / 40");
+    const back = page.getByRole("button", { name: "Back to page 2", exact: true });
+    await expect(back).toBeVisible();
+    await expect(page.locator(".reader-save-text")).toHaveText("Saving paused");
+    await page.waitForTimeout(PAST_SAVE_DELAY);
+    expect(state.writes).toEqual([]);
+
+    await back.click();
+    await expect(place(page)).toContainText("Page 2 / 40");
+    await expect(back).toHaveCount(0);
+    await expect(page.locator(".reader-save-text")).toHaveText("");
+    // Reading on from here saves as usual, and never the page that was only looked at.
+    await next(page).click();
+    await expect.poll(() => state.writes.length, { timeout: 10_000 }).toBeGreaterThan(0);
+    expect(state.writes.map((write) => write.position)).toEqual([{ page: 3 }]);
+  });
+
+  test("PDF: three page turns settle in, and closing it does too", async ({ page, context }) => {
+    const state = await openLongPdf(page, context);
+    const back = page.getByRole("button", { name: /^Back to page/ });
+    await tile(page, 9).click();
+    await expect(back).toBeVisible();
+    for (const number of [10, 11]) {
+      await next(page).click();
+      await expect(place(page)).toContainText(`Page ${number} / 40`);
+    }
+    await expect(back).toBeVisible();
+    await next(page).click();
+    await expect(back).toHaveCount(0);
+    await expect
+      .poll(() => state.progress.currentPosition, { timeout: 10_000 })
+      .toEqual({ page: 12 });
+    expect(state.writes.at(-1)).toMatchObject({ intentional: false, raiseFurthest: true });
+
+    await page.getByRole("button", { name: "Display settings", exact: true }).click();
+    const pageBox = page.getByRole("textbox", { name: "Go to page" });
+    await pageBox.fill("30");
+    await pageBox.press("Enter");
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("button", { name: "Back to page 12", exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Stay here" }).click();
+    await expect(back).toHaveCount(0);
+    await expect
+      .poll(() => state.progress.currentPosition, { timeout: 10_000 })
+      .toEqual({ page: 30 });
+  });
+
+  test("PDF: Save progress keeps the new place", async ({ page, context }) => {
+    const state = await openLongPdf(page, context);
+    await tile(page, 9).click();
+    const back = page.getByRole("button", { name: /^Back to page/ });
+    await expect(back).toBeVisible();
+    await page.getByRole("button", { name: "Save progress" }).click();
+    await expect(back).toHaveCount(0);
+    await expect.poll(() => state.progress.currentPosition).toEqual({ page: 9 });
+    expect(state.progress.furthestPosition).toEqual({ page: 9 });
+    expect(state.writes).toMatchObject([{ intentional: true }]);
+  });
+
+  test("PDF: closing the book while looking around reopens the old place", async ({
+    page,
+    context,
+  }) => {
+    const state = await openLongPdf(page, context);
+    await tile(page, 9).click();
+    await expect(page.getByRole("button", { name: "Back to page 2", exact: true })).toBeVisible();
+    await page.reload();
+    await openPdfPage(page, 2);
+    await page.getByRole("button", { name: "Contents", exact: true }).click();
+    await tile(page, 9).click();
+    await expect(page.getByRole("button", { name: "Back to page 2", exact: true })).toBeVisible();
+    await page.getByRole("link", { name: "Back to Library" }).click();
+    await expect(page).toHaveURL(/\/library/, { timeout: 30_000 });
+    expect(state.writes).toEqual([]);
+  });
+
+  test("PDF: Skim takes over the way back", async ({ page, context }) => {
+    await openLongPdf(page, context);
+    await tile(page, 9).click();
+    const back = page.getByRole("button", { name: /^Back to page/ });
+    await expect(back).toBeVisible();
+    // From page 9, page 4 is another big jump; in Skim it must not bring the button back.
+    await page.getByRole("button", { name: "Skim", exact: true }).click();
+    await expect(back).toHaveCount(0);
+    await tile(page, 4).click();
+    await expect(place(page)).toContainText("Page 4 / 40");
+    await expect(back).toHaveCount(0);
+    await page.getByRole("button", { name: "Read", exact: true }).click();
+    await expect(place(page)).toContainText("Page 2 / 40");
+  });
+
+  test("EPUB: chapters, bookmarks, turns, saving and reopening", async ({ page, context }) => {
+    const state = await mockReader(context, "epub");
+    const opened = () =>
+      expect(page.locator(".epub-host")).toHaveAttribute("aria-busy", "false", { timeout: 30_000 });
+    const chapter = (name: string) =>
+      page.getByRole("navigation", { name: "Book contents" }).getByRole("button", { name });
+    const back = page.getByRole("button", { name: "Back to The quiet room", exact: true });
+    await page.goto("/read/reader-test");
+    await opened();
+    await page.getByRole("button", { name: "Contents", exact: true }).click();
+    await chapter("The open window").click();
+    await expect(place(page)).toContainText("The open window");
+    await expect(back).toBeVisible();
+    await page.waitForTimeout(PAST_SAVE_DELAY);
+    expect(state.writes).toEqual([]);
+    await back.click();
+    await expect(place(page)).toContainText("The quiet room");
+    await expect(back).toHaveCount(0);
+
+    // Closing while the button shows: the old place opens again.
+    await page.getByRole("button", { name: "Annotations", exact: true }).click();
+    await page.getByRole("tab", { name: /Bookmarks/ }).click();
+    await page.getByRole("button", { name: "Return to the garden" }).click();
+    await expect(place(page)).toContainText("The open window");
+    await expect(back).toBeVisible();
+    await page.reload();
+    await opened();
+    await expect(place(page)).toContainText("The quiet room");
+    expect(state.writes.filter(({ position }) => "spineIndex" in position && position.spineIndex))
+      .toEqual([]);
+
+    // Three page turns where they landed: saving goes on from there.
+    await page
+      .locator(".reader-view-controls")
+      .getByRole("button", { name: "Pages", exact: true })
+      .click();
+    await expect(next(page)).toBeVisible();
+    await opened();
+    await page.getByRole("button", { name: "Contents", exact: true }).click();
+    await chapter("The open window").click();
+    await expect(back).toBeVisible();
+    for (let turn = 1; turn <= 3; turn++) {
+      const before = await place(page).innerText();
+      await expect(back).toBeVisible();
+      await next(page).click();
+      await expect(place(page)).not.toHaveText(before);
+    }
+    await expect(back).toHaveCount(0);
+    await expect
+      .poll(() => state.progress.currentPosition, { timeout: 10_000 })
+      .toMatchObject({ spineIndex: 1 });
+  });
+
+  test("EPUB: Save progress works while the button shows", async ({ page, context }) => {
+    const state = await mockReader(context, "epub");
+    await page.goto("/read/reader-test");
+    await expect(page.locator(".epub-host")).toHaveAttribute("aria-busy", "false", {
+      timeout: 30_000,
+    });
+    await page.getByRole("button", { name: "Contents", exact: true }).click();
+    await page.getByRole("button", { name: "The open window" }).click();
+    const back = page.getByRole("button", { name: "Back to The quiet room", exact: true });
+    await expect(back).toBeVisible();
+    await page.getByRole("button", { name: "Save progress" }).click();
+    await expect(back).toHaveCount(0);
+    await expect
+      .poll(() => state.writes)
+      .toMatchObject([{ intentional: true, position: { spineIndex: 1 } }]);
+  });
+
+  test("on a phone it sits beside the tools button with full-size targets", async ({
+    page,
+    context,
+  }) => {
+    const state = await mockReader(context, "pdf", { pdfPages: 40 });
+    state.preferences = pdfPages;
+    await page.goto("/read/reader-test");
+    await openPdfPage(page, 2);
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.addStyleTag({ content: "nextjs-portal { display: none }" });
+    await page.getByRole("button", { name: "Open reader tools" }).click();
+    await page.getByRole("button", { name: "Contents and search" }).click();
+    await tile(page, 9).click();
+    const back = page.getByRole("button", { name: "Back to page 2", exact: true });
+    await expect(back).toBeVisible();
+    const pill = (await page.locator(".reader-return").boundingBox())!;
+    const tools = (await page.getByRole("button", { name: "Open reader tools" }).boundingBox())!;
+    const bar = (await page.locator(".reader-bottom-chrome").boundingBox())!;
+    expect(pill.x + pill.width).toBeLessThanOrEqual(tools.x);
+    expect(pill.y + pill.height).toBeLessThanOrEqual(bar.y);
+    for (const button of [back, page.getByRole("button", { name: "Stay here" })]) {
+      const box = (await button.boundingBox())!;
+      expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+    }
+    await back.click();
+    await expect(place(page)).toContainText("Page 2 / 40");
+  });
 });
