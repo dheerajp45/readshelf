@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { QueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
+import { reviewTodayKey } from "@/lib/highlight-queries";
 
 export const activitySummaryKey = ["activity-summary"] as const;
 export const activityBooksKey = ["activity-books"] as const;
@@ -106,6 +107,7 @@ export function invalidateActivityAfterTimezoneChange(queryClient: QueryClient) 
   void queryClient.invalidateQueries({ queryKey: activitySettingsKey });
   void queryClient.invalidateQueries({ queryKey: activitySummaryKey });
   void queryClient.invalidateQueries({ queryKey: activityDayKeyPrefix });
+  void queryClient.invalidateQueries({ queryKey: reviewTodayKey });
 }
 
 let timezoneInitialization: Promise<void> | null = null;

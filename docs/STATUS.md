@@ -3,7 +3,7 @@
 **Purpose:** what is built, what is checked, and what is still open. Never write secret values here.
 **Related:** [PROGRESS.md](PROGRESS.md) = next step · [DECISIONS.md](DECISIONS.md) = why · [STATUS_HISTORY.md](STATUS_HISTORY.md) = older notes.
 
-_Last updated: 2026-12-25_
+_Last updated: 2026-12-27_
 
 ## 1. What is built
 
@@ -27,6 +27,13 @@ Everything in milestones 1–7, the Round 5 design (D111–D116) and the audit f
 - PDFs: pinch to zoom the book (not the screen), a zoom button in the reading bar, and a plainer note on fixed pages.
 - Contents marks and scrolls to the chapter you're inside; PDFs with printed page numbers show both ("Page 195 · printed 176").
 - Not done: margin cropping (later).
+
+### Daily review and Highlights page (2026-12-27, D123 and D125, on a branch)
+
+- Home shows **Today's highlights**, one card at a time (`home/today-highlights.tsx`). The server picks (`services/daily-review.ts`).
+- New **Highlights** page in the menu, with search, filters, favourite, copy and "Open in book" (`/read/:id?highlight=:id`). The phone dock now has five items, with the icon above the name.
+- **Needs the migration** `20261227000000_d123_highlight_review` before deploying: `npm run db:deploy -w api`. Without it, every page that reads books or highlights fails.
+- Checked with a throwaway local Postgres and Chromium. Not checked: real phones, a screen reader, Firefox, Safari's engine.
 
 **Known limits of the security headers:** `script-src` allows inline scripts, because prerendered pages can't carry a per-request code. It still blocks scripts from other sites. Chapters have their own policy that allows no scripts at all.
 

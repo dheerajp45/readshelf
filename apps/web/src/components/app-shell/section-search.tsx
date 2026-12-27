@@ -19,13 +19,14 @@ import { cn } from "@/lib/utils";
 /*
  * One search, scoped to the current section (D113). The typed text lives here so the
  * desktop top bar and the in-page mobile input stay in step, and `?q=` mirrors it so a
- * filtered Library or Settings page survives reload and back.
+ * filtered Library, Highlights or Settings page survives reload and back.
  */
 
 const URL_DEBOUNCE_MS = 200;
 
 const SECTIONS = {
   "/library": { placeholder: "Search books", label: "Search books by title or author" },
+  "/highlights": { placeholder: "Search highlights", label: "Search highlights and notes" },
   "/settings": { placeholder: "Search settings", label: "Search settings" },
 } as const;
 
