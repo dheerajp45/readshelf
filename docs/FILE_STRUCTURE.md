@@ -17,7 +17,7 @@ book-reading/
 ├── docs/                    # committed design docs (this folder)
 ├── apps/
 │   ├── web/                 # Next.js UI + PWA + readers
-│   │   ├── src/app/         # routes: home, library, analytics, read/[id], settings, u/[username]
+│   │   ├── src/app/         # routes: home, library, highlights, analytics, read/[id], settings, u/[username]
 │   │   ├── src/components/
 │   │   ├── src/lib/         # API client, save-status, etc.
 │   │   ├── public/

@@ -12,7 +12,7 @@ Auth (D042; D098 deferred):
 
 Transport: browser calls **`/api/*` on the web app's own origin**; Next.js rewrites forward to Express (D080). Next.js SSR calls Express directly with the user's cookie.
 
-**Idempotency-Key** header (D045, D087, D122): required for creating, editing and deleting highlights, notes and bookmarks, for `POST offline-log`, and for reading sessions. Same key + same body returns the first successful answer. While the first request runs, copies get 409 `IDEMPOTENCY_IN_PROGRESS`. Failures are never replayed: retry with the same key.
+**Idempotency-Key** header (D045, D087, D122): required for creating, editing and deleting highlights, notes and bookmarks, for `POST offline-log`, for the review changes (D123), and for reading sessions. Same key + same body returns the first successful answer. While the first request runs, copies get 409 `IDEMPOTENCY_IN_PROGRESS`. Failures are never replayed: retry with the same key.
 
 In production every request must come through the web app (403 `DIRECT_ACCESS`, D119). Changes from another origin get 403 `INVALID_ORIGIN`. 409 `LIMIT_REACHED` = a limit from D121.
 
@@ -106,6 +106,18 @@ Public (no auth; `Cache-Control: no-store`):
 | PATCH/DELETE | `/bookmarks/:id` | PATCH edits the label only (D093) |
 | GET/POST | `/books/:id/notes` | |
 | PATCH/DELETE | `/notes/:id` | |
+
+## Daily review and all highlights (D123, D125)
+
+`highlight` items below hold `id`, `bookId`, `position`, `textSnapshot`, `color`, `createdAt`, `favourite`, `book: { id, title, author, reviewFrequency }` and `notes: [{ id, body }]` (attached notes, oldest first, at most 10). All answers are owner-scoped; the GETs send `Cache-Control: private, no-store`.
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/review/today` | `{ date, hasHighlights, pickedCount, cards }`. The first request of the day (account timezone) picks up to 5; every later request, on any device, returns the same ones. `cards` are highlight items plus `kept` (already gone through today). Discarded and deleted highlights and books set to `never` are left out, without a replacement. `pickedCount: 0` = nothing to pick |
+| POST | `/highlights/:id/review` | Body `{ action }`: `keep`, `discard`, `restore` (undo of discard), `favourite`, `unfavourite`. Returns `{ highlight: { id, favourite, discarded, kept } }`; unknown or deleted → 404 `HIGHLIGHT_NOT_FOUND`. Idempotency-Key required |
+| PUT | `/books/:id/review-frequency` | Body `{ frequency }`: `normal`, `less`, `never`. Returns `{ book: { id, reviewFrequency } }`; 404 `BOOK_NOT_FOUND`. Idempotency-Key required |
+| GET | `/highlights` | Every book, newest first, 50 per page: `{ highlights, nextCursor }`. Pass `cursor=<nextCursor>` for the next page (null = last page; 400 `INVALID_CURSOR`). Filters, all optional and combined: `q` (max 200 characters; every word must be in the text or an attached note), `color`, `bookId`, `favourite=true` |
+| GET | `/highlights/books` | `{ books: [{ id, title, highlightCount, reviewFrequency }] }`: books with at least one highlight, by title |
 
 ## Sync
 

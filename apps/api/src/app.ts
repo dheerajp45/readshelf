@@ -12,6 +12,7 @@ import { activityRouter } from "./routes/activity.js";
 import { annotationsRouter, bookAnnotationsRouter } from "./routes/annotations.js";
 import { booksRouter } from "./routes/books/index.js";
 import { devicesRouter } from "./routes/devices.js";
+import { highlightsRouter } from "./routes/highlights.js";
 import { meRouter } from "./routes/me.js";
 import { bookSettingsRouter, settingsRouter } from "./routes/settings.js";
 import { syncRouter } from "./routes/sync.js";
@@ -72,6 +73,8 @@ export function createApp() {
   app.use("/api/v1/public/showcase", publicShowcaseRouter);
   // Webhooks — signed-in session (personal API keys deferred post-V1, D098)
   app.use("/api/v1/webhooks", webhooksRouter);
+  // Daily review and all highlights: /review/today, /highlights, /highlights/:id/review (D123, D125)
+  app.use("/api/v1", highlightsRouter);
   // Nested annotation lists + per-book settings: /api/v1/books/:bookId/...
   app.use("/api/v1/books/:bookId", bookAnnotationsRouter);
   app.use("/api/v1/books/:bookId", bookSettingsRouter);

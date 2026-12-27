@@ -36,6 +36,7 @@ All public ids: **UUID**. Soft deletes where sync needs tombstones.
 - `rightsAcknowledgedAt` — user confirmed they may store this file (upload acknowledgement, D068; exact shape at implement)
 - `showcaseVisible` — default **false**; book appears on the public showcase only when true (D095)
 - `createdAt`, `updatedAt`
+- `reviewFrequency` (`normal` | `less` | `never`, default `normal`): how often its highlights come up in the daily review (D123)
 - `paperPages` (nullable): page count of the owner's paper copy, used only to log by its page numbers; never `totalPages` (D034, D114)
 
 ### PendingUpload (D088)
@@ -61,6 +62,9 @@ All public ids: **UUID**. Soft deletes where sync needs tombstones.
 - position payload (PDF page+rects / EPUB CFI)
 - `textSnapshot`, `color` (one of ~4 presets)
 - `createdAt`, `updatedAt`, `deletedAt` optional
+- `favourite` (default false): the star shared by the daily review and the Highlights page (D123, D125)
+- Daily review (D123): `reviewLastShownOn` (`DATE`, the reader's calendar day; rows with today's date are today's set), `reviewTimesShown`, `reviewKept` (gone through since it was last picked), `reviewDiscarded` (never again in the review; stays in the book)
+- `favourite` and the review columns are not part of `GET /sync`, so changing them does not bump `syncVersion`
 
 ### Bookmark
 - `id`, `userId`, `bookId`, position, `label` optional — editable (D093; max length at implement); position not editable
@@ -146,7 +150,7 @@ ActivityEvent → fan-out Outbox → WebhookEndpoint
 
 - `Book(userId)`
 - `ReadingProgress(userId, bookId)` unique
-- `Highlight(bookId)`, `Highlight(userId)`
+- `Highlight(bookId)`, `Highlight(userId, createdAt desc, id desc)` (Highlights page), `Highlight(userId, reviewLastShownOn)` (daily review)
 - `ActivityEvent(userId, createdAt)`
 - `Outbox(status, nextAttemptAt)`
 - Idempotency unique `(userId, key)`

@@ -32,6 +32,13 @@ Everything in milestones 1–7, the Round 5 design (D111–D116) and the audit f
 
 - After a big jump the reader offers "Back to page N" (EPUB: chapter or %) and auto-save pauses; the top bar says "Saving paused". Rules in [FLOWS.md](FLOWS.md); code in `reader-return-point.ts`, `reader-return-button.tsx`, `use-return-point.ts`.
 
+### Daily review and Highlights page (2026-12-27, D123 and D125, on a branch)
+
+- Home shows **Today's highlights**, one card at a time (`home/today-highlights.tsx`). The server picks (`services/daily-review.ts`).
+- New **Highlights** page in the menu, with search, filters, favourite, copy and "Open in book" (`/read/:id?highlight=:id`). The phone dock now has five items, with the icon above the name.
+- **Needs the migration** `20261227000000_d123_highlight_review` before deploying: `npm run db:deploy -w api`. Without it, every page that reads books or highlights fails.
+- Checked with a throwaway local Postgres and Chromium. Not checked: real phones, a screen reader, Firefox, Safari's engine.
+
 **Known limits of the security headers:** `script-src` allows inline scripts, because prerendered pages can't carry a per-request code. It still blocks scripts from other sites. Chapters have their own policy that allows no scripts at all.
 
 ## 2. Checks

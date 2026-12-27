@@ -137,6 +137,8 @@ model Book {
   rightsAcknowledgedAt DateTime
   /// Shown on the public showcase only when true (D095)
   showcaseVisible      Boolean  @default(false)
+  /// How often this book's highlights come up in the daily review (D123)
+  reviewFrequency      ReviewFrequency @default(normal)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -272,6 +274,12 @@ model ModerationAction {
 
 // ---------- Milestone 3: annotations, sessions, paper log, events, idempotency ----------
 
+enum ReviewFrequency {
+  normal
+  less
+  never
+}
+
 enum HighlightColor {
   yellow
   green
@@ -294,10 +302,22 @@ model Highlight {
   updatedAt    DateTime       @updatedAt
   deletedAt    DateTime?
 
+  /// Starred by the reader, shared by the daily review and the Highlights page (D123, D125)
+  favourite         Boolean   @default(false)
+  /// Never in the daily review again; the highlight stays in the book (D123)
+  reviewDiscarded   Boolean   @default(false)
+  /// Reader's calendar day it was last picked for. Rows with today's date are today's set (D123)
+  reviewLastShownOn DateTime? @db.Date
+  reviewTimesShown  Int       @default(0)
+  /// The reader pressed Keep since it was last picked, so other devices skip it too (D123)
+  reviewKept        Boolean   @default(false)
+
   notes Note[]
 
   @@index([bookId])
   @@index([userId, syncVersion])
+  @@index([userId, createdAt(sort: Desc), id(sort: Desc)])
+  @@index([userId, reviewLastShownOn])
 }
 
 model Bookmark {

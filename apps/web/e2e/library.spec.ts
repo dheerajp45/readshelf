@@ -260,7 +260,7 @@ test("Mobile navigation, theme, full quota and upload dialog", async ({
   await expect(page.getByText("Your library storage is full.", { exact: false })).toBeVisible();
   await expect(page.getByRole("button", { name: "Upload book", exact: true })).toBeDisabled();
   const nav = page.getByRole("navigation", { name: "Main" });
-  await expect(nav.getByRole("link")).toHaveText(["Home", "Library", "Analytics", "Settings"]);
+  await expect(nav.getByRole("link")).toHaveText(["Home", "Library", "Highlights", "Analytics", "Settings"]);
   await expect(nav.getByRole("link", { name: "Library" })).toHaveAttribute("aria-current", "page");
   // The theme toggle lives in the desktop top bar; mobile shows the floating dock.
   await page.setViewportSize({ width: 1280, height: 800 });

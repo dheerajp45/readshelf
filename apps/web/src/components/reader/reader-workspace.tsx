@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/sheet";
 import { useAnnotationActions } from "@/hooks/use-annotation-actions";
 import { useAnnotations, usePendingDeleteFlush } from "@/hooks/use-annotations";
+import { useHighlightTarget } from "@/hooks/use-highlight-target";
 import { useNoteEditor } from "@/hooks/use-note-editor";
 import type { OpenedBook } from "@/hooks/use-open-book";
 import type { ReadingIntent, useProgressSaver } from "@/hooks/use-progress-saver";
@@ -310,6 +311,7 @@ export function ReaderWorkspace({
   // ---------- annotations ----------
   const annotations = useAnnotations(bookId);
   usePendingDeleteFlush();
+  useHighlightTarget(ready, annotations, jumpToPosition);
   const { highlights, bookmarks, notes, invalidate } = annotations;
   const { busy, addBookmark, addHighlight, changeColor } = useAnnotationActions(bookId, invalidate);
 
