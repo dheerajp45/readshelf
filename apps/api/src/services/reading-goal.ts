@@ -46,8 +46,10 @@ export function secondsInYear(days: Map<string, DaySeconds>, year: number): numb
 }
 
 /**
- * Where the reader is against an even pace through the year. Only full days that have passed count
- * (today is still open), and only whole books or hours, so nobody is "behind" by a fraction.
+ * Where the reader is against an even pace from the day the goal was set to the end of the year
+ * (owner, 2026-12-27: a goal set in July starts on track). Reading done earlier in the year still
+ * counts, as a head start. Only full days that have passed count (today is still open), and only
+ * whole books or hours, so nobody is "behind" by a fraction.
  */
 export function goalProgress(args: {
   kind: GoalKind;
@@ -55,8 +57,10 @@ export function goalProgress(args: {
   /** Books finished, or seconds read, this year. */
   amount: number;
   today: string;
+  /** Day the goal was set (`YYYY-MM-DD`, reader's timezone). Missing or in an earlier year → 1 January. */
+  startDay?: string;
 }): GoalProgress {
-  const { kind, target, amount, today } = args;
+  const { kind, target, amount, today, startDay } = args;
   const unit = kind === "hours" ? SECONDS_PER_HOUR : 1;
   const done = kind === "hours" ? Math.floor((amount * 10) / unit) / 10 : amount;
   if (amount >= target * unit) {
@@ -64,10 +68,12 @@ export function goalProgress(args: {
   }
   const year = yearOf(today);
   const yearStart = Date.UTC(year, 0, 1);
-  const daysInYear = (Date.UTC(year + 1, 0, 1) - yearStart) / DAY_MS;
-  const daysPassed = (Date.parse(`${today}T00:00:00Z`) - yearStart) / DAY_MS;
+  const set = startDay && yearOf(startDay) === year ? Date.parse(`${startDay}T00:00:00Z`) : yearStart;
+  const paceStart = Math.min(set, Date.parse(`${today}T00:00:00Z`));
+  const paceDays = (Date.UTC(year + 1, 0, 1) - paceStart) / DAY_MS;
+  const daysPassed = (Date.parse(`${today}T00:00:00Z`) - paceStart) / DAY_MS;
   // Whole numbers until the last step, so an exact pace never rounds the wrong way
-  const missing = target * unit * daysPassed - amount * daysInYear;
-  const behind = Math.max(0, Math.floor(missing / (daysInYear * unit)));
+  const missing = target * unit * daysPassed - amount * paceDays;
+  const behind = Math.max(0, Math.floor(missing / (paceDays * unit)));
   return { done, status: behind > 0 ? "behind" : "on_track", behind };
 }

@@ -48,13 +48,16 @@ async function currentGoal(userId: string) {
   const year = yearOf(today);
   const goal = await prisma.readingGoal.findUnique({
     where: { userId_year: { userId, year } },
-    select: { kind: true, target: true },
+    select: { kind: true, target: true, createdAt: true },
   });
   if (!goal) {
     return { year, goal: null, progress: null };
   }
+  const { createdAt, ...shown } = goal;
   const amount = await amountInYear(userId, goal.kind, year, timeZone);
-  return { year, goal, progress: goalProgress({ ...goal, amount, today }) };
+  // The pace starts on the day the goal was set, not on 1 January (D129, owner 2026-12-27)
+  const startDay = calendarDateInZone(createdAt, timeZone);
+  return { year, goal: shown, progress: goalProgress({ ...shown, amount, today, startDay }) };
 }
 
 /** GET /activity/goal — this year's goal and how far along it is */

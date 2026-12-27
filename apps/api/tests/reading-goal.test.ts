@@ -18,6 +18,22 @@ const hours = (target: number, amountHours: number, today: string) =>
   goalProgress({ kind: "hours", target, amount: amountHours * 3600, today });
 
 describe("goalProgress", () => {
+  it("starts the pace on the day the goal was set (owner, 2026-12-27)", () => {
+    const july = (amount: number, today: string, startDay?: string) =>
+      goalProgress({ kind: "books", target: 12, amount, today, startDay });
+    // Set on 1 July: on track that day, even with nothing read
+    expect(july(0, "2027-07-01", "2027-07-01")).toMatchObject({ status: "on_track", behind: 0 });
+    // Without the set day the old whole-year pace would already say 5 behind
+    expect(july(0, "2027-07-01")).toMatchObject({ status: "behind", behind: 5 });
+    // 184 days from 1 July to New Year: 12 books due evenly, so 6 by 1 October (92 days)...
+    expect(july(6, "2027-10-01", "2027-07-01")).toMatchObject({ status: "on_track" });
+    expect(july(4, "2027-10-01", "2027-07-01")).toMatchObject({ status: "behind", behind: 2 });
+    // ...and books read before the goal count as a head start
+    expect(july(3, "2027-07-15", "2027-07-01")).toMatchObject({ status: "on_track" });
+    // A set day from last year (a goal kept over New Year can't happen, but be safe) means 1 January
+    expect(july(0, "2027-07-01", "2026-12-30")).toMatchObject({ status: "behind", behind: 5 });
+  });
+
   it("never starts the year behind", () => {
     expect(books(1000, 0, "2027-01-01")).toEqual({ done: 0, status: "on_track", behind: 0 });
     expect(hours(8760, 0, "2027-01-01")).toEqual({ done: 0, status: "on_track", behind: 0 });

@@ -1614,6 +1614,7 @@ Format:
 
 - **Status:** approved by human, 2026-12-27. The reading streak already exists (D109) and is unchanged.
 - **Choice:** the reader may set one goal per calendar year: a number of **books** or **hours**. Home shows it with a progress bar: "9 of 24 books in 2027" and a gentle "on track" / "2 behind" line. No goal set → a small "Set a yearly goal" link. Can be changed or removed any time in Settings or from the card.
+  - **Pace (owner, 2026-12-27):** "on track" counts from the day the goal was set, not from 1 January, so a goal set in July starts on track. Reading done earlier that year still counts, as a head start.
   - **A book counts** in the year its furthest point first reaches the end. Hours come from the reading time already recorded (app sessions and paper logs).
 - **Data:** goal per user per year; the day a book was first finished. Scoped by `userId`.
 
