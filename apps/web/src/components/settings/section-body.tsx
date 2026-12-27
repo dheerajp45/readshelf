@@ -5,6 +5,7 @@ import { AccountPanel } from "@/components/settings/account-panel";
 import { AnalyticsPanel } from "@/components/settings/analytics-panel";
 import { AppearancePanel } from "@/components/settings/appearance-panel";
 import { DeleteAccountDialog } from "@/components/settings/delete-account-dialog";
+import { ExportPanel } from "@/components/settings/export-panel";
 import { IntegrationsPanel } from "@/components/settings/integrations-panel";
 import { ReadingPanel } from "@/components/settings/reading-panel";
 import type { SettingsSlug } from "@/components/settings/sections";
@@ -57,6 +58,8 @@ export function SectionBody({ slug }: { slug: SettingsSlug }) {
       return <AnalyticsPanel />;
     case "appearance":
       return <AppearancePanel />;
+    case "export":
+      return <ExportPanel />;
     case "devices":
       return (
         <>

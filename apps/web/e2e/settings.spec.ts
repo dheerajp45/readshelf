@@ -307,7 +307,7 @@ test("Phone: index opens a section screen and back returns", async ({ page, cont
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto("/settings");
   const index = page.getByRole("navigation", { name: "Settings sections" });
-  await expect(index.getByRole("link")).toHaveCount(7, { timeout: 15_000 });
+  await expect(index.getByRole("link")).toHaveCount(8, { timeout: 15_000 });
   const dock = page.getByRole("navigation", { name: "Main" });
   await expect(dock).toBeVisible();
 

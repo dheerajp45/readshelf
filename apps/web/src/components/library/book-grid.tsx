@@ -9,10 +9,12 @@ import {
   Download,
   MoreVertical,
   Pencil,
+  Share,
   Trash2,
   Upload,
 } from "lucide-react";
 import { toast } from "sonner";
+import { ExportDialog } from "@/components/export/export-dialog";
 import { BookCover } from "@/components/library/book-cover";
 import { DeleteBookDialog } from "@/components/library/delete-book-dialog";
 import { EditBookDialog } from "@/components/library/edit-book-dialog";
@@ -88,6 +90,9 @@ export function BookGrid({ books, onUpload, canUpload, view = "grid" }: Props) {
   const [logging, setLogging] = useState<Book | null>(null);
   const [menu, setMenu] = useState<MenuTarget | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [exporting, setExporting] = useState<{ book: Book; button: HTMLButtonElement } | null>(
+    null,
+  );
   const shown = useShownCount(books.length);
 
   const openMenu = useCallback<OpenMenu>((book, button) => {
@@ -167,7 +172,17 @@ export function BookGrid({ books, onUpload, canUpload, view = "grid" }: Props) {
         onEdit={setEditing}
         onDelete={setDeleting}
         onLog={setLogging}
+        onExport={(book) => menu && setExporting({ book, button: menu.button })}
       />
+      {exporting ? (
+        <ExportDialog
+          bookId={exporting.book.id}
+          bookTitle={exporting.book.title}
+          open
+          onOpenChange={(open) => !open && setExporting(null)}
+          returnFocusTo={exporting.button}
+        />
+      ) : null}
       <EditBookDialog book={editing} onOpenChange={(open) => !open && setEditing(null)} />
       <DeleteBookDialog book={deleting} onOpenChange={(open) => !open && setDeleting(null)} />
       {logging ? (
@@ -468,6 +483,7 @@ function BookMenu({
   onEdit,
   onDelete,
   onLog,
+  onExport,
 }: {
   target: MenuTarget | null;
   open: boolean;
@@ -475,6 +491,7 @@ function BookMenu({
   onEdit: BookAction;
   onDelete: BookAction;
   onLog: BookAction;
+  onExport: BookAction;
 }) {
   const isMobile = useIsMobile();
   // The next dialog takes focus itself; otherwise it goes back to the button.
@@ -560,6 +577,14 @@ function BookMenu({
             </button>
             <button
               type="button"
+              onClick={() => choose(onExport)}
+              className={cn(SHEET_ROW, "text-r5-fg active:bg-r5-muted")}
+            >
+              <Share className="size-4 shrink-0 text-r5-fg-muted" strokeWidth={1.75} />
+              Export highlights and notes
+            </button>
+            <button
+              type="button"
               onClick={() => choose(onDelete)}
               className={cn(SHEET_ROW, "text-r5-danger active:bg-r5-danger-soft")}
             >
@@ -613,6 +638,9 @@ function BookMenu({
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={() => void download(book)}>
           <Download strokeWidth={1.75} /> Download file
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => choose(onExport)}>
+          <Share strokeWidth={1.75} /> Export highlights and notes
         </DropdownMenuItem>
         <DropdownMenuItem variant="destructive" onSelect={() => choose(onDelete)}>
           <Trash2 strokeWidth={1.75} /> Delete

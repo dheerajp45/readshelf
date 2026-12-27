@@ -14,6 +14,7 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "sonner";
+import { ExportButton } from "@/components/export/export-button";
 import { Button } from "@/components/ui/button";
 import {
   Sheet,
@@ -642,14 +643,17 @@ export function AnnotationsPanel({
               Stays open beside the book while you read.
             </p>
           </div>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Close annotations"
-            onClick={() => onOpenChange(false)}
-          >
-            <X />
-          </Button>
+          <div className="flex shrink-0 items-center gap-1">
+            <ExportButton bookId={bookId} readerTheme={readerTheme} />
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Close annotations"
+              onClick={() => onOpenChange(false)}
+            >
+              <X />
+            </Button>
+          </div>
         </div>
         {tabsBar}
         {subbar}
@@ -675,9 +679,12 @@ export function AnnotationsPanel({
         data-reader-theme={readerTheme}
       >
         <SheetHeader className="annotation-panel-header">
-          <SheetTitle className="font-sans text-[15px] font-semibold text-r5-fg">
-            Annotations
-          </SheetTitle>
+          <div className="flex items-center justify-between gap-2">
+            <SheetTitle className="font-sans text-[15px] font-semibold text-r5-fg">
+              Annotations
+            </SheetTitle>
+            <ExportButton bookId={bookId} readerTheme={readerTheme} />
+          </div>
           <SheetDescription className="text-r5-fg-muted text-[12.5px]">
             Highlights mark text. Bookmarks mark a place. Notes are your own words.
           </SheetDescription>

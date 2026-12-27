@@ -3,7 +3,7 @@
 **Purpose:** what is built, what is checked, and what is still open. Never write secret values here.
 **Related:** [PROGRESS.md](PROGRESS.md) = next step · [DECISIONS.md](DECISIONS.md) = why · [STATUS_HISTORY.md](STATUS_HISTORY.md) = older notes.
 
-_Last updated: 2026-12-25_
+_Last updated: 2026-12-27_
 
 ## 1. What is built
 
@@ -27,6 +27,13 @@ Everything in milestones 1–7, the Round 5 design (D111–D116) and the audit f
 - PDFs: pinch to zoom the book (not the screen), a zoom button in the reading bar, and a plainer note on fixed pages.
 - Contents marks and scrolls to the chapter you're inside; PDFs with printed page numbers show both ("Page 195 · printed 176").
 - Not done: margin cropping (later).
+
+### Export highlights and notes (D124, 2026-12-27, not merged)
+
+- A book's library menu and the reader's Annotations panel: Copy as Markdown, Download Markdown, Download CSV. Settings → **Export**: the same for every book.
+- Server: `routes/export.ts` + `services/export.ts`; 30 a minute. EPUB places read "Chapter N" (chapter titles and printed page labels aren't stored).
+- Exporting first sends any delete still in its Undo time, so removed items are never in the file.
+- Checked on this PC: typecheck, lint, production build, 397 of 397 API tests with a throwaway Postgres, 248 web tests, the export, reader, library and Settings specs in Chromium. Not checked: a real iPhone or Android phone, Safari, Firefox, opening the files in Obsidian, Notion or Excel.
 
 **Known limits of the security headers:** `script-src` allows inline scripts, because prerendered pages can't carry a per-request code. It still blocks scripts from other sites. Chapters have their own policy that allows no scripts at all.
 

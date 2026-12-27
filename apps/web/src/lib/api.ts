@@ -68,7 +68,7 @@ export async function api<T>(
   return data as T;
 }
 
-function defaultMessage(status: number): string {
+export function defaultMessage(status: number): string {
   if (status === 401) {return "Please sign in again.";}
   if (status === 429) {return "Too many requests. Wait a moment and try again.";}
   // The rewrite answers with a gateway error while the free server is asleep
