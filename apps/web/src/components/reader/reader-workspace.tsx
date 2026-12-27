@@ -18,6 +18,7 @@ import type { OpenedBook } from "@/hooks/use-open-book";
 import type { ReadingIntent, useProgressSaver } from "@/hooks/use-progress-saver";
 import { useReaderDisplay } from "@/hooks/use-reader-display";
 import { useReaderFullscreen } from "@/hooks/use-reader-fullscreen";
+import { useReaderShortcuts } from "@/hooks/use-reader-shortcuts";
 import { useReadingSession } from "@/hooks/use-reading-session";
 import { useSyncPoll } from "@/hooks/use-sync-poll";
 import type { Highlight, HighlightColor } from "@/lib/api";
@@ -56,6 +57,8 @@ import { ReaderNotices } from "./reader-notices";
 import { pendingDeletes } from "./reader-pending-deletes";
 import type { ReaderPlaceStore } from "./reader-place-store";
 import { HighlightToolbar, SelectionToolbar } from "./reader-selection-toolbar";
+import { lastHighlightColor, rememberHighlightColor } from "./reader-shortcuts";
+import { ReaderShortcutsDialog } from "./reader-shortcuts-dialog";
 import { ReaderToolsMenu } from "./reader-tools-menu";
 import { ReaderTopbar } from "./reader-topbar";
 import { ReaderUndoBar } from "./reader-undo-bar";
@@ -318,10 +321,29 @@ export function ReaderWorkspace({
   }
 
   async function saveHighlight(color: HighlightColor) {
+    rememberHighlightColor(color);
     if (selection && (await addHighlight(selection, color))) {
       readerApiRef.current?.clearSelection?.();
       setSelection(null);
     }
+  }
+
+  function noteOnSelection(picked: ReaderSelection) {
+    setSelection(null);
+    noteEditor.open({
+      kind: "passage",
+      text: picked.text,
+      position:
+        picked.format === "pdf"
+          ? { page: picked.page }
+          : { spineIndex: picked.spineIndex, charOffset: 0, cfi: picked.cfiRange },
+      selection: picked,
+    });
+  }
+
+  function changeHighlightColor(id: string, color: HighlightColor) {
+    rememberHighlightColor(color);
+    void changeColor(id, color);
   }
 
   const showSelection = useCallback((picked: ReaderSelection | null) => {
@@ -383,13 +405,39 @@ export function ReaderWorkspace({
     [offer, queue],
   );
 
+  // D127: the same actions as the buttons, from the keyboard.
+  const shortcuts = useReaderShortcuts({
+    ready,
+    highlight: selection ? () => void saveHighlight(lastHighlightColor()) : null,
+    note: selection
+      ? () => noteOnSelection(selection)
+      : openHighlight
+        ? () => addHighlightNote(openHighlight)
+        : null,
+    bookmark: bookmarkHere,
+    openSearch: () => {
+      panelTrigger.current = stageRef.current;
+      openPanel("contents");
+    },
+  });
   const fullscreen = useReaderFullscreen(
     Boolean(panel || noteEditor.draft || selection || openHighlight) ||
       displayOpen ||
       menuOpen ||
       toolsOpen ||
-      logOpen,
+      logOpen ||
+      shortcuts.listOpen,
   );
+
+  /** Keys pressed inside an EPUB chapter reach us only through this. */
+  const onReaderKey = (event: KeyboardEvent) => {
+    fullscreen.onKey(event);
+    shortcuts.onKey(event);
+  };
+  const showShortcuts = (returnFocusTo: HTMLElement | null) => {
+    setDisplayOpen(false);
+    shortcuts.openList(returnFocusTo);
+  };
 
   // Escape closes the top-most overlay, innermost first.
   useEffect(() => {
@@ -475,9 +523,14 @@ export function ReaderWorkspace({
       canSpread={canSpread}
       darkRender={pdf.darkRender}
       onDarkRenderChange={(darkRender) => updatePdf({ darkRender })}
+      onShowShortcuts={showShortcuts}
     />
   ) : (
-    <EpubDisplayControls display={display} onChange={updateDisplay} />
+    <EpubDisplayControls
+      display={display}
+      onChange={updateDisplay}
+      onShowShortcuts={showShortcuts}
+    />
   );
 
   const viewLabel = mode === "scroll" ? "Scroll" : pageLayout === "double" ? "2 pages" : "Pages";
@@ -606,7 +659,7 @@ export function ReaderWorkspace({
                 display={display}
                 pageLayout={pageLayout}
                 onReaderInteraction={fullscreen.reveal}
-                onReaderKey={fullscreen.onKey}
+                onReaderKey={onReaderKey}
                 spineCharCounts={book.spineCharCounts}
                 highlights={epubHighlights}
                 onPosition={onPosition}
@@ -642,18 +695,7 @@ export function ReaderWorkspace({
               text={selection.text}
               busy={busy === "highlight"}
               onHighlight={(color) => void saveHighlight(color)}
-              onNote={() => {
-                setSelection(null);
-                noteEditor.open({
-                  kind: "passage",
-                  text: selection.text,
-                  position:
-                    selection.format === "pdf"
-                      ? { page: selection.page }
-                      : { spineIndex: selection.spineIndex, charOffset: 0, cfi: selection.cfiRange },
-                  selection,
-                });
-              }}
+              onNote={() => noteOnSelection(selection)}
               onDismiss={() => {
                 readerApiRef.current?.clearSelection?.();
                 setSelection(null);
@@ -664,7 +706,7 @@ export function ReaderWorkspace({
               anchor={activeHighlight.anchor}
               highlight={openHighlight}
               busy={busy === "highlight"}
-              onColor={(color) => void changeColor(openHighlight.id, color)}
+              onColor={(color) => changeHighlightColor(openHighlight.id, color)}
               onNote={() => addHighlightNote(openHighlight)}
               onDelete={() => {
                 setActiveHighlight(null);
@@ -818,6 +860,13 @@ export function ReaderWorkspace({
             queue.schedule(live, intentRef.current === "read");
           }
         }}
+      />
+
+      <ReaderShortcutsDialog
+        open={shortcuts.listOpen}
+        onOpenChange={shortcuts.setListOpen}
+        onCloseAutoFocus={shortcuts.onListCloseAutoFocus}
+        readerTheme={readerTheme}
       />
 
       <ReaderNoteDialog
