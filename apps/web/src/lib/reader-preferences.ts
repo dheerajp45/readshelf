@@ -68,6 +68,15 @@ export const READER_MARGIN_PRESETS: ReadonlyArray<{ value: EpubMargin; label: st
   { value: "wide", label: "Wide" },
 ];
 
+/** Book font choices in the Display panel, in the order shown. Plain labels; D128 names the last two. */
+export const READER_FONT_FACE_PRESETS: ReadonlyArray<{ value: EpubFontFace; label: string }> = [
+  { value: "publisher", label: "Publisher" },
+  { value: "serif", label: "Literata" },
+  { value: "sans", label: "Sans" },
+  { value: "atkinson", label: "Easy read" },
+  { value: "opendyslexic", label: "Dyslexia friendly" },
+];
+
 export const DEFAULT_READER_DISPLAY: EpubDisplaySettings = {
   theme: "light",
   fontFace: "serif",
@@ -81,7 +90,7 @@ export const DEFAULT_READER_DISPLAY: EpubDisplaySettings = {
 };
 
 const THEMES: ReadonlyArray<EpubBookTheme> = ["light", "sepia", "dark"];
-const FACES: ReadonlyArray<EpubFontFace> = ["serif", "sans", "publisher"];
+const FACES: ReadonlyArray<EpubFontFace> = ["serif", "sans", "publisher", "atkinson", "opendyslexic"];
 const ALIGNS: ReadonlyArray<EpubAlign> = ["left", "justify"];
 const MARGINS: ReadonlyArray<EpubMargin> = ["narrow", "medium", "wide"];
 const LAYOUTS: ReadonlyArray<EpubReadMode> = ["scroll", "pages"];

@@ -5,7 +5,7 @@ import { ChevronLeft, ChevronRight, Minus, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
-import type { EpubDisplaySettings, EpubFontFace } from "@/components/reader/epub-types";
+import type { EpubDisplaySettings } from "@/components/reader/epub-types";
 import { pdfSpreadPages, turnPdfPage } from "@/components/reader/page-layout";
 import type { PageLayout } from "@/components/reader/page-layout";
 import { PDF_ZOOM_MAX, PDF_ZOOM_MIN } from "@/components/reader/reader-contract";
@@ -13,6 +13,7 @@ import type { PdfFit, PdfReadMode } from "@/components/reader/reader-contract";
 import { pageOf } from "@/components/reader/reader-place";
 import { useReaderPlace } from "@/components/reader/reader-place-store";
 import type { ReaderPlaceStore } from "@/components/reader/reader-place-store";
+import { ReaderFontChoices } from "@/components/reader/reader-font-choices";
 import { READER_MARGIN_PRESETS, READER_THEME_PRESETS } from "@/lib/reader-preferences";
 import { SELECTED_CONTROL } from "@/lib/selected-control";
 import { cn } from "@/lib/utils";
@@ -130,12 +131,6 @@ function Stepper({
   );
 }
 
-const FONT_OPTIONS: ReadonlyArray<{ value: EpubFontFace; label: string }> = [
-  { value: "publisher", label: "Publisher" },
-  { value: "serif", label: "Literata" },
-  { value: "sans", label: "Sans" },
-];
-
 const FONT_MIN = 80;
 const FONT_MAX = 160;
 const FONT_STEP = 10;
@@ -157,10 +152,8 @@ export function EpubDisplayControls({
   return (
     <div className="grid gap-[18px]">
       <ControlGroup label="Font">
-        <Segmented
-          label="Book font"
+        <ReaderFontChoices
           value={display.fontFace}
-          options={FONT_OPTIONS}
           onChange={(fontFace) => onChange({ ...display, fontFace })}
         />
       </ControlGroup>

@@ -3,7 +3,7 @@
 **Purpose:** what is built, what is checked, and what is still open. Never write secret values here.
 **Related:** [PROGRESS.md](PROGRESS.md) = next step · [DECISIONS.md](DECISIONS.md) = why · [STATUS_HISTORY.md](STATUS_HISTORY.md) = older notes.
 
-_Last updated: 2026-12-25_
+_Last updated: 2026-12-27_
 
 ## 1. What is built
 
@@ -27,6 +27,13 @@ Everything in milestones 1–7, the Round 5 design (D111–D116) and the audit f
 - PDFs: pinch to zoom the book (not the screen), a zoom button in the reading bar, and a plainer note on fixed pages.
 - Contents marks and scrolls to the chapter you're inside; PDFs with printed page numbers show both ("Page 195 · printed 176").
 - Not done: margin cropping (later).
+
+### Easier-to-read fonts (D128, 2026-12-27, branch `t3/d128-easy-read-fonts-and-text-width-2`, not merged)
+
+- Display panel → Font now has five choices, each named in its own typeface: Publisher, Literata, Sans, **Easy read** (Atkinson Hyperlegible Next) and **Dyslexia friendly** (OpenDyslexic). Files: `public/fonts/` (Latin, regular + bold woff2, OFL text beside them), `reader-fonts.css`, `reader-font-choices.tsx`.
+- The faces are copied into each chapter frame (`readerFontCss`); the page waits briefly for a new face before re-measuring (`waitForFontFace`). CSP unchanged (`font-src 'self'`). Old saved fonts keep working; unknown names fall back to Literata. PDF unaffected.
+- **No "Text width" control added:** Margins already sets the line length (narrow ≈ 808px, medium ≈ 676px, wide ≈ 516px of text in Scroll mode).
+- Checks: web unit tests, typecheck, lint, `e2e/reader-fonts.spec.ts` + `reader.spec.ts` + `security-headers.spec.ts` (Chromium) pass. Not checked: Firefox/WebKit, a real phone, a screen reader.
 
 **Known limits of the security headers:** `script-src` allows inline scripts, because prerendered pages can't carry a per-request code. It still blocks scripts from other sites. Chapters have their own policy that allows no scripts at all.
 
