@@ -49,11 +49,13 @@ import {
   FONT_STACKS,
   MARGIN_METRICS,
   readerFontCss,
+  waitForFontFace,
 } from "@/components/reader/epub-theme";
 import type { Highlight, HighlightColor } from "@/lib/api";
 import { HIGHLIGHT_FILL } from "@/lib/highlight-colors";
 import type { EpubPosition } from "@/lib/progress";
 import "./epub-host.css";
+import "./reader-fonts.css";
 
 type EpubHighlight = Pick<Highlight, "id" | "color"> & {
   position: { cfi: string; spineIndex?: number };
@@ -752,12 +754,22 @@ export function EpubReader({
       return;
     }
     openingRef.current = true;
+    let stale = false;
     const timer = setTimeout(() => {
-      void moveQuietly(rendition, () => rendition.display(cfi)).catch(() => {
-        // Keep the mounted passage if a publisher CFI cannot be restored.
-      });
+      // A newly chosen font may still be downloading; measure the page once it is here.
+      void waitForFontFace(getRenditionContents(rendition), FONT_STACKS[display.fontFace])
+        .then(() => {
+          if (stale) {
+            return;
+          }
+          return moveQuietly(rendition, () => rendition.display(cfi));
+        })
+        .catch(() => {
+          // Keep the mounted passage if a publisher CFI cannot be restored.
+        });
     }, 120);
     return () => {
+      stale = true;
       clearTimeout(timer);
       if (renditionRef.current === rendition) {
         openingRef.current = false;

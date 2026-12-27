@@ -2,8 +2,11 @@ import { describe, expect, it, vi } from "vitest";
 import type { EpubDisplaySettings } from "@/components/reader/epub-types";
 import {
   RS_INK_ATTR,
+  FONT_STACKS,
   THEME_STYLES,
   WIDE_ATTR,
+  readerFontCss,
+  waitForFontFace,
   contrastRatio,
   fitWideTables,
   isNeutralInk,
@@ -59,6 +62,47 @@ describe("themeCss", () => {
     expect(css).not.toMatch(/(?:^|[;\s])width: 100% !important/);
     expect(css).not.toContain("overflow-x: hidden");
     expect(css).not.toContain("padding: 2.5rem");
+  });
+});
+
+describe("book fonts", () => {
+  it("sets the easier-to-read fonts on the chapter, with fallbacks", () => {
+    const easy = themeCss({ ...baseSettings, fontFace: "atkinson" });
+    const dyslexic = themeCss({ ...baseSettings, fontFace: "opendyslexic" });
+    expect(easy).toContain(`font-family: ${FONT_STACKS.atkinson} !important`);
+    expect(easy).toContain('"Atkinson Hyperlegible Next"');
+    expect(dyslexic).toContain(`font-family: ${FONT_STACKS.opendyslexic} !important`);
+    expect(dyslexic).toMatch(/OpenDyslexic, .*sans-serif/);
+  });
+
+  it("leaves the publisher's font alone", () => {
+    expect(themeCss({ ...baseSettings, fontFace: "publisher" })).not.toContain("font-family");
+  });
+
+  it("copies the self-hosted face rules into the chapter with absolute addresses", () => {
+    const rules = [
+      '@font-face { font-family: "Atkinson Hyperlegible Next"; src: url("/fonts/a.woff2"); }',
+      '@font-face { font-family: OpenDyslexic; src: url(/fonts/d.woff2); }',
+      '@font-face { font-family: "Somebody Else"; src: url("/x.woff2"); }',
+    ].map((cssText) => ({ type: 5, cssText }));
+    const sheet = { href: "https://app.test/_next/main.css", cssRules: rules };
+    const source = Object.assign(document.implementation.createHTMLDocument("t"), {});
+    Object.defineProperty(source, "baseURI", { value: "https://app.test/read/1" });
+    Object.defineProperty(source, "styleSheets", { value: [sheet] });
+    const css = readerFontCss(source);
+    expect(css).toContain('url("https://app.test/fonts/a.woff2")');
+    expect(css).toContain('url("https://app.test/fonts/d.woff2")');
+    expect(css).not.toContain("Somebody Else");
+  });
+
+  it("waits for a face to load, but not forever", async () => {
+    const load = vi.fn(() => new Promise<Array<FontFace>>(() => {}));
+    const chapterDocument = document.implementation.createHTMLDocument("c");
+    Object.defineProperty(chapterDocument, "fonts", { value: { load } });
+    const chapter = { document: chapterDocument };
+    await waitForFontFace([chapter], FONT_STACKS.opendyslexic, 20);
+    expect(load).toHaveBeenCalledTimes(2);
+    await expect(waitForFontFace([chapter], null)).resolves.toBeUndefined();
   });
 });
 

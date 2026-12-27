@@ -17,6 +17,8 @@ const BASE_LINE_HEIGHT = 1.65;
 export const FONT_STACKS: Record<EpubFontFace, string | null> = {
   serif: 'Literata, Georgia, "Times New Roman", serif',
   sans: "Geist, ui-sans-serif, system-ui, sans-serif",
+  atkinson: '"Atkinson Hyperlegible Next", ui-sans-serif, system-ui, sans-serif',
+  opendyslexic: 'OpenDyslexic, "Comic Sans MS", ui-sans-serif, system-ui, sans-serif',
   publisher: null,
 };
 
@@ -359,7 +361,7 @@ export function readerFontCss(source: Document): string {
   const faces: Array<string> = [];
   const collect = (rules: CSSRuleList, base: string) => {
     for (const rule of Array.from(rules)) {
-      if (rule.type === 5 && /Literata|Geist/.test(rule.cssText)) {
+      if (rule.type === 5 && /Literata|Geist|Atkinson Hyperlegible|OpenDyslexic/.test(rule.cssText)) {
         faces.push(
           rule.cssText.replaceAll(
             /url\(["']?([^"')]+)["']?\)/g,
@@ -379,6 +381,30 @@ export function readerFontCss(source: Document): string {
     }
   }
   return faces.join("\n");
+}
+
+/**
+ * Waits (briefly) for the chosen face to arrive in each chapter, so the page is measured with the real
+ * letters and the reader's place doesn't slide when the font swaps in.
+ */
+export async function waitForFontFace(
+  chapters: ReadonlyArray<EpubContentsLike>,
+  stack: string | null,
+  limitMs = 2000,
+): Promise<void> {
+  if (!stack) {
+    return;
+  }
+  const loads = chapters.flatMap((chapter) => {
+    const fonts = chapter.document?.fonts;
+    return fonts ? [fonts.load(`400 1em ${stack}`, "a"), fonts.load(`700 1em ${stack}`, "a")] : [];
+  });
+  await Promise.race([
+    Promise.allSettled(loads),
+    new Promise<void>((resolve) => {
+      setTimeout(resolve, limitMs);
+    }),
+  ]);
 }
 
 export function paintThemeIntoContents(contents: EpubContentsLike, settings: EpubDisplaySettings) {
