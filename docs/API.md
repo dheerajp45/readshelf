@@ -88,6 +88,9 @@ Not mounted. Design: `GET/POST/DELETE /api-keys` (session only) when/if keys shi
 | GET | `/activity/books` | Private saved book progress (D110): `completedBookCount`, `pdfProgress: { savedPages, totalPages, bookCount }`, and `books[]` with `bookId`, `title`, `author`, `format`, `percentComplete`, `completed`, `pdfProgress: { savedPage, totalPages } \| null`. Owner-scoped; `Cache-Control: private, no-store` |
 | GET | `/activity/settings` | `readingTimezone`, `shareReadingActivity`, `showcaseEnabled` |
 | PATCH | `/activity/settings` | Set timezone (IANA) and/or public activity opt-in (requires showcase on) |
+| GET | `/activity/goal` | This year's goal (D129; the year is the reader's own, account timezone): `{ year, goal: { kind, target } \| null, progress: { done, status, behind } \| null }`. `kind`: `books` or `hours`. `done`: books first finished this year, or hours read (app and paper logs) rounded down to one decimal. `status`: `reached`, `on_track`, `behind`; `behind` = whole books or hours short of an even pace over the days already passed. `Cache-Control: private, no-store` |
+| PUT | `/activity/goal` | Set or change this year's goal: `{ kind, target }`, a whole number from 1 to 1000 books or 8760 hours. Returns the same shape as GET. Repeating it is harmless, so no Idempotency-Key |
+| DELETE | `/activity/goal` | Remove this year's goal. 204, also when there was none |
 
 Public (no auth; `Cache-Control: no-store`):
 

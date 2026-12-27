@@ -37,6 +37,11 @@ Everything in milestones 1–7, the Round 5 design (D111–D116) and the audit f
 - Home shows **Today's highlights**, one card at a time (`home/today-highlights.tsx`). The server picks (`services/daily-review.ts`).
 - New **Highlights** page in the menu, with search, filters, favourite, copy and "Open in book" (`/read/:id?highlight=:id`). The phone dock now has five items, with the icon above the name.
 - **Needs the migration** `20261227000000_d123_highlight_review` before deploying: `npm run db:deploy -w api`. Without it, every page that reads books or highlights fails.
+
+### Yearly reading goal (D129, 2026-12-27, on a branch)
+
+- Home shows the goal under This week, or a "Set a yearly goal" link (`home/goal-card.tsx`, `goal/goal-dialog.tsx`); Settings → Analytics has it too. Maths in `services/reading-goal.ts`, the finish day in `services/book-finish.ts`.
+- **Needs the migration** `20261227010000_d129_yearly_goal` before deploying: `npm run db:deploy -w api`. Without it, every page that reads books fails. Finish days of already finished books are a best guess (last progress save).
 - Checked with a throwaway local Postgres and Chromium. Not checked: real phones, a screen reader, Firefox, Safari's engine.
 
 **Known limits of the security headers:** `script-src` allows inline scripts, because prerendered pages can't carry a per-request code. It still blocks scripts from other sites. Chapters have their own policy that allows no scripts at all.

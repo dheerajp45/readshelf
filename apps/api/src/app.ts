@@ -14,6 +14,7 @@ import { booksRouter } from "./routes/books/index.js";
 import { devicesRouter } from "./routes/devices.js";
 import { highlightsRouter } from "./routes/highlights.js";
 import { meRouter } from "./routes/me.js";
+import { readingGoalRouter } from "./routes/reading-goal.js";
 import { bookSettingsRouter, settingsRouter } from "./routes/settings.js";
 import { syncRouter } from "./routes/sync.js";
 import { publicShowcaseRouter } from "./routes/public-showcase.js";
@@ -64,6 +65,7 @@ export function createApp() {
 
   app.use("/api/v1/me", meRouter);
   app.use("/api/v1/account", accountRouter);
+  app.use("/api/v1/activity/goal", readingGoalRouter);
   app.use("/api/v1/activity", activityRouter);
   app.use("/api/v1/devices", devicesRouter);
   app.use("/api/v1/sync", syncRouter);

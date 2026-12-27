@@ -35,9 +35,9 @@ export const SETTINGS_SECTIONS = [
   {
     slug: "analytics",
     label: "Analytics",
-    summary: "Timezone for reading days and streaks",
+    summary: "Timezone and yearly reading goal",
     description: "Your timezone determines reading days, weekly totals, and streaks.",
-    terms: ["Reading timezone", "Private analytics"],
+    terms: ["Reading timezone", "Private analytics", "Yearly goal"],
   },
   {
     slug: "appearance",

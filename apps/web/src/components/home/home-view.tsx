@@ -15,6 +15,7 @@ import {
   ActivityEmptyState,
   streakLabel,
 } from "@/components/home/activity-sections";
+import { GoalCard } from "@/components/home/goal-card";
 import { heatmapDayLabel } from "@/components/home/heatmap-calendar";
 import {
   buildWeekDays,
@@ -549,6 +550,7 @@ export function HomeView() {
         </div>
         <aside className="grid min-w-0 content-start gap-4" aria-label="Reading summary">
           <WeekSection summary={summary} />
+          <GoalCard />
         </aside>
       </div>
     </div>
