@@ -23,6 +23,13 @@ move → memory + dirty → debounce → API upsert → Saved/Error
                 ↘ Save button / tab hide ↗
 ```
 
+**Looking around after a big jump (D126).** Rules: `reader-return-point.ts`. The pause itself is in `reader-save-queue.ts`, so closing or hiding the tab can't save a peek.
+
+1. A big jump by Contents, search, bookmark, annotation, link or the page box: more than 2 pages (or spreads), or another chapter. EPUB counts 1,500 characters as a page; PDF chapters are the top level of its outline.
+2. The place read just before is saved, then auto-save pauses and **"Back to page N"** shows. More jumps keep the first place.
+3. Auto-save resumes when the reader goes back, reads 3 pages past the landing (flipping back and forth doesn't count), closes the button, presses **Save progress**, or moves on purpose (another device's place, a paper log).
+4. **Skim** never shows the button. Turning Skim on while it shows removes it, and leaving Skim returns to that old place.
+
 ---
 
 ## Flow: Book upload (presigned / direct-to-storage)

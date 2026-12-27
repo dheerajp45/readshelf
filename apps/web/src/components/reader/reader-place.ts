@@ -6,7 +6,7 @@ import type { ReaderOutlineItem } from "./reader-contract";
 
 export type ReaderBook = Book & { spineCharCounts?: Array<number> };
 
-function percentAt(book: ReaderBook, position: ProgressPosition): number {
+export function percentAt(book: ReaderBook, position: ProgressPosition): number {
   return percentFromPosition({
     position,
     totalPages: book.totalPages,

@@ -54,7 +54,10 @@ type PlaceProps = { place: ReaderPlaceStore; queue: PlaceSaveQueue };
 
 /** Place and save state. It follows every move, so it subscribes on its own. */
 function PlaceAndSaveStatus({ book, place, queue }: PlaceProps & { book: ReaderBook }) {
-  const { status, lastSaved } = useSaveState(queue);
+  const { status: saveStatus, lastSaved, paused } = useSaveState(queue);
+  // "Saved" next to a place that isn't being saved would be wrong (D126).
+  const status = paused && saveStatus === "saved" ? "idle" : saveStatus;
+  const text = paused && status === "idle" ? "Saving paused" : SAVE_TEXT[status];
   const { label } = describePlace(book, useReaderPlace(place), lastSaved);
   return (
     <div className="reader-meta">
@@ -64,13 +67,13 @@ function PlaceAndSaveStatus({ book, place, queue }: PlaceProps & { book: ReaderB
         <span className="reader-save-dot" data-state={status} aria-hidden="true" />
       )}
       <span className="reader-location font-mono tabular-nums">{label}</span>
-      {status !== "idle" ? (
+      {text ? (
         <span className="reader-meta-sep" aria-hidden="true">
           ·
         </span>
       ) : null}
       <span className="reader-save-text" data-state={status} role="status">
-        {SAVE_TEXT[status]}
+        {text}
       </span>
       {status === "error" ? (
         <button

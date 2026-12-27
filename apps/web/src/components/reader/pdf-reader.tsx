@@ -50,6 +50,8 @@ type Props = {
   onPosition: (position: PdfPosition) => void;
   /** External jump (e.g. leave Skim → restore Read point). Token must change each jump. */
   jumpTo?: { page: number; token: number } | null;
+  /** The reader picked a page in Contents, search or the page box. Not called for page turns. */
+  onJump?: (position: PdfPosition) => void;
   mode: PdfReadMode;
   pageLayout: PageLayout;
   zoom: number;
@@ -160,6 +162,7 @@ export function PdfReader({
   bookmarkedPages,
   onPosition,
   jumpTo,
+  onJump,
   mode,
   pageLayout,
   zoom,
@@ -790,6 +793,12 @@ export function PdfReader({
     if (!apiRef) {
       return;
     }
+    const jumpToPage = (raw: number) => {
+      if (Number.isFinite(raw) && pageCount) {
+        onJump?.({ page: Math.min(Math.max(1, Math.trunc(raw)), pageCount) });
+      }
+      goToPage(raw);
+    };
     const api: ReaderApi = {
       search: async (rawQuery, signal) => {
         const doc = pdfRef.current;
@@ -853,13 +862,8 @@ export function PdfReader({
         return { hits };
       },
       jumpToHit: (hit) => {
-        if (!hit.page) {
-          return;
-        }
-        setPage(hit.page);
-        if (mode === "scroll") {
-          lastScrolledRef.current = hit.page;
-          scrollToPageSlot(hit.page);
+        if (hit.page) {
+          jumpToPage(hit.page);
         }
       },
       next: () => {
@@ -872,11 +876,13 @@ export function PdfReader({
       },
       goToOutline: (item) => {
         if (item.page) {
-          goToPage(item.page);
+          jumpToPage(item.page);
         }
       },
       goToPage: (n) => {
-        goToPage(n);
+        // The Display panel's Previous and Next come through here too.
+        const isTurn = [1, -1].some((step) => turnPdfPage(page, pageCount, pageLayout, step) === n);
+        (isTurn ? goToPage : jumpToPage)(n);
       },
       clearSelection: () => {
         window.getSelection()?.removeAllRanges();
@@ -892,13 +898,12 @@ export function PdfReader({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     apiRef,
-    mode,
+    onJump,
     page,
     pageCount,
     pageLayout,
     goToPage,
     focusStage,
-    scrollToPageSlot,
     onSelectionChange,
   ]);
 
