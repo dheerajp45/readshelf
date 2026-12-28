@@ -148,7 +148,7 @@ The API maps Neon's names onto its own (`apps/api/src/load-env.ts`): `DATABASE_U
 | Development uses Neon's `production` branch | Dev data mixes with future prod data | Create a `dev` branch before deploying (`neon checkout dev --create`) |
 | epub.js is unmaintained and `npm audit` lists advisories for its parts | None found reachable | Never run `npm audit fix --force`: it installs a 2018 epub.js |
 | Books saved before 2026-12-25 may show a slightly high EPUB percentage | Cosmetic | Corrects itself at the next Save |
-| CI on `main` was red after PR #26 (2026-12-28) | Sign-in at 1024×700 scrolled 4px on Linux fonts; two tests measured sub-pixel sizes | Fixed in `docs/readme-update`: book sits 10px higher on mid-size screens; tests wait for the menu animation and round button sizes |
+| CI on `main` was red after PR #26 (2026-12-28) | Sign-in at 1024×700 scrolled 4px on Linux fonts; two tests measured sub-pixel sizes | Fixed in `docs/readme-update`: book sits 10px higher on mid-size screens; tests wait for the menu animation and round button sizes. EPUB: a chapter picked right after opening could be undone by the first resize; resizes now wait for a jump to finish |
 
 ---
 

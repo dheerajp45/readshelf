@@ -339,9 +339,12 @@ export function EpubReader({
     }
   }, []);
   const jumpRunRef = useRef(0);
+  /** True while a jump is moving the book; a late resize must not put the old place back. */
+  const jumpingRef = useRef(false);
   /** Go somewhere, report the landing, then say the jump is over (unless a newer one began). */
   const finishJump = useCallback(async (go: () => Promise<unknown>) => {
     const run = ++jumpRunRef.current;
+    jumpingRef.current = true;
     try {
       await go();
       // A resize may still be settling (a side panel just opened); nothing is reported until then.
@@ -355,6 +358,7 @@ export function EpubReader({
       // a stale target or a dead link: stays where it is
     }
     if (run === jumpRunRef.current) {
+      jumpingRef.current = false;
       jumpCallbacksRef.current.onJumpEnd?.();
     }
   }, []);
@@ -796,8 +800,10 @@ export function EpubReader({
     let lastWidth = host.clientWidth;
     let lastHeight = host.clientHeight;
     const resize = () => {
-      if (openingRef.current) {
-        scheduleResize(); // still settling: look again shortly
+      // Still settling, or a jump is under way (opening Contents resizes the page, and a chapter
+      // picked within the delay must win): look again shortly.
+      if (openingRef.current || jumpingRef.current) {
+        scheduleResize();
         return;
       }
       const rendition = renditionRef.current;
