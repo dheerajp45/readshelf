@@ -140,8 +140,9 @@ for (const theme of ["light", "dark"]) {
         const box = element.getBoundingClientRect();
         return {
           name: element.textContent,
-          width: box.width,
-          height: box.height,
+          // Rounded: a 44px button can measure 43.99997px after layout.
+          width: Math.round(box.width),
+          height: Math.round(box.height),
           left: box.left,
           right: box.right,
           font: getComputedStyle(element).fontFamily,

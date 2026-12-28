@@ -519,9 +519,13 @@ test("A big shelf: every book arrives, one menu, keyboard, search and scroll pla
   await page.keyboard.press("Enter");
   const menu = page.getByRole("menu");
   await expect(menu.getByRole("menuitem", { name: "Read", exact: true })).toBeFocused();
-  const menuBox = await menu.boundingBox();
-  // Rounded: the open animation may still be a fraction of a pixel away
-  expect(Math.abs(menuBox!.x + menuBox!.width - buttonBox!.x - buttonBox!.width)).toBeLessThan(4);
+  // Poll: the open animation scales the menu, so its edge moves for a moment.
+  await expect
+    .poll(async () => {
+      const menuBox = await menu.boundingBox();
+      return Math.abs(menuBox!.x + menuBox!.width - buttonBox!.x - buttonBox!.width);
+    })
+    .toBeLessThan(4);
   await page.keyboard.press("Escape");
   await expect(menu).toHaveCount(0);
   await expect(button).toBeFocused();

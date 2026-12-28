@@ -23,7 +23,7 @@ export function AuthBook({ children }: { children: ReactNode }) {
         <ThemeToggle showLabel className="min-h-11 md:min-h-9" />
       </header>
 
-      <main className="roomy:pt-9 roomy:pb-20 flex flex-1 items-center justify-center overflow-x-clip px-5 pt-5 pb-12 sm:px-8 md:pt-7">
+      <main className="roomy:pt-9 roomy:pb-20 flex flex-1 items-center justify-center overflow-x-clip px-5 pt-5 pb-12 sm:px-8 md:pt-7 md:max-xl:pt-2">
         <div className="auth-book-shell open-book ob-spread-md auth-book-enter">
           <BookStage ribbonClassName="auth-ribbon-enter" />
 
