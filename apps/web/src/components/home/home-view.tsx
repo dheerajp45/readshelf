@@ -15,6 +15,7 @@ import {
   ActivityEmptyState,
   streakLabel,
 } from "@/components/home/activity-sections";
+import { GoalCard } from "@/components/home/goal-card";
 import { heatmapDayLabel } from "@/components/home/heatmap-calendar";
 import {
   buildWeekDays,
@@ -23,6 +24,7 @@ import {
   selectStartReading,
 } from "@/components/home/home-reading";
 import type { WeekDay } from "@/components/home/home-reading";
+import { TodayHighlights } from "@/components/home/today-highlights";
 import { BookCover } from "@/components/library/book-cover";
 import { formatLastRead } from "@/components/library/library-ui";
 import "@/components/library/library.css";
@@ -542,9 +544,13 @@ export function HomeView() {
       </header>
 
       <div className="grid min-w-0 gap-8 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start lg:gap-10">
-        <ContinueReadingSection />
+        <div className="grid min-w-0 content-start gap-8">
+          <ContinueReadingSection />
+          <TodayHighlights />
+        </div>
         <aside className="grid min-w-0 content-start gap-4" aria-label="Reading summary">
           <WeekSection summary={summary} />
+          <GoalCard />
         </aside>
       </div>
     </div>

@@ -12,7 +12,7 @@ Auth (D042; D098 deferred):
 
 Transport: browser calls **`/api/*` on the web app's own origin**; Next.js rewrites forward to Express (D080). Next.js SSR calls Express directly with the user's cookie.
 
-**Idempotency-Key** header (D045, D087, D122): required for creating, editing and deleting highlights, notes and bookmarks, for `POST offline-log`, and for reading sessions. Same key + same body returns the first successful answer. While the first request runs, copies get 409 `IDEMPOTENCY_IN_PROGRESS`. Failures are never replayed: retry with the same key.
+**Idempotency-Key** header (D045, D087, D122): required for creating, editing and deleting highlights, notes and bookmarks, for `POST offline-log`, for the review changes (D123), and for reading sessions. Same key + same body returns the first successful answer. While the first request runs, copies get 409 `IDEMPOTENCY_IN_PROGRESS`. Failures are never replayed: retry with the same key.
 
 In production every request must come through the web app (403 `DIRECT_ACCESS`, D119). Changes from another origin get 403 `INVALID_ORIGIN`. 409 `LIMIT_REACHED` = a limit from D121.
 
@@ -88,6 +88,9 @@ Not mounted. Design: `GET/POST/DELETE /api-keys` (session only) when/if keys shi
 | GET | `/activity/books` | Private saved book progress (D110): `completedBookCount`, `pdfProgress: { savedPages, totalPages, bookCount }`, and `books[]` with `bookId`, `title`, `author`, `format`, `percentComplete`, `completed`, `pdfProgress: { savedPage, totalPages } \| null`. Owner-scoped; `Cache-Control: private, no-store` |
 | GET | `/activity/settings` | `readingTimezone`, `shareReadingActivity`, `showcaseEnabled` |
 | PATCH | `/activity/settings` | Set timezone (IANA) and/or public activity opt-in (requires showcase on) |
+| GET | `/activity/goal` | This year's goal (D129; the year is the reader's own, account timezone): `{ year, goal: { kind, target } \| null, progress: { done, status, behind } \| null }`. `kind`: `books` or `hours`. `done`: books first finished this year, or hours read (app and paper logs) rounded down to one decimal. `status`: `reached`, `on_track`, `behind`; `behind` = whole books or hours short of an even pace over the days already passed. `Cache-Control: private, no-store` |
+| PUT | `/activity/goal` | Set or change this year's goal: `{ kind, target }`, a whole number from 1 to 1000 books or 8760 hours. Returns the same shape as GET. Repeating it is harmless, so no Idempotency-Key |
+| DELETE | `/activity/goal` | Remove this year's goal. 204, also when there was none |
 
 Public (no auth; `Cache-Control: no-store`):
 
@@ -106,6 +109,27 @@ Public (no auth; `Cache-Control: no-store`):
 | PATCH/DELETE | `/bookmarks/:id` | PATCH edits the label only (D093) |
 | GET/POST | `/books/:id/notes` | |
 | PATCH/DELETE | `/notes/:id` | |
+
+## Daily review and all highlights (D123, D125)
+
+`highlight` items below hold `id`, `bookId`, `position`, `textSnapshot`, `color`, `createdAt`, `favourite`, `book: { id, title, author, reviewFrequency }` and `notes: [{ id, body }]` (attached notes, oldest first, at most 10). All answers are owner-scoped; the GETs send `Cache-Control: private, no-store`.
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/review/today` | `{ date, hasHighlights, pickedCount, cards }`. The first request of the day (account timezone) picks up to 5; every later request, on any device, returns the same ones. `cards` are highlight items plus `kept` (already gone through today). Discarded and deleted highlights and books set to `never` are left out, without a replacement. `pickedCount: 0` = nothing to pick |
+| POST | `/highlights/:id/review` | Body `{ action }`: `keep`, `discard`, `restore` (undo of discard), `favourite`, `unfavourite`. Returns `{ highlight: { id, favourite, discarded, kept } }`; unknown or deleted → 404 `HIGHLIGHT_NOT_FOUND`. Idempotency-Key required |
+| PUT | `/books/:id/review-frequency` | Body `{ frequency }`: `normal`, `less`, `never`. Returns `{ book: { id, reviewFrequency } }`; 404 `BOOK_NOT_FOUND`. Idempotency-Key required |
+| GET | `/highlights` | Every book, newest first, 50 per page: `{ highlights, nextCursor }`. Pass `cursor=<nextCursor>` for the next page (null = last page; 400 `INVALID_CURSOR`). Filters, all optional and combined: `q` (max 200 characters; every word must be in the text or an attached note), `color`, `bookId`, `favourite=true` |
+| GET | `/highlights/books` | `{ books: [{ id, title, highlightCount, reviewFrequency }] }`: books with at least one highlight, by title |
+
+## Export highlights and notes (D124)
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/books/:id/export?format=md\|csv` | One book as a file; another user's book → 404 `BOOK_NOT_FOUND` |
+| GET | `/export?format=md\|csv` | Every book with something saved, in one file, by title |
+
+Answers are attachments (`Content-Type` `text/markdown` or `text/csv`, UTF-8; `Content-Disposition` with an ASCII name from the title; `Cache-Control: private, no-store`), 30 a minute per account. Deleted items are left out. Highlights are in reading order with colour, place (`Page N` for PDF, `Chapter N` for EPUB; printed page labels and chapter titles aren't stored) and their notes, then page notes and bookmarks. CSV has one row per highlight (with its notes), page note or bookmark under the header `Book,Author,Type,Place,Color,Highlight,Note`, RFC 4180 quoting, a byte order mark, and a leading `\'` on cells that start with `=`, `+`, `-`, `@`, tab or a newline so spreadsheets don't run them.
 
 ## Sync
 

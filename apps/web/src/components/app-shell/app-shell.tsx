@@ -7,6 +7,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import {
   BookOpen,
   ChartNoAxesCombined,
+  Highlighter,
   Home,
   LibraryBig,
   LogOut,
@@ -41,6 +42,7 @@ import { cn } from "@/lib/utils";
 const NAV = [
   { href: "/home", label: "Home", icon: Home },
   { href: "/library", label: "Library", icon: LibraryBig },
+  { href: "/highlights", label: "Highlights", icon: Highlighter },
   { href: "/analytics", label: "Analytics", icon: ChartNoAxesCombined },
   { href: "/settings", label: "Settings", icon: Settings },
 ] as const;
@@ -271,7 +273,9 @@ function MobileDock({ pathname }: { pathname: string }) {
             href={href}
             aria-current={active ? "page" : undefined}
             className={cn(
-              "inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-r5-pill px-3 text-[12px] whitespace-nowrap transition-colors duration-150",
+              // Phones: icon above name, so five names fit. Wider screens: side by side.
+              "inline-flex min-h-12 min-w-11 flex-col items-center justify-center gap-0.5 rounded-r5-pill px-2 text-[11px] whitespace-nowrap transition-colors duration-150",
+              "sm:min-h-11 sm:flex-row sm:gap-1.5 sm:px-3 sm:text-[12px]",
               "focus-visible:shadow-[0_0_0_3px_var(--color-r5-focus)] focus-visible:outline-none",
               active
                 ? "bg-r5-nav-active font-semibold text-r5-nav-active-ink"
@@ -279,7 +283,7 @@ function MobileDock({ pathname }: { pathname: string }) {
             )}
           >
             <Icon className="size-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-            <span className="sr-only min-[370px]:not-sr-only">{label}</span>
+            <span>{label}</span>
           </Link>
         );
       })}

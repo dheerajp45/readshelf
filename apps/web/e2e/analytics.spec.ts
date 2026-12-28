@@ -239,7 +239,7 @@ for (const theme of ["light", "dark"] as const) {
     await expectNoOverflow(page);
 
     const nav = page.getByRole("navigation", { name: "Main" });
-    await expect(nav.getByRole("link")).toHaveText(["Home", "Library", "Analytics", "Settings"]);
+    await expect(nav.getByRole("link")).toHaveText(["Home", "Library", "Highlights", "Analytics", "Settings"]);
     await expect(nav.getByRole("link", { name: "Analytics" })).toHaveAttribute("aria-current", "page");
   });
 }
@@ -249,7 +249,7 @@ test("Analytics is in desktop navigation and Home stays available", async ({ pag
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/home");
   const nav = page.getByRole("navigation", { name: "Main" });
-  await expect(nav.getByRole("link")).toHaveText(["Home", "Library", "Analytics", "Settings"], {
+  await expect(nav.getByRole("link")).toHaveText(["Home", "Library", "Highlights", "Analytics", "Settings"], {
     timeout: 15_000,
   });
   await expect(page.getByRole("heading", { name: "Home", exact: true })).toBeVisible();
@@ -346,6 +346,7 @@ test("Settings places timezone controls under Analytics", async ({ page, context
     "Reading",
     "Analytics",
     "Appearance",
+    "Export",
     "Signed-in browsers",
     "Integrations",
     "Danger zone",

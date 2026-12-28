@@ -13,11 +13,14 @@ import {
 } from "@/components/ui/sheet";
 import { useAnnotationActions } from "@/hooks/use-annotation-actions";
 import { useAnnotations, usePendingDeleteFlush } from "@/hooks/use-annotations";
+import { useHighlightTarget } from "@/hooks/use-highlight-target";
 import { useNoteEditor } from "@/hooks/use-note-editor";
 import type { OpenedBook } from "@/hooks/use-open-book";
 import type { ReadingIntent, useProgressSaver } from "@/hooks/use-progress-saver";
 import { useReaderDisplay } from "@/hooks/use-reader-display";
 import { useReaderFullscreen } from "@/hooks/use-reader-fullscreen";
+import { useReturnPoint } from "@/hooks/use-return-point";
+import { useReaderShortcuts } from "@/hooks/use-reader-shortcuts";
 import { useReadingSession } from "@/hooks/use-reading-session";
 import { useSyncPoll } from "@/hooks/use-sync-poll";
 import type { Highlight, HighlightColor } from "@/lib/api";
@@ -56,6 +59,9 @@ import { ReaderNotices } from "./reader-notices";
 import { pendingDeletes } from "./reader-pending-deletes";
 import type { ReaderPlaceStore } from "./reader-place-store";
 import { HighlightToolbar, SelectionToolbar } from "./reader-selection-toolbar";
+import { ReaderReturnButton } from "./reader-return-button";
+import { lastHighlightColor, rememberHighlightColor } from "./reader-shortcuts";
+import { ReaderShortcutsDialog } from "./reader-shortcuts-dialog";
 import { ReaderToolsMenu } from "./reader-tools-menu";
 import { ReaderTopbar } from "./reader-topbar";
 import { ReaderUndoBar } from "./reader-undo-bar";
@@ -219,21 +225,46 @@ export function ReaderWorkspace({
   const skimReturn = useRef<ProgressPosition | null>(null);
   const [jumpTo, setJumpTo] = useState<{ position: ProgressPosition; token: number } | null>(null);
 
+  /** The way back after a big jump; auto-save is paused while it is offered (D126). */
+  const returnPoint = useReturnPoint(queue, place, {
+    reading: intent === "read",
+    outline,
+    pageLayout,
+    paged: mode === "pages",
+  });
+
   const onPosition = useCallback(
     (position: ProgressPosition) => {
       const reading = intentRef.current === "read";
-      place.moveTo(position, reading);
-      queue.schedule(position, reading);
+      const counts = returnPoint.arrive(position);
+      place.moveTo(position, reading && counts);
+      queue.schedule(position, reading); // does nothing while paused
     },
-    [intentRef, place, queue],
+    [intentRef, place, queue, returnPoint],
   );
 
-  const jumpToPosition = useCallback(
+  const showPosition = useCallback(
     (position: ProgressPosition) => {
       place.set({ position });
       setJumpTo({ position, token: Date.now() });
     },
     [place],
+  );
+  /** Move to a new reading place (another device, a log, leaving Skim). */
+  const jumpToPosition = useCallback(
+    (position: ProgressPosition) => {
+      returnPoint.clear();
+      showPosition(position);
+    },
+    [returnPoint, showPosition],
+  );
+  /** Look at a bookmark, highlight or note; the way back stays on offer. */
+  const lookAt = useCallback(
+    (position: ProgressPosition) => {
+      returnPoint.leaveFor(position);
+      showPosition(position);
+    },
+    [returnPoint, showPosition],
   );
 
   async function saveProgress() {
@@ -242,6 +273,7 @@ export function ReaderWorkspace({
       return;
     }
     setMenuOpen(false);
+    returnPoint.clear();
     try {
       const saved = await queue.saveNow(position);
       if (!saved) {
@@ -264,7 +296,8 @@ export function ReaderWorkspace({
     }
     setIntent(next);
     if (next === "skim") {
-      skimReturn.current = place.get().position;
+      // Skim takes over the way back: leaving it returns to where reading stopped.
+      skimReturn.current = returnPoint.clear() ?? place.get().position;
       return;
     }
     const back = skimReturn.current;
@@ -281,6 +314,8 @@ export function ReaderWorkspace({
   // ---------- annotations ----------
   const annotations = useAnnotations(bookId);
   usePendingDeleteFlush();
+  // Opening a passage from Home or Highlights is a look, not a move: the way back stays on offer (D126).
+  useHighlightTarget(ready, annotations, lookAt);
   const { highlights, bookmarks, notes, invalidate } = annotations;
   const { busy, addBookmark, addHighlight, changeColor } = useAnnotationActions(bookId, invalidate);
 
@@ -318,10 +353,29 @@ export function ReaderWorkspace({
   }
 
   async function saveHighlight(color: HighlightColor) {
+    rememberHighlightColor(color);
     if (selection && (await addHighlight(selection, color))) {
       readerApiRef.current?.clearSelection?.();
       setSelection(null);
     }
+  }
+
+  function noteOnSelection(picked: ReaderSelection) {
+    setSelection(null);
+    noteEditor.open({
+      kind: "passage",
+      text: picked.text,
+      position:
+        picked.format === "pdf"
+          ? { page: picked.page }
+          : { spineIndex: picked.spineIndex, charOffset: 0, cfi: picked.cfiRange },
+      selection: picked,
+    });
+  }
+
+  function changeHighlightColor(id: string, color: HighlightColor) {
+    rememberHighlightColor(color);
+    void changeColor(id, color);
   }
 
   const showSelection = useCallback((picked: ReaderSelection | null) => {
@@ -383,13 +437,39 @@ export function ReaderWorkspace({
     [offer, queue],
   );
 
+  // D127: the same actions as the buttons, from the keyboard.
+  const shortcuts = useReaderShortcuts({
+    ready,
+    highlight: selection ? () => void saveHighlight(lastHighlightColor()) : null,
+    note: selection
+      ? () => noteOnSelection(selection)
+      : openHighlight
+        ? () => addHighlightNote(openHighlight)
+        : null,
+    bookmark: bookmarkHere,
+    openSearch: () => {
+      panelTrigger.current = stageRef.current;
+      openPanel("contents");
+    },
+  });
   const fullscreen = useReaderFullscreen(
     Boolean(panel || noteEditor.draft || selection || openHighlight) ||
       displayOpen ||
       menuOpen ||
       toolsOpen ||
-      logOpen,
+      logOpen ||
+      shortcuts.listOpen,
   );
+
+  /** Keys pressed inside an EPUB chapter reach us only through this. */
+  const onReaderKey = (event: KeyboardEvent) => {
+    fullscreen.onKey(event);
+    shortcuts.onKey(event);
+  };
+  const showShortcuts = (returnFocusTo: HTMLElement | null) => {
+    setDisplayOpen(false);
+    shortcuts.openList(returnFocusTo);
+  };
 
   // Escape closes the top-most overlay, innermost first.
   useEffect(() => {
@@ -475,9 +555,14 @@ export function ReaderWorkspace({
       canSpread={canSpread}
       darkRender={pdf.darkRender}
       onDarkRenderChange={(darkRender) => updatePdf({ darkRender })}
+      onShowShortcuts={showShortcuts}
     />
   ) : (
-    <EpubDisplayControls display={display} onChange={updateDisplay} />
+    <EpubDisplayControls
+      display={display}
+      onChange={updateDisplay}
+      onShowShortcuts={showShortcuts}
+    />
   );
 
   const viewLabel = mode === "scroll" ? "Scroll" : pageLayout === "double" ? "2 pages" : "Pages";
@@ -581,6 +666,7 @@ export function ReaderWorkspace({
                 bookmarkedPages={bookmarkedPages}
                 onPosition={onPosition}
                 jumpTo={pdfJump}
+                onJump={returnPoint.leaveFor}
                 mode={pdf.mode}
                 pageLayout={pageLayout}
                 zoom={pdf.zoom}
@@ -606,7 +692,7 @@ export function ReaderWorkspace({
                 display={display}
                 pageLayout={pageLayout}
                 onReaderInteraction={fullscreen.reveal}
-                onReaderKey={fullscreen.onKey}
+                onReaderKey={onReaderKey}
                 spineCharCounts={book.spineCharCounts}
                 highlights={epubHighlights}
                 onPosition={onPosition}
@@ -618,6 +704,8 @@ export function ReaderWorkspace({
                 onReady={onReady}
                 onError={onError}
                 jumpTo={epubJump}
+                onJumpStart={returnPoint.startJump}
+                onJumpEnd={returnPoint.endJump}
                 apiRef={readerApiRef}
               />
             )}
@@ -642,18 +730,7 @@ export function ReaderWorkspace({
               text={selection.text}
               busy={busy === "highlight"}
               onHighlight={(color) => void saveHighlight(color)}
-              onNote={() => {
-                setSelection(null);
-                noteEditor.open({
-                  kind: "passage",
-                  text: selection.text,
-                  position:
-                    selection.format === "pdf"
-                      ? { page: selection.page }
-                      : { spineIndex: selection.spineIndex, charOffset: 0, cfi: selection.cfiRange },
-                  selection,
-                });
-              }}
+              onNote={() => noteOnSelection(selection)}
               onDismiss={() => {
                 readerApiRef.current?.clearSelection?.();
                 setSelection(null);
@@ -664,7 +741,7 @@ export function ReaderWorkspace({
               anchor={activeHighlight.anchor}
               highlight={openHighlight}
               busy={busy === "highlight"}
-              onColor={(color) => void changeColor(openHighlight.id, color)}
+              onColor={(color) => changeHighlightColor(openHighlight.id, color)}
               onNote={() => addHighlightNote(openHighlight)}
               onDelete={() => {
                 setActiveHighlight(null);
@@ -675,6 +752,15 @@ export function ReaderWorkspace({
           ) : null}
 
           {panel === "annotations" ? null : <ReaderUndoBar className="reader-undo-slot" />}
+
+          <ReaderReturnButton
+            book={book}
+            place={place}
+            spineLabels={spineLabels}
+            point={returnPoint}
+            onBack={showPosition}
+            onStay={onPosition}
+          />
 
           <ReaderToolsMenu
             open={toolsOpen}
@@ -702,7 +788,7 @@ export function ReaderWorkspace({
           onOpenChange={(open) => !open && closePanel()}
           tab={annotationsTab}
           onTabChange={setAnnotationsTab}
-          onJump={jumpToPosition}
+          onJump={lookAt}
           spineLabels={spineLabels}
           place={place}
           onAddNote={addNoteHere}
@@ -818,6 +904,13 @@ export function ReaderWorkspace({
             queue.schedule(live, intentRef.current === "read");
           }
         }}
+      />
+
+      <ReaderShortcutsDialog
+        open={shortcuts.listOpen}
+        onOpenChange={shortcuts.setListOpen}
+        onCloseAutoFocus={shortcuts.onListCloseAutoFocus}
+        readerTheme={readerTheme}
       />
 
       <ReaderNoteDialog

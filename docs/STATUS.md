@@ -3,7 +3,7 @@
 **Purpose:** what is built, what is checked, and what is still open. Never write secret values here.
 **Related:** [PROGRESS.md](PROGRESS.md) = next step · [DECISIONS.md](DECISIONS.md) = why · [STATUS_HISTORY.md](STATUS_HISTORY.md) = older notes.
 
-_Last updated: 2026-12-25_
+_Last updated: 2026-12-27_
 
 ## 1. What is built
 
@@ -19,7 +19,7 @@ Everything in milestones 1–7, the Round 5 design (D111–D116) and the audit f
 - **PDF:** canvas memory is capped (`pdf-canvas.ts`). Decoders and fonts for scanned and CJK PDFs are copied to `public/pdfjs/` by `scripts/copy-pdf-assets.mjs`, so start with `npm run dev`, not `npx next dev`.
 - **Web:** security headers (`security-headers.ts`), no service-worker interception, smaller fonts, the library loads in steps, outage and signed-out states are different things.
 
-### Phone reader fixes (2026-12-26, owner's UX review, in review as a pull request)
+### Phone reader fixes (2026-12-26, owner's UX review, merged as PR #25)
 
 - One tools sheet on phones, in three groups (Find your way, View, This place); the top **⋯** menu is hidden there and Save stays in the top bar only.
 - Annotations is a full-width bottom sheet with three equal, fully labelled tabs.
@@ -27,6 +27,47 @@ Everything in milestones 1–7, the Round 5 design (D111–D116) and the audit f
 - PDFs: pinch to zoom the book (not the screen), a zoom button in the reading bar, and a plainer note on fixed pages.
 - Contents marks and scrolls to the chapter you're inside; PDFs with printed page numbers show both ("Page 195 · printed 176").
 - Not done: margin cropping (later).
+
+### Reading pack D123–D129 (2026-12-27, branch `feat/reading-pack`, in review as a pull request)
+
+- Six features built in parallel and merged together. **Two migrations to apply before deploying:** `20261227000000_d123_highlight_review` and `20261227010000_d129_yearly_goal` (`npm run db:deploy -w api`).
+- Open in book from Home or Highlights now offers "Back to page N" (D123 with D126).
+
+### Back to where I was (D126, 2026-12-27)
+
+- After a big jump the reader offers "Back to page N" (EPUB: chapter or %) and auto-save pauses; the top bar says "Saving paused". Rules in [FLOWS.md](FLOWS.md); code in `reader-return-point.ts`, `reader-return-button.tsx`, `use-return-point.ts`.
+
+### Daily review and Highlights page (D123 and D125, 2026-12-27)
+
+- Home shows **Today's highlights**, one card at a time (`home/today-highlights.tsx`). The server picks (`services/daily-review.ts`).
+- New **Highlights** page in the menu, with search, filters, favourite, copy and "Open in book" (`/read/:id?highlight=:id`). The phone dock now has five items, with the icon above the name.
+- **Needs the migration** `20261227000000_d123_highlight_review` before deploying: `npm run db:deploy -w api`. Without it, every page that reads books or highlights fails.
+
+### Yearly reading goal (D129, 2026-12-27)
+
+- Home shows the goal under This week, or a "Set a yearly goal" link (`home/goal-card.tsx`, `goal/goal-dialog.tsx`); Settings → Analytics has it too. Maths in `services/reading-goal.ts`, the finish day in `services/book-finish.ts`.
+- **Needs the migration** `20261227010000_d129_yearly_goal` before deploying: `npm run db:deploy -w api`. Without it, every page that reads books fails. Finish days of already finished books are a best guess (last progress save).
+- Checked with a throwaway local Postgres and Chromium. Not checked: real phones, a screen reader, Firefox, Safari's engine.
+
+### Easier-to-read fonts (D128, 2026-12-27)
+
+- Display panel → Font now has five choices, each named in its own typeface: Publisher, Literata, Sans, **Easy read** (Atkinson Hyperlegible Next) and **Dyslexia friendly** (OpenDyslexic). Files: `public/fonts/` (Latin, regular + bold woff2, OFL text beside them), `reader-fonts.css`, `reader-font-choices.tsx`.
+- The faces are copied into each chapter frame (`readerFontCss`); the page waits briefly for a new face before re-measuring (`waitForFontFace`). CSP unchanged (`font-src 'self'`). Old saved fonts keep working; unknown names fall back to Literata. PDF unaffected.
+- **No "Text width" control added:** Margins already sets the line length (narrow ≈ 808px, medium ≈ 676px, wide ≈ 516px of text in Scroll mode).
+- Checks: web unit tests, typecheck, lint, `e2e/reader-fonts.spec.ts` + `reader.spec.ts` + `security-headers.spec.ts` (Chromium) pass. Not checked: Firefox/WebKit, a real phone, a screen reader.
+
+### Reader keyboard shortcuts (D127, 2026-12-27)
+
+- Desktop keys: **H** highlight the selection in the last colour used, **N** note on the selection (or on an open highlight), **B** bookmark, **/** search in the book, **?** the shortcut list. Each calls the same action as its button, so toasts and repeat protection match.
+- Paused while typing (note, search, page field), with Ctrl/⌘/Alt held, on key repeat, and while a dialog, menu or the Display panel is open. Nothing selected → a short hint instead.
+- The list also opens from the Display panel ("All keyboard shortcuts", hidden on touch screens). Code: `reader-shortcuts.ts`, `hooks/use-reader-shortcuts.ts`, `reader-shortcuts-dialog.tsx`; tests: `tests/reader-shortcuts.test.ts`, `e2e/reader-shortcuts.spec.ts`.
+
+### Export highlights and notes (D124, 2026-12-27)
+
+- A book's library menu and the reader's Annotations panel: Copy as Markdown, Download Markdown, Download CSV. Settings → **Export**: the same for every book.
+- Server: `routes/export.ts` + `services/export.ts`; 30 a minute. EPUB places read "Chapter N" (chapter titles and printed page labels aren't stored).
+- Exporting first sends any delete still in its Undo time, so removed items are never in the file.
+- Checked on this PC: typecheck, lint, production build, 397 of 397 API tests with a throwaway Postgres, 248 web tests, the export, reader, library and Settings specs in Chromium. Not checked: a real iPhone or Android phone, Safari, Firefox, opening the files in Obsidian, Notion or Excel.
 
 **Known limits of the security headers:** `script-src` allows inline scripts, because prerendered pages can't carry a per-request code. It still blocks scripts from other sites. Chapters have their own policy that allows no scripts at all.
 

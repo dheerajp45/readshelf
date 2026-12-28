@@ -35,9 +35,9 @@ export const SETTINGS_SECTIONS = [
   {
     slug: "analytics",
     label: "Analytics",
-    summary: "Timezone for reading days and streaks",
+    summary: "Timezone and yearly reading goal",
     description: "Your timezone determines reading days, weekly totals, and streaks.",
-    terms: ["Reading timezone", "Private analytics"],
+    terms: ["Reading timezone", "Private analytics", "Yearly goal"],
   },
   {
     slug: "appearance",
@@ -46,6 +46,13 @@ export const SETTINGS_SECTIONS = [
     description:
       "The app theme for your library, notes, and settings. Your book reading paper is configured separately under Reading.",
     terms: ["Theme"],
+  },
+  {
+    slug: "export",
+    label: "Export",
+    summary: "Save all your highlights and notes",
+    description: "Keep your own copy of what you marked while reading.",
+    terms: ["Export all highlights and notes", "Download", "Markdown", "CSV"],
   },
   {
     slug: "devices",

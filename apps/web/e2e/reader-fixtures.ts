@@ -1,5 +1,6 @@
 import JSZip from "jszip";
 import type { BrowserContext } from "@playwright/test";
+import { samplePdf, textPages } from "./pdf-samples";
 
 /** Same port as playwright.config.ts. */
 export const APP_URL = `http://localhost:${process.env.E2E_PORT ?? 3000}`;
@@ -68,9 +69,14 @@ export function pdfFixture() {
 }
 
 type Position = { page: number } | { spineIndex: number; charOffset: number; cfi?: string };
-export async function mockReader(context: BrowserContext, format: "epub" | "pdf") {
+export async function mockReader(
+  context: BrowserContext,
+  format: "epub" | "pdf",
+  /** PDF only: a longer book of plain text pages instead of the three-page one. */
+  { pdfPages }: { pdfPages?: number } = {},
+) {
   const epub = await epubFixture();
-  const bytes = format === "epub" ? epub.bytes : pdfFixture();
+  const bytes = format === "epub" ? epub.bytes : pdfPages ? samplePdf(textPages(pdfPages)) : pdfFixture();
   const start: Position = format === "pdf" ? { page: 2 } : { spineIndex: 0, charOffset: 0 };
   const state = {
     preferences: null as unknown,
@@ -154,7 +160,7 @@ export async function mockReader(context: BrowserContext, format: "epub" | "pdf"
           title: "A Place to Read — Notes on Rooms, Light, and the Books We Keep",
           author: "Readshelf test fixture",
           format,
-          totalPages: format === "pdf" ? 3 : null,
+          totalPages: format === "pdf" ? (pdfPages ?? 3) : null,
           totalChars: epub.counts.reduce((a, b) => a + b, 0),
           spineCharCounts: epub.counts,
           byteSize: bytes.length,
@@ -183,7 +189,7 @@ export async function mockReader(context: BrowserContext, format: "epub" | "pdf"
         }
         state.progress.percentComplete =
           "page" in state.progress.furthestPosition
-            ? (state.progress.furthestPosition.page / 3) * 100
+            ? (state.progress.furthestPosition.page / (pdfPages ?? 3)) * 100
             : state.progress.furthestPosition.spineIndex * 50;
         return respond({ progress: state.progress, skippedCurrent });
       }

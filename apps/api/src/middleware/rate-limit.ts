@@ -43,6 +43,16 @@ export const mutationLimiter = rateLimit({
   message: message("Too many changes in a short time. Slow down a little."),
 });
 
+/** Highlight exports read many rows at once (D124). */
+export const exportLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 30,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  keyGenerator: keyByUserOrIp,
+  message: message("Too many downloads in a short time. Wait a minute and try again."),
+});
+
 /** Password re-entry for account deletion is rate limited like login (D094). */
 export const sensitiveLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,

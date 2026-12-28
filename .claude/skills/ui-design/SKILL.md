@@ -55,9 +55,9 @@ Neutral paper/ink surfaces with one ink-blue accent. Each token is a CSS variabl
 
 ## Shell (Round 5)
 
-- **Desktop:** 64px top bar with brand left, a centred ink pill nav (Home, Library, Analytics, Settings — active pill uses `r5-nav-active`/`r5-nav-active-ink`), and a right cluster (search, theme toggle, avatar). Main content sits in a surface panel below.
-- **Search:** exactly one search box, in the top bar; `Ctrl K` / `⌘K` focuses it. It is section-scoped: Library filters books, Settings filters settings sections. No second search box on the Library page (D113). On mobile the same search sits at the top of each searchable page.
-- **Mobile:** no top app bar on tab screens; large in-page H1, content padded 96px at the bottom for a floating ink dock (Home, Library, Analytics, Settings). Primary actions live in page content, not the dock.
+- **Desktop:** 64px top bar with brand left, a centred ink pill nav (Home, Library, Highlights, Analytics, Settings — active pill uses `r5-nav-active`/`r5-nav-active-ink`), and a right cluster (search, theme toggle, avatar). Main content sits in a surface panel below.
+- **Search:** exactly one search box, in the top bar; `Ctrl K` / `⌘K` focuses it. It is section-scoped: Library filters books, Highlights filters highlights and notes, Settings filters settings sections. No second search box on the Library page (D113). On mobile the same search sits at the top of each searchable page.
+- **Mobile:** no top app bar on tab screens; large in-page H1, content padded 96px at the bottom for a floating ink dock (Home, Library, Highlights, Analytics, Settings; icon above an 11px name on phones). Primary actions live in page content, not the dock.
 - **Mobile sub-pages:** settings sections (and other sub-screens) use a 52px back bar (chevron back, centred title, actions slot) and hide the dock. Menus and dialogs become bottom sheets (16px top radius, grabber, scrim).
 - **Signed-out pages:** own light header (brand, theme toggle, Sign in, Start your shelf); no top bar or dock.
 - **Auth:** open-book spread stays (left page info, right page action; mobile one page).

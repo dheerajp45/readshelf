@@ -1225,6 +1225,88 @@
   margin: 8px 12px 12px;
 }
 
+/* ---------------------------- back to where I was (D126) ---------------------------- */
+
+.reader-return-slot {
+  position: absolute;
+  inset: auto 12px 12px;
+  z-index: 19;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.reader-return {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  max-width: min(100%, 360px);
+  border: 1px solid var(--color-r5-border-strong);
+  border-radius: var(--radius-r5-pill);
+  background: var(--color-r5-raised);
+  color: var(--color-r5-fg);
+  box-shadow: var(--shadow-r5-raised);
+  pointer-events: auto;
+  animation: reader-return-in 180ms var(--ease-r5);
+}
+
+@keyframes reader-return-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+.reader-return button {
+  height: 44px;
+  border-radius: var(--radius-r5-pill);
+  font-size: 13.5px;
+}
+
+.reader-return-back {
+  min-width: 0;
+  flex-shrink: 1;
+  padding: 0 8px 0 16px;
+  color: var(--color-r5-accent);
+}
+
+.reader-return-close {
+  width: 44px;
+  flex-shrink: 0;
+  padding: 0;
+  color: var(--color-r5-fg-muted);
+}
+
+/* Undo sits above the way back when both are showing. */
+.reader-stage:has(.reader-return) .reader-undo-slot {
+  bottom: calc(160px + env(safe-area-inset-bottom, 0px));
+}
+
+/* In fullscreen the book fills the screen, so this hides and returns with the other controls. */
+.reader-immersive .reader-return-slot {
+  position: fixed;
+  bottom: calc(100px + env(safe-area-inset-bottom, 0px));
+  transition: opacity 180ms var(--ease-r5);
+}
+
+.reader-shell.chrome-hidden .reader-return-slot:not(:has(:focus-visible)) {
+  opacity: 0;
+}
+
+.reader-shell.chrome-hidden .reader-return-slot:not(:has(:focus-visible)) .reader-return {
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reader-return {
+    animation: none;
+  }
+
+  .reader-immersive .reader-return-slot {
+    transition: none;
+  }
+}
+
 /* ---------------------------- way out of fullscreen ---------------------------- */
 
 .reader-leave-fullscreen {
@@ -1708,8 +1790,20 @@
     font-size: 16px;
   }
 
-  .reader-undo-slot {
+  .reader-undo-slot,
+  .reader-stage:has(.reader-return) .reader-undo-slot {
     bottom: calc(150px + env(safe-area-inset-bottom, 0px));
+  }
+
+  /* Beside the round tools button, never under it. */
+  .reader-return-slot {
+    right: 76px;
+    bottom: 8px;
+    justify-content: flex-start;
+  }
+
+  .reader-immersive .reader-return-slot {
+    bottom: calc(92px + env(safe-area-inset-bottom, 0px));
   }
 
   .reader-title {
@@ -1769,7 +1863,7 @@
   }
 
   /* The selection bar takes the FAB's place while a passage is selected. */
-  .reader-shell.has-selection .reader-fab-wrap {
+  .reader-shell.has-selection :is(.reader-fab-wrap, .reader-return-slot) {
     display: none;
   }
 

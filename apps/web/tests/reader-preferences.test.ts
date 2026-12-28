@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_READER_DISPLAY,
+  READER_FONT_FACE_PRESETS,
   READER_FONT_PRESETS,
   closestPreset,
   readReaderDisplay,
@@ -111,6 +112,40 @@ describe("reading preferences", () => {
     expect(readReaderDisplay({ epub: { pageLayout: "triple" } })).toMatchObject({
       pageLayout: "single",
     });
+  });
+
+  it("saves and restores the easier-to-read fonts", () => {
+    for (const fontFace of ["atkinson", "opendyslexic"] as const) {
+      const display = { ...DEFAULT_READER_DISPLAY, fontFace };
+      expect(readerPreferences(display).epub.fontFace).toBe(fontFace);
+      expect(readReaderDisplay(readerPreferences(display))).toEqual(display);
+    }
+  });
+
+  it("falls back to the default font for names an older or newer version saved", () => {
+    for (const fontFace of ["comic", "Atkinson", "", 7, null]) {
+      expect(readReaderDisplay({ epub: { fontFace } }).fontFace).toBe(
+        DEFAULT_READER_DISPLAY.fontFace,
+      );
+    }
+    // Rows saved before these fonts existed still read as they did.
+    for (const fontFace of ["serif", "sans", "publisher"] as const) {
+      expect(readReaderDisplay({ epub: { fontFace } }).fontFace).toBe(fontFace);
+    }
+  });
+
+  it("offers every font with a plain label, once", () => {
+    expect(READER_FONT_FACE_PRESETS.map((preset) => preset.value)).toEqual([
+      "publisher",
+      "serif",
+      "sans",
+      "atkinson",
+      "opendyslexic",
+    ]);
+    expect(READER_FONT_FACE_PRESETS.slice(3).map((preset) => preset.label)).toEqual([
+      "Easy read",
+      "Dyslexia friendly",
+    ]);
   });
 
   it("maps saved percentages to the nearest preset", () => {

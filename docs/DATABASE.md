@@ -36,7 +36,10 @@ All public ids: **UUID**. Soft deletes where sync needs tombstones.
 - `rightsAcknowledgedAt` — user confirmed they may store this file (upload acknowledgement, D068; exact shape at implement)
 - `showcaseVisible` — default **false**; book appears on the public showcase only when true (D095)
 - `createdAt`, `updatedAt`
+- `reviewFrequency` (`normal` | `less` | `never`, default `normal`): how often its highlights come up in the daily review (D123)
 - `paperPages` (nullable): page count of the owner's paper copy, used only to log by its page numbers; never `totalPages` (D034, D114)
+- `finishedAt` (nullable): when the furthest point first reached the end (D129; same 100% rule as the library). Set by auto-save, Save progress and paper logs (a log uses its own date). Moving back never clears it; editing or deleting the paper log that set it corrects it. Not sent to the browser
+  - Books already at 100% when the column was added got their progress `updatedAt`: a best guess that can be later than the true day
 
 ### PendingUpload (D088)
 - `id`, `userId`, `storageKey` (unique), `format`, `declaredSize`, `fileName` (title fallback when the file has no metadata), `rightsAcknowledgedAt` (copied to the Book), `expiresAt` (≈ 15 min), `createdAt`
@@ -61,6 +64,9 @@ All public ids: **UUID**. Soft deletes where sync needs tombstones.
 - position payload (PDF page+rects / EPUB CFI)
 - `textSnapshot`, `color` (one of ~4 presets)
 - `createdAt`, `updatedAt`, `deletedAt` optional
+- `favourite` (default false): the star shared by the daily review and the Highlights page (D123, D125)
+- Daily review (D123): `reviewLastShownOn` (`DATE`, the reader's calendar day; rows with today's date are today's set), `reviewTimesShown`, `reviewKept` (gone through since it was last picked), `reviewDiscarded` (never again in the review; stays in the book)
+- `favourite` and the review columns are not part of `GET /sync`, so changing them does not bump `syncVersion`
 
 ### Bookmark
 - `id`, `userId`, `bookId`, position, `label` optional — editable (D093; max length at implement); position not editable
@@ -81,6 +87,10 @@ All public ids: **UUID**. Soft deletes where sync needs tombstones.
 ### OfflineLog
 - Indexes include `(userId, loggedAt)` for calendar aggregation (D109)
 - `previousCurrent`, `previousFurthest`: place before the log, so an edit or delete can undo it; `{ "none": true }` = no progress yet, null = older log (D114)
+
+### ReadingGoal (D129)
+- `id`, `userId` (cascade), `year` (the reader's calendar year), `kind` (`books` | `hours`), `target` (whole number), `createdAt`, `updatedAt`
+- Unique `(userId, year)`: one goal a year. Progress is worked out on read from `Book.finishedAt`, sessions and paper logs, never stored
 
 ### ActivityEvent
 - `id` (UUID), `userId`, `bookId` nullable
@@ -134,6 +144,7 @@ All public ids: **UUID**. Soft deletes where sync needs tombstones.
 User 1──* Book
 User 1──* PendingUpload
 User 1──* Device
+User 1──* ReadingGoal (one per year)
 Book 1──1 ReadingProgress (per user)
 Book 1──* Highlight | Bookmark | Note | ReadingSession
 User 1──* WebhookEndpoint
@@ -146,7 +157,8 @@ ActivityEvent → fan-out Outbox → WebhookEndpoint
 
 - `Book(userId)`
 - `ReadingProgress(userId, bookId)` unique
-- `Highlight(bookId)`, `Highlight(userId)`
+- `ReadingGoal(userId, year)` unique (D129)
+- `Highlight(bookId)`, `Highlight(userId, createdAt desc, id desc)` (Highlights page), `Highlight(userId, reviewLastShownOn)` (daily review)
 - `ActivityEvent(userId, createdAt)`
 - `Outbox(status, nextAttemptAt)`
 - Idempotency unique `(userId, key)`

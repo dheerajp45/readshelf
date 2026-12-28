@@ -53,6 +53,7 @@ model User {
   offlineLogs         OfflineLog[]
   devices             Device[]
   readingSettings     ReadingSettings[]
+  readingGoals        ReadingGoal[]
   webhookEndpoints    WebhookEndpoint[]
   apiKeys             ApiKey[]
 }
@@ -130,6 +131,9 @@ model Book {
   /// Pages in the owner's paper copy, for logging by its page numbers (D114). Never used as totalPages.
   paperPages      Int?
 
+  /// When the furthest point first reached the end (D129). Moving back never clears it.
+  finishedAt      DateTime?
+
   coverStorageKey      String?
   /// Bytes of the stored cover (extracted or uploaded); counts toward the library quota (D112)
   coverByteSize        Int      @default(0)
@@ -137,6 +141,8 @@ model Book {
   rightsAcknowledgedAt DateTime
   /// Shown on the public showcase only when true (D095)
   showcaseVisible      Boolean  @default(false)
+  /// How often this book's highlights come up in the daily review (D123)
+  reviewFrequency      ReviewFrequency @default(normal)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -272,6 +278,12 @@ model ModerationAction {
 
 // ---------- Milestone 3: annotations, sessions, paper log, events, idempotency ----------
 
+enum ReviewFrequency {
+  normal
+  less
+  never
+}
+
 enum HighlightColor {
   yellow
   green
@@ -294,10 +306,22 @@ model Highlight {
   updatedAt    DateTime       @updatedAt
   deletedAt    DateTime?
 
+  /// Starred by the reader, shared by the daily review and the Highlights page (D123, D125)
+  favourite         Boolean   @default(false)
+  /// Never in the daily review again; the highlight stays in the book (D123)
+  reviewDiscarded   Boolean   @default(false)
+  /// Reader's calendar day it was last picked for. Rows with today's date are today's set (D123)
+  reviewLastShownOn DateTime? @db.Date
+  reviewTimesShown  Int       @default(0)
+  /// The reader pressed Keep since it was last picked, so other devices skip it too (D123)
+  reviewKept        Boolean   @default(false)
+
   notes Note[]
 
   @@index([bookId])
   @@index([userId, syncVersion])
+  @@index([userId, createdAt(sort: Desc), id(sort: Desc)])
+  @@index([userId, reviewLastShownOn])
 }
 
 model Bookmark {
@@ -381,6 +405,26 @@ model OfflineLog {
 
   @@index([bookId])
   @@index([userId, loggedAt])
+}
+
+enum ReadingGoalKind {
+  books
+  hours
+}
+
+/// The reader's own goal for one calendar year in their timezone (D129).
+model ReadingGoal {
+  id        String          @id @default(uuid()) @db.Uuid
+  userId    String          @db.Uuid
+  user      User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  year      Int
+  kind      ReadingGoalKind
+  /// Whole books or whole hours
+  target    Int
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
+
+  @@unique([userId, year])
 }
 
 model ActivityEvent {
