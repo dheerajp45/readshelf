@@ -136,7 +136,10 @@ render.yaml                 # API service on Render
 neon.ts                     # Neon database and storage config
 ```
 
-## Run it locally
+**Sharing and more**
+- Optional public shelf at `/u/username` (books and progress only). Needs a confirmed email.
+- Webhooks to your own HTTPS address.
+- Installable as an app (PWA). Book files are not stored offline.
 
 Requirements: Node.js 24 (see `.nvmrc`), the Neon CLI (`npm i -g neon`) and a Neon project with Postgres and Object Storage.
 
