@@ -24,9 +24,9 @@ _Last updated: 2026-12-25_
 
 | Font | Link | License | Used for |
 |---|---|---|---|
-| Literata (TypeTogether for Google) | https://fonts.google.com/specimen/Literata | SIL Open Font License 1.1 | Headings and book titles; embedded in the design review prototype (`docs/design/mockups.html`, license under `docs/design/font-licenses/`) |
+| Literata (TypeTogether for Google) | https://fonts.google.com/specimen/Literata | SIL Open Font License 1.1 | Headings and book titles; a 400 italic woff copy from Fontsource in `apps/web/src/app/fonts/og/` for link-preview images; embedded in the design review prototype (`docs/design/mockups.html`, license under `docs/design/font-licenses/`) |
 | Source Sans 3 (Adobe) | https://fonts.google.com/specimen/Source+Sans+3 | SIL Open Font License 1.1 | Design review prototype only (license under `docs/design/font-licenses/`) |
-| Geist and Geist Mono (Vercel) | https://vercel.com/font | SIL Open Font License 1.1 | Interface text |
+| Geist and Geist Mono (Vercel) | https://vercel.com/font | SIL Open Font License 1.1 | Interface text; Geist 400/600 woff copies from Fontsource in `apps/web/src/app/fonts/og/` draw the link-preview images |
 | Atkinson Hyperlegible Next (Braille Institute; font files from the `@fontsource/atkinson-hyperlegible-next` 6.0.0 package) | https://github.com/googlefonts/atkinson-hyperlegible-next | SIL Open Font License 1.1 | "Easy read" book font in the EPUB reader (D128); Latin regular + bold in `apps/web/public/fonts/`, licence text beside them |
 | OpenDyslexic (Abbie Gonzalez; font files from the `@fontsource/opendyslexic` 6.0.0 package) | https://opendyslexic.org | SIL Open Font License 1.1 (Reserved Font Name "OpenDyslexic"; files are Fontsource's unmodified Latin subsets, shown under the original name) | "Dyslexia friendly" book font in the EPUB reader (D128); Latin regular + bold in `apps/web/public/fonts/`, licence text beside them |
 | PDF.js runtime files (served from `/pdfjs/`, licences in the same folders) | https://github.com/mozilla/pdf.js | OpenJPEG BSD-2-Clause · JBIG2 and Foxit fonts (PDFium) BSD-3-Clause · qcms MIT · Adobe CMaps BSD-3-Clause · colour profile CC0 · Liberation fonts GPL-2.0 with font exception | Scanned pages, CJK text, standard fonts and colours in PDFs |

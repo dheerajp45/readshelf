@@ -4,16 +4,16 @@ Where we are and the exact next step. What is built: [STATUS.md](STATUS.md).
 
 ## Current
 
-- **Phase:** reading pack D123–D129 (daily review, export, Highlights page, Back to page N, shortcuts, easy-read fonts, yearly goal) built on `feat/reading-pack`, in review as a pull request.
+- **Phase:** search pages, link previews and structured data (D130) on `feat/seo-pages`, in review as a pull request. Reading pack D123–D129 is merged.
 - **Blocked:** nothing.
-- **Last updated:** 2026-12-27
+- **Last updated:** 2026-12-29
 
 ## Next exact step
 
-1. Owner: review and merge the `feat/reading-pack` pull request once its checks pass.
-2. Owner: right after merging, apply the two new migrations to the live database: `npm run db:deploy -w api`. Until then, pages that read books fail.
-3. Owner: try it on a real phone: Today's highlights, Highlights page, export, Back to page N, fonts, yearly goal.
-4. Later, when the owner asks: forgot password and confirmation emails.
+1. Owner: review and merge the `feat/seo-pages` pull request once its checks pass. (Render runs database migrations itself on each deploy.)
+2. Owner: before launch, on the real domain: set `NEXT_PUBLIC_APP_URL` (sitemap, canonical links and preview images use it), Google's redirect address, `WEB_ORIGIN`, and `NEXT_PUBLIC_ABUSE_EMAIL`; then add the site to Google Search Console and submit `/sitemap.xml`.
+3. Owner: try it on a real phone: the reading pack and the new public pages.
+4. After the domain, when the owner asks: forgot password and confirmation emails.
 
 ## Do not do yet
 

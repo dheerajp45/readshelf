@@ -28,7 +28,15 @@ Everything in milestones 1–7, the Round 5 design (D111–D116) and the audit f
 - Contents marks and scrolls to the chapter you're inside; PDFs with printed page numbers show both ("Page 195 · printed 176").
 - Not done: margin cropping (later).
 
-### Reading pack D123–D129 (2026-12-27, branch `feat/reading-pack`, in review as a pull request)
+### Search pages and link previews (D130, 2026-12-29, branch `feat/seo-pages`)
+
+- New public pages `/features`, `/epub-reader`, `/pdf-reader` with a shared signed-out header and footer (`components/marketing/`). Questions sections on the reader pages.
+- Every public page has a 1200×630 link-preview image (`opengraph-image.tsx`, drawn by `lib/og-image.tsx` with Geist and Literata woff files in `app/fonts/og/`). X uses the large card.
+- Structured data (`lib/site.ts`): Organization, WebSite, WebApplication; WebPage, breadcrumb and FAQPage on the new pages. Sitemap and robots list the new pages; `/u/*` stays noindex.
+- Sign-in and sign-up have their own descriptions. The landing page no longer says "New accounts use Google".
+- Tests: `e2e/seo.spec.ts`.
+
+### Reading pack D123–D129 (2026-12-27, merged as PR #26)
 
 - Six features built in parallel and merged together. **Two migrations to apply before deploying:** `20261227000000_d123_highlight_review` and `20261227010000_d129_yearly_goal` (`npm run db:deploy -w api`).
 - Open in book from Home or Highlights now offers "Back to page N" (D123 with D126).

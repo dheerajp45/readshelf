@@ -1,15 +1,10 @@
 import type { ReactNode } from "react";
-import Link from "next/link";
 import { ChevronDown, WifiOff } from "lucide-react";
-import { Brand } from "@/components/brand";
-import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
 import {
   LandingClosingSignInNote,
-  LandingHeaderActions,
   LandingPrimaryCta,
 } from "@/components/landing/landing-auth-actions";
-import { LandingMobileMenu } from "@/components/landing/landing-mobile-menu";
 import { LandingNav } from "@/components/landing/landing-nav";
 import { PlayOnView } from "@/components/landing/landing-motion";
 import {
@@ -20,8 +15,9 @@ import {
   NotesHighlightsShowcase,
   PrivateShelfShowcase,
 } from "@/components/landing/landing-showcase";
+import { JsonLd, MarketingFooter, MarketingHeader } from "@/components/marketing/marketing-shell";
 import "@/components/landing/landing.css";
-import { buildPageMetadata, SITE_DESCRIPTION } from "@/lib/site";
+import { buildPageMetadata, SITE_DESCRIPTION, siteJsonLd } from "@/lib/site";
 
 export const metadata = buildPageMetadata({
   title: "Readshelf — Your books, wherever you read",
@@ -60,26 +56,8 @@ function Band({
 export default function LandingPage() {
   return (
     <div className="landing bg-r5-bg text-r5-fg flex min-h-dvh flex-col">
-      {/* Signed-out header (72px, sticky-capable, solid ground) */}
-      <header className="border-r5-border bg-r5-bg sticky top-0 z-40 h-[72px] border-b">
-        <div className="mx-auto grid h-full w-full max-w-[1200px] grid-cols-[1fr_auto] items-center gap-4 px-5 sm:px-8 lg:grid-cols-[1fr_auto_1fr] lg:px-10">
-          <div className="justify-self-start">
-            <Brand className="min-h-11" />
-          </div>
-
-          <LandingNav />
-
-          <div className="hidden items-center gap-2 justify-self-end sm:flex">
-            <ThemeToggle />
-            <LandingHeaderActions />
-          </div>
-
-          <div className="flex items-center gap-1 justify-self-end sm:hidden">
-            <ThemeToggle className="size-11" />
-            <LandingMobileMenu />
-          </div>
-        </div>
-      </header>
+      <JsonLd data={siteJsonLd()} />
+      <MarketingHeader nav={<LandingNav />} sections />
 
       <main className="flex-1">
         {/* Hero */}
@@ -268,34 +246,7 @@ export default function LandingPage() {
         </section>
       </main>
 
-      <footer className="border-r5-border border-t">
-        <div className="mx-auto flex w-full max-w-[1200px] flex-wrap items-center justify-between gap-4 px-5 py-7 text-[14px] sm:px-8 lg:px-10">
-          <p className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
-            <span className="text-r5-fg font-semibold">Readshelf</span>
-            <span className="text-r5-fg-muted">A private reading library.</span>
-          </p>
-          <nav aria-label="Legal" className="text-r5-fg-muted flex items-center gap-6">
-            <Link
-              className="rounded-r5-sm hover:text-r5-fg inline-flex min-h-11 min-w-11 items-center transition-colors duration-150 focus-visible:shadow-[0_0_0_3px_var(--color-r5-focus)] focus-visible:outline-none sm:min-h-0"
-              href="/terms"
-            >
-              Terms
-            </Link>
-            <Link
-              className="rounded-r5-sm hover:text-r5-fg inline-flex min-h-11 min-w-11 items-center transition-colors duration-150 focus-visible:shadow-[0_0_0_3px_var(--color-r5-focus)] focus-visible:outline-none sm:min-h-0"
-              href="/privacy"
-            >
-              Privacy
-            </Link>
-            <Link
-              className="rounded-r5-sm hover:text-r5-fg inline-flex min-h-11 min-w-11 items-center transition-colors duration-150 focus-visible:shadow-[0_0_0_3px_var(--color-r5-focus)] focus-visible:outline-none sm:min-h-0"
-              href="/report"
-            >
-              Report
-            </Link>
-          </nav>
-        </div>
-      </footer>
+      <MarketingFooter />
     </div>
   );
 }
