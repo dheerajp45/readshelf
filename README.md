@@ -57,6 +57,11 @@ Live (beta) at **[readshelf-sooty.vercel.app](https://readshelf-sooty.vercel.app
 - Self-serve account deletion that removes the account's files from storage.
 - Installable PWA, light and dark themes, and terms, privacy and report pages.
 
+### Public pages and SEO
+- Landing page plus `/features`, `/epub-reader` and `/pdf-reader`, with questions sections.
+- A 1200×630 link-preview image for every public page, drawn at build time with `next/og`.
+- JSON-LD structured data (Organization, WebSite, WebApplication, breadcrumbs, FAQ), canonical links, `sitemap.xml` and `robots.txt`. Signed-in pages, the reader and public shelves are kept out of search.
+
 ## How it works
 
 ### Architecture

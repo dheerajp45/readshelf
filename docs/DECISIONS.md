@@ -1620,6 +1620,17 @@ Format:
 
 ---
 
+## D130 — Search pages, link previews and structured data (settles the open SEO points in D104/D105)
+
+- **Status:** approved by human, 2026-12-29 ("og image, seo, sitemaps, seo pages"; pages chosen from options).
+- **Pages:** `/features` (everything the app does), `/epub-reader` and `/pdf-reader` (for people searching to read those files online), each with a short questions section. Facts only: limits, DRM and password refusals, internet needed. No prices, ratings or invented numbers. Shared signed-out header and footer; the footer links all three.
+- **Not chosen:** a page comparing Readshelf with another product.
+- **Public shelves `/u/*` stay noindex** and out of the sitemap (the D104/D105 open point is now closed: kept hidden).
+- **Link previews:** every public page has a 1200×630 image drawn at build time in the house style (paper ground, ink-blue open book, ribbon, the page's own title); X uses the large card.
+- **Structured data:** Organization, WebSite and WebApplication on the home page; WebPage + breadcrumb on the new pages, FAQPage where there are questions.
+
+---
+
 ## Notes on older decisions (2026-12-25)
 
 - D114 wins over D023 and D109 (an offline timer exists) and over D091 (editing or deleting a log may restore an earlier furthest place).

@@ -6,7 +6,7 @@ Read this first. Then follow `docs/RULES.md` → "Agent startup protocol".
 
 | Path | What |
 |---|---|
-| `docs/` | Source of truth: decisions (D001–D129), API, database, flows, progress. **Read before coding.** |
+| `docs/` | Source of truth: decisions (D001–D130), API, database, flows, progress. **Read before coding.** |
 | `docs/PROGRESS.md` | Current step and the exact next step — obey it |
 | `docs/DESIGN_PLAN.md` | UI/UX redesign handoff: approved requirements, proposed visuals, auth book spread, reader behavior, responsive rules, and implementation slices |
 | `docs/STATUS.md` | What's built, checked and open, installed tools, Neon setup, env file names — **update it after every change; keep it short, old notes go to `docs/STATUS_HISTORY.md`** |
